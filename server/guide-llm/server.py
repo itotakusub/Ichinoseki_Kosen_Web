@@ -16,6 +16,8 @@ Website の管理画面「案内チャット」で選んだ模型があれば、
   - Unsloth には**道具を使わせない**(enable_tools・mcp_enabled を必ず false。Unsloth は Python やターミナルを動かす道具を持つ)
   - 考えの部分(Qwen の <think>…</think>、GPT-OSS の analysis)は落として返す
   - **質問と答えの本文はログに書かない**(書くのは時間と字数と模型の名前だけ)
+  - 人狼ゲームの CPU(段 16-8、2026-11-16)は**別の鍵(KM_JINRO_LLM_KEY)**。会話と模型の一覧だけ・いま読んでいる模型で答える・
+    案内チャットを先にする(3 秒待って空かなければ 503)。空なら人狼は 401
 
 起動は start-guide-llm.ps1(設定は guide-llm.env)。
 """
@@ -46,6 +48,13 @@ REASONING_EFFORT_CHOICES = ("none", "low", "medium", "high", "off")
 OPTIONAL_KEYS = ("chat_template_kwargs", "reasoning_effort", "enable_thinking")
 
 API_KEY = os.environ.get("KM_GUIDE_LLM_KEY", "").strip()
+# 人狼ゲームの CPU(段 16-8、2026-11-16。Website の jinro-cpu が付けてくる)の鍵。**案内チャットと別の鍵**にして、止めるときに案内を巻き込まない。
+# 空なら人狼の頼みは 401。人狼の鍵でできるのは会話と模型の一覧を読むことだけ(/v1/select は 403。案内チャットの模型を入れ替えさせない)。
+# 人狼の頼みは**いま読んでいる模型で答え**(読み込みを始めない)、**案内チャットを先にする**(会話の順番を JINRO_LOCK_WAIT 秒だけ待ち、空かなければ 503)
+JINRO_KEY = os.environ.get("KM_JINRO_LLM_KEY", "").strip()
+# 段 16-11(11-16): CPU は 60 字までの発言と自分用のメモ(150 字)を一緒に返すので 128 → 256
+JINRO_MAX_NEW_TOKENS = 256
+JINRO_LOCK_WAIT = 3
 PORT = int(os.environ.get("GUIDE_LLM_PORT", "8192"))
 DEFAULT_BACKEND = os.environ.get("GUIDE_LLM_BACKEND", "").strip().lower()
 DEFAULT_MODEL = os.environ.get("GUIDE_LLM_MODEL", "").strip()
@@ -377,9 +386,26 @@ def clean_output(text: str) -> str:
     return text.strip()
 
 
+def caller(header: str) -> str | None:
+    """どの鍵か: "guide"(案内チャット)/ "jinro"(人狼の CPU)/ None。2 つとも定数時間で比べる(どちらが合ったかで時間が変わらない)"""
+    token = (header[7:].strip() if header.lower().startswith("bearer ") else "").encode()
+    guide = bool(API_KEY) and secrets.compare_digest(token, API_KEY.encode())
+    jinro = bool(JINRO_KEY) and secrets.compare_digest(token, JINRO_KEY.encode())
+    return "guide" if guide else ("jinro" if jinro else None)
+
+
 def authorized(header: str) -> bool:
-    token = header[7:].strip() if header.lower().startswith("bearer ") else ""
-    return bool(API_KEY) and secrets.compare_digest(token.encode(), API_KEY.encode())
+    """案内チャットの鍵か(模型の入れ替え /v1/select はこの鍵だけ)"""
+    return caller(header) == "guide"
+
+
+def loaded_key() -> str | None:
+    """いま読み込まれている模型(人狼の頼みはこれで答える。読み込み・入れ替えは始めない)。既定の模型が読まれていればそれを先に"""
+    catalog = refresh_catalog()
+    default = default_key(catalog)
+    if default is not None and catalog.get(default, {}).get("loaded"):
+        return default
+    return next((key for key, entry in sorted(catalog.items()) if entry.get("loaded")), None)
 
 
 def choose_effort(requested: Any, off_ok: str) -> str:
@@ -458,17 +484,25 @@ def answer_text(decoded: Any) -> tuple[str, dict[str, Any], Any]:
     return clean_output(text), usage, choice.get("finish_reason")
 
 
-def call_upstream(key: str, payload: dict[str, Any]) -> dict[str, Any]:
+def call_upstream(key: str, payload: dict[str, Any], jinro: bool = False) -> dict[str, Any]:
     backend_name, model_id = split_key(key)
     backend = BACKENDS[backend_name]
     messages, max_tokens, temperature = parse_messages(payload)
+    if jinro:
+        # 人狼の CPU が選ぶのは番号だけ。出す字数を絞る
+        max_tokens = min(max_tokens, JINRO_MAX_NEW_TOKENS)
     effort = choose_effort(payload.get("reasoning_effort"), str(refresh_catalog().get(key, {}).get("offOk", "")))
-    with UPSTREAM_LOCK:   # 同時に 1 件ずつ
+    # 同時に 1 件ずつ。**人狼は案内チャットを先にする**: 順番を JINRO_LOCK_WAIT 秒だけ待ち、空かなければ 503(CPU は次の周でやり直す)
+    if not UPSTREAM_LOCK.acquire(timeout=JINRO_LOCK_WAIT if jinro else -1):
+        raise BadRequest(503, "busy")
+    try:
         text, usage, finish = answer_text(post_chat(backend, build_upstream_request(backend_name, model_id, messages, max_tokens, temperature, effort)))
         if not text and effort in ("", "none"):
             # 考えを止められない模型だと分からなかった(Unsloth の読んでいない模型など)。考える分を足して 1 度だけ頼み直す
             LOG.warning("empty answer from %s (finish %s); retrying with low effort", key, finish)
             text, usage, finish = answer_text(post_chat(backend, build_upstream_request(backend_name, model_id, messages, max_tokens, temperature, "low")))
+    finally:
+        UPSTREAM_LOCK.release()
     if not text:
         # 空の答えを「答えた」にしない(PHP は言葉で探した結果を出す)
         details = usage.get("completion_tokens_details") if isinstance(usage.get("completion_tokens_details"), dict) else {}
@@ -526,8 +560,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"ok": default_alive()})
             return
         if self.path == "/v1/models":
-            # 管理画面「案内チャット」の模型の欄(2026-10-29)。鍵の要る口
-            if not authorized(self.headers.get("Authorization", "")):
+            # 管理画面「案内チャット」の模型の欄(2026-10-29)。鍵の要る口。
+            # 人狼の鍵でも読める(段 16-8。jinro-cpu が「読み込み済みの模型があるか」= CPU を出してよいかを 30 秒ごとに見る)
+            if caller(self.headers.get("Authorization", "")) is None:
                 self.send_json(401, {"error": "unauthorized"})
                 return
             catalog = refresh_catalog(force=True)
@@ -545,13 +580,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ("/v1/chat/completions", "/v1/select"):
             self.send_json(404, {"error": "not found"})
             return
-        if not authorized(self.headers.get("Authorization", "")):
+        who = caller(self.headers.get("Authorization", ""))
+        if who is None:
             self.send_json(401, {"error": "unauthorized"})
+            return
+        if who == "jinro" and self.path != "/v1/chat/completions":
+            # 人狼の鍵で模型を入れ替えさせない(案内チャットの模型が変わってしまう)
+            self.send_json(403, {"error": "forbidden"})
             return
         try:
             payload = self.read_json()
         except BadRequest as error:
             self.send_json(error.status, {"error": str(error)})
+            return
+        if who == "jinro":
+            self.answer_jinro(payload)
             return
         if self.path == "/v1/select":
             # 管理画面で模型を選んだら、先に読み込みを始める(読み込みは数十秒〜数分かかるので待たない)
@@ -596,11 +639,46 @@ class Handler(BaseHTTPRequestHandler):
             "usage": usage,
         }, key)
 
+    def answer_jinro(self, payload: Any) -> None:
+        """人狼の CPU の頼み(段 16-8)。いま読んでいる模型で答える。読み込み中・模型なし・案内チャットが話している間は 503"""
+        started = time.time()
+        try:
+            if any(v == "loading" for v in LOAD_STATE.values()):
+                self.send_json(503, {"error": "model loading"})
+                return
+            key = loaded_key()
+            if key is None:
+                self.send_json(503, {"error": "no model loaded"})
+                return
+            result = call_upstream(key, payload, jinro=True)
+        except BadRequest as error:
+            self.send_json(error.status, {"error": str(error)})
+            return
+        except (ValueError, KeyError, IndexError, TypeError):
+            self.send_json(502, {"error": "upstream reply"})
+            return
+        except (urllib.error.URLError, OSError) as error:
+            LOG.warning("LLM API unreachable: %s", type(error).__name__)
+            self.send_json(502, {"error": "upstream"})
+            return
+        usage = result["usage"]
+        # **本文は書かない**(人狼の記録も同じ)
+        LOG.info("jinro answered in %.1fs by %s (prompt %s tokens, output %s tokens)", time.time() - started, key,
+                 usage.get("prompt_tokens", "?"), usage.get("completion_tokens", "?"))
+        self.send_json(200, {
+            "object": "chat.completion",
+            "model": key,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": result["text"]}, "finish_reason": "stop"}],
+            "usage": usage,
+        }, key)
+
 
 def main() -> None:
     global BACKENDS, DEFAULT_BACKEND
     if len(API_KEY) < 32:
         raise SystemExit("KM_GUIDE_LLM_KEY は 32 字以上にしてください(guide-llm.env)")
+    if JINRO_KEY and (len(JINRO_KEY) < 32 or JINRO_KEY == API_KEY):
+        raise SystemExit("KM_JINRO_LLM_KEY は 32 字以上で、KM_GUIDE_LLM_KEY と違う値にしてください(guide-llm.env。空なら人狼の CPU は使わない)")
     BACKENDS = configured_backends()
     if not BACKENDS:
         raise SystemExit("頼み先がありません。guide-llm.env に UNSLOTH_API_URL か BIONIC_API_URL を入れてください")

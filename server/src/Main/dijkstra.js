@@ -32,6 +32,9 @@ const KM_ROUTE_WEIGHTS = Object.freeze({
     rainOutsideMultiplier: 3,
 });
 
+/** 建物の出入口を自動で選ぶときの距離の上限(地図の単位。段 7。lib/map-check.php の KM_MAP_CHECK_FACILITY_ENTRANCE_MAX と同じ) */
+const KM_FACILITY_ENTRANCE_MAX_PX = 100;
+
 // 以前の名前。検査や他のファイルが読んでいるので残す(値は上の表から取る)
 const KM_FLOOR_TRANSFER_PX = KM_ROUTE_WEIGHTS.floorTransferPx;
 const KM_ENTRANCE_TRANSFER_PX = KM_ROUTE_WEIGHTS.entranceTransferPx;
@@ -348,10 +351,159 @@ class Dijkstra {
         return this.searchPath(startNodeId, endNodeId, false);
     }
 
+    /**
+     * 建物を出発地・行き先にしたとき、代わりに経路を始める・終える出入口(2026-11-23、段 7。利用者の決定
+     * 「出入り口ノードがあるため接続していない建物は、近い出入口へ案内する。どの出入口かは建物ごとに設定できるように」)。
+     *
+     * - 地図エディタで出入口を選んであれば、それ(通れるものだけ)
+     * - 選んでいなくて、建物が線を 1 本も持たなければ、同じ階の**距離 100 以内**のいちばん近い出入口 3 つ(線を持つものだけ)。
+     *   本番で測った: 建物と自分の出入口は 18〜76、寮・A〜E 棟・川からほかの建物の出入口は 116 以上(11-23)
+     * - 「通路の点検を外す」(わざと結んでいない)建物も、出入口を選んでいなければ近い出入口まで案内する
+     *   (2026-11-23、段 8-2。再検証 N4: 6号棟・総合情報センターが候補に出るのに「経路が見つかりませんでした」になっていた。
+     *   利用者の選択「外の出入口まで案内」。建物の中へは入らない —— 線は出入口で止める。route-view.js の routeLinePoints)
+     * - 地図に出さない地点は、出入口を選んでいなければ案内しない
+     * - 建物ではない・線を持つ建物(今まで通り直接つながる)は空
+     */
+    facilityEntrances(nodeId) {
+        const node = this.nodes[nodeId];
+        if (!node || String(node.type) !== 'facility') return [];
+        const usable = (id) => !!this.nodes[id] && Array.isArray(this.adjacencyList[id]) && this.adjacencyList[id].length > 0;
+        const listed = (Array.isArray(node.entrances) ? node.entrances : []).map(String).filter(usable);
+        if (listed.length > 0) return listed;
+        if ((this.adjacencyList[nodeId] || []).length > 0 || node.displayHidden || node.hidden) return [];
+        const distance = (id) => Math.hypot(Number(this.nodes[id].x) - Number(node.x), Number(this.nodes[id].y) - Number(node.y));
+        return Object.keys(this.nodes)
+            .filter((id) => String(this.nodes[id].type) === 'entrance' && String(this.nodes[id].floor) === String(node.floor) && usable(id) && distance(id) <= KM_FACILITY_ENTRANCE_MAX_PX)
+            .sort((a, b) => distance(a) - distance(b))
+            .slice(0, 3);
+    }
+
+    /**
+     * 出入口と同じ接続 ID を持つ、別の階の出入口(建物の中の側)。線のあるものだけ。接続 ID が無ければ空
+     */
+    entranceTwins(entranceId) {
+        const e = this.nodes[entranceId];
+        const group = Dijkstra.transferId(e);
+        if (!group) return [];
+        return Object.keys(this.nodes).filter((id) => {
+            const n = this.nodes[id];
+            return id !== String(entranceId) && String(n.type) === 'entrance' && Dijkstra.transferId(n) === group
+                && String(n.floor) !== String(e.floor) && Array.isArray(this.adjacencyList[id]) && this.adjacencyList[id].length > 0;
+        });
+    }
+
+    /**
+     * 経路を探す(画面はこれを呼ぶ)。建物は facilityEntrances の出入口を試し、いちばん短い経路の前後に建物を付けて返す
+     * (帯の到着・出発は建物の名前のまま。線は出入口から建物の印まで引く)。出入口を使ったかは facilityEntranceUsed に残す
+     */
+    findRoute(startNodeId, endNodeId) {
+        const starts = this.endpointDoors(startNodeId);
+        const ends = this.endpointDoors(endNodeId);
+        this.facilityEntranceUsed = starts.facility || ends.facility;
+        if (!this.facilityEntranceUsed) return this.findShortestPath(startNodeId, endNodeId);
+        const found = this.bestDoorRoute(startNodeId, endNodeId, starts, ends, (s, e) => {
+            const path = this.findShortestPath(s, e);
+            return path ? { path: path, cost: this.lastPathCost, pass: this.roomPassThroughUsed } : null;
+        });
+        this.roomPassThroughUsed = found ? found.pass : false;
+        if (!found) return null;
+        this.lastPathCost = found.cost;
+        return found.path;
+    }
+
+    /**
+     * 経路の端にする点(2026-12-10、findRoute から切り出した。経路のデバッグの Main/route-debug-solver.js も使う)。
+     * 建物で出入口があれば {facility: true, doors: [{node: 経路の端, door: 外の出入口}]}、それ以外は {facility: false, doors: [自分]}。
+     *
+     * 出入口と同じ組の**中の出入口**でも着いた(発った)ことにする(2026-11-23、段 8-2 の本番の確かめ。利用者の選択「中の出入口で到着にする」)。
+     * 2号棟は中を通って 1F の出入り口まで 758 なのに、外へ出る重み(entranceTransferPx)が足され、外を回る 890 の経路になっていた。
+     * 中から来た人は中の出入口でもう建物に着いている。長さは「建物の点から外の出入口まで」で数える(外の出入口と同じ)。
+     * 画面は route-view.js の routeNodeFloors で、建物の点を中の出入口の階として数える。
+     * 中の出入口を使うのは、建物が**自分の出入口として選んだもの**(地図エディタの「出入口」。node.entrances)だけ。
+     * 近いものを自動で借りたとき(6号棟 → 5号棟の出入口)の中の側は別の建物の中なので、そこで「到着」にしない
+     */
+    endpointDoors(nodeId) {
+        const list = this.facilityEntrances(nodeId);
+        if (list.length === 0) return { facility: false, doors: [{ node: nodeId, door: nodeId }] };
+        const facility = this.nodes[nodeId];
+        const own = new Set((facility && Array.isArray(facility.entrances) ? facility.entrances : []).map(String));
+        const doors = [];
+        list.forEach((id) => {
+            doors.push({ node: id, door: id });
+            if (own.has(String(id))) this.entranceTwins(id).forEach((twin) => doors.push({ node: twin, door: id }));
+        });
+        return { facility: true, doors: doors };
+    }
+
+    /**
+     * 建物の点から出入口まで(2026-11-23、段 8-2。再検証の段 7 の 2号棟)。出入口ごとの長さに足す。
+     * 足さないと、建物の裏側の出入口でも、そこまでが少し短ければ選ばれる
+     */
+    facilityLeg(facilityId, entranceId) {
+        const f = this.nodes[facilityId];
+        const e = this.nodes[entranceId];
+        return f && e ? Math.hypot(Number(f.x) - Number(e.x), Number(f.y) - Number(e.y)) : 0;
+    }
+
+    /**
+     * 出入口の組み合わせから、いちばん短い経路を選ぶ(findRoute と経路のデバッグで共通)。
+     * leg(s, e) は {path, cost, pass} か null。並び順と「より短いときだけ入れ替える」は findRoute のまま(同じ長さなら先の組)。
+     * 端が同じ点の組は通り抜けなし(2026-12-10。以前は前の探索の roomPassThroughUsed が残っていた)
+     */
+    bestDoorRoute(startNodeId, endNodeId, starts, ends, leg) {
+        let best = null;
+        let bestCost = Infinity;
+        for (const sd of starts.doors) {
+            for (const ed of ends.doors) {
+                const s = sd.node;
+                const e = ed.node;
+                const found = s === e ? { path: [s], cost: 0, pass: false } : leg(s, e);
+                if (!found) continue;
+                const cost = found.cost
+                    + (starts.facility ? this.facilityLeg(startNodeId, sd.door) : 0)
+                    + (ends.facility ? this.facilityLeg(endNodeId, ed.door) : 0);
+                if (cost < bestCost) {
+                    best = found;
+                    bestCost = cost;
+                }
+            }
+        }
+        if (!best) return null;
+        let path = best.path;
+        if (starts.facility) path = [startNodeId].concat(path);
+        if (ends.facility) path = path.concat([endNodeId]);
+        return { path: path, cost: bestCost, pass: best.pass };
+    }
+
     /** 部屋か(B の判定)。 */
     isRoom(nodeId) {
         const node = this.nodes[nodeId];
         return !!node && String(node.type) === 'room';
+    }
+
+    /** 建物の印か(B で途中に避ける。2026-12-10) */
+    isFacility(nodeId) {
+        const node = this.nodes[nodeId];
+        return !!node && String(node.type) === 'facility';
+    }
+
+    /**
+     * 途中で避ける部屋か(2026-12-06、段 32-4。利用者の指示書「ドアと経路」の passable)。部屋ごとの「通り抜け」(管理アプリの地点の窓):
+     *   未設定 … 今まで通り。まず避けて探し、道が無ければ通り抜けを許して探し直す(avoidRooms のときだけ避ける)
+     *   true   … いつでも通ってよい(最初の探し方でも避けない)
+     *   false  … 探し直しでも通らない
+     * 出発地・目的地は呼ぶ側で除く。
+     *
+     * 建物の印(facility)も部屋と同じく途中で避ける(2026-12-10、利用者「ルートが教員室をまたいでいる。目的地か出発地だけドアを経由するように」)。
+     * 通路の網は、部屋の区画の中にある建物の印(1F の「管理・教育棟」は総務課の区画の中)も部屋と同じく扉で網につなぐ。
+     * 部屋しか避けていなかったので「廊下 → 扉 → 建物の印 → 別の扉 → 廊下」と総務課を抜けていた。建物の印に通り抜けの設定は無い(未設定と同じ)
+     */
+    isAvoidedRoom(nodeId, avoidRooms) {
+        if (!this.isRoom(nodeId) && !this.isFacility(nodeId)) return false;
+        const pass = this.isRoom(nodeId) ? this.nodes[nodeId].passThrough : undefined;
+        if (pass === false) return true;
+        if (pass === true) return false;
+        return !!avoidRooms;
     }
 
     /**
@@ -410,13 +562,15 @@ class Dijkstra {
                     path.unshift(current);
                     current = previous[current];
                 }
+                // 経路の長さ(重み込み)。建物の出入口をいくつか試して短い方を選ぶのに使う(findRoute。段 7)
+                this.lastPathCost = distances[endNodeId];
                 return path;
             }
 
             // 隣接ノードの距離を更新(閉じた地点は上で除いてあるが、念のため守る)
             for (const neighbor of this.adjacencyList[currentId] || []) {
-                if (avoidRooms && neighbor.node !== endNodeId && neighbor.node !== startNodeId
-                    && this.isRoom(neighbor.node)) {
+                if (neighbor.node !== endNodeId && neighbor.node !== startNodeId
+                    && this.isAvoidedRoom(neighbor.node, avoidRooms)) {
                     continue;
                 }
                 const alt = distances[currentId] + neighbor.weight;

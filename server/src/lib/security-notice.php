@@ -46,6 +46,8 @@ const KM_SECURITY_NOTICE_MAX_ITEMS = 20;
  * - `fail2ban`   … fail2ban が入っているのに動いていない(補助の仕組み。入口そのものではない)
  * - `support`    … リリースのサポート期限(切れると更新自体が出なくなる)
  * - `disk`       … 空き容量。**足りないと apt も DB も静かに失敗する**
+ * - `integrity`  … 配備したときと違うファイル・知らないファイル・書ける場所の PHP・vendor の違い(改ざんの疑い。2026-11-20)
+ * - `hostfile`   … .env などホストだけの設定が変わった(手で直したなら受け入れる。値は出さず鍵の名前だけ)
  *
  * **混ぜない。** 打つ手が違う ——
  * `reboot` は会期を避けて再起動、`pending` は当たらない理由を調べる、
@@ -55,7 +57,7 @@ const KM_SECURITY_NOTICE_MAX_ITEMS = 20;
  * `fail2ban` と `logto` は scripts/host-security-check.sh が送る(2026-09-14 に追加)。
  * ここに載るまでは src/scripts/notify-security.php が本文の末尾に足して送っていた。
  */
-const KM_SECURITY_NOTICE_KINDS = ['reboot', 'pending', 'unattended', 'ssh', 'logto', 'fail2ban', 'support', 'disk'];
+const KM_SECURITY_NOTICE_KINDS = ['reboot', 'pending', 'unattended', 'ssh', 'logto', 'fail2ban', 'support', 'disk', 'integrity', 'hostfile'];
 
 /**
  * 「今すぐ手を動かす」種別。件名の出し分けに使う。
@@ -63,8 +65,10 @@ const KM_SECURITY_NOTICE_KINDS = ['reboot', 'pending', 'unattended', 'ssh', 'log
  * `logto` は入れる。Console に入れれば、サイトの設定も利用者も変えられる —— SSH と同じ重さ。
  * `fail2ban` は入れない。鍵だけで入る設定なら総当たりは当たらず、止まっていても
  * 記録と負荷が増えるだけ(host-security-check.sh の注記と同じ判断)。
+ * `integrity` は入れる(改ざんの疑いは、入口が開いているより重い。もう入られているかもしれない)。
+ * `hostfile` は入れない。たいていは自分で .env を直しただけ —— 受け入れれば消える。
  */
-const KM_SECURITY_NOTICE_URGENT = ['reboot', 'pending', 'unattended', 'ssh', 'logto'];
+const KM_SECURITY_NOTICE_URGENT = ['reboot', 'pending', 'unattended', 'ssh', 'logto', 'integrity'];
 
 /**
  * 受け取った JSON を検証して整える。**壊れた入力で送らない。**
@@ -142,6 +146,10 @@ function km_security_notice_subject(array $items, bool $heartbeat = false): stri
 
     $kinds = array_column($items, 'kind');
 
+    // **改ざんの疑いを最優先で出す。** 入口が開いているどころか、もう入られているかもしれない
+    if (in_array('integrity', $kinds, true)) {
+        return '[KosenMap] 本番のファイルが配備したときと違います(改ざんの疑い)';
+    }
     /*
      * **入口が開いていることを最優先で出す。**
      * 総当たりは止められないが、パスワードで入れる状態なら**いつか当たる。**
@@ -172,6 +180,9 @@ function km_security_notice_subject(array $items, bool $heartbeat = false): stri
     // 急ぎではない(補助の仕組み)が、「入っているから守られている」と思い込ませない
     if (in_array('fail2ban', $kinds, true)) {
         return '[KosenMap] fail2ban が入っているのに動いていません';
+    }
+    if (in_array('hostfile', $kinds, true)) {
+        return '[KosenMap] ホストだけの設定(.env など)が変わりました';
     }
 
     return '[KosenMap] ホストの確認: ' . count($items) . '件';
@@ -261,6 +272,8 @@ function km_security_notice_kind_label(string $kind): string
         'fail2ban' => 'fail2ban',
         'support' => 'サポート期限',
         'disk' => '空き容量',
+        'integrity' => 'ファイルの改ざんの疑い',
+        'hostfile' => 'ホストだけの設定',
     ][$kind] ?? $kind;
 }
 
@@ -280,6 +293,20 @@ function km_security_notice_actions(array $kinds): array
      * 件名で「SSH が開いています」と言っておいて、本文の手順が再起動から始まると、
      * どれから手を付けるのか読み取れない。
      */
+    if (in_array('integrity', $kinds, true)) {
+        $lines[] = '■ ファイルの改ざんの疑い';
+        $lines[] = '  配備したときの控え(sha256)と本番のファイルが違います。知らせるだけで、止めも戻しもしていません。';
+        $lines[] = '  1. 自分の作業で変えた覚えがあるか確かめる。手元で消したファイルが本番に残っただけのこともあります([unknown])';
+        $lines[] = '  2. 覚えが無い違い・書ける場所の PHP([writable-php] [writable-link])・vendor の違いは侵入を疑う:';
+        $lines[] = '     Cloudflare で一時的に止めるか、サーバーを止めてから記録を確かめる(docs/06-emergency)';
+        $lines[] = '  3. 配備のファイルは手元から配備し直すと戻ります: pwsh -File scripts\deploy-to-host.ps1 -Backup -Yes';
+        $lines[] = '     PC に残した控えと本番を突き合わせる: pwsh -File scripts\check-integrity.ps1';
+        $lines[] = '  4. 残っていた古いファイルは retired/ へ退避するか、km の鍵で入って受け入れる:';
+        $lines[] = '       sudo sh /opt/kosenmap/scripts/host-integrity.sh --accept <パス>';
+        $lines[] = '  5. composer を手で入れ直したなら、配備の利用者(kmops)で vendor の控えを作り直す:';
+        $lines[] = '       sh /opt/kosenmap/scripts/host-integrity.sh --record-vendor';
+        $lines[] = '';
+    }
     if (in_array('ssh', $kinds, true)) {
         $lines[] = '■ SSH の入口';
         $lines[] = '  総当たりは止められません(インターネットに出ている以上、毎日来ます)。';
@@ -336,6 +363,16 @@ function km_security_notice_actions(array $kinds): array
         $lines[] = '  2. sudo systemctl enable --now fail2ban';
         $lines[] = '  3. systemctl is-active fail2ban で active になったか見る';
         $lines[] = '  使わないと決めたなら、止めたまま置かずに外してください(入っていなければ知らせません)。';
+        $lines[] = '';
+    }
+    if (in_array('hostfile', $kinds, true)) {
+        $lines[] = '■ ホストだけの設定';
+        $lines[] = '  .env や *.local.php は配備に入らないので、控えは root が覚えています(配備の利用者では書き換えられません)。';
+        $lines[] = '  .env は値を出さず、変わった鍵の名前だけを書いています。';
+        $lines[] = '  1. 自分で直したなら、km の鍵で入って受け入れる(項目の下のコマンドをそのまま使えます):';
+        $lines[] = '       sudo sh /opt/kosenmap/scripts/host-integrity.sh --accept .env';
+        $lines[] = '     まとめて受け入れるなら --accept-all(先に sudo sh … --check で中身を確かめる)';
+        $lines[] = '  2. 覚えが無ければ改ざんを疑う(鍵を作り直し、記録を確かめる。docs/06-emergency)';
         $lines[] = '';
     }
     if (in_array('support', $kinds, true)) {

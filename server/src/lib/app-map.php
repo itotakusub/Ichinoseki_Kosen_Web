@@ -858,6 +858,24 @@ function km_app_map_release_report(array $config, ?DateTimeImmutable $now = null
 }
 
 /**
+ * 上げられたファイルがパスワード付きの包み(アプリの BackupCrypto.kt)なら、利用者に見せる断りの文。違えば null。
+ *
+ * 2026-11-23(段 7-4、利用者「アプリの地図を取り込むで、パスワードを付けたのが取り込めない」)。
+ * **サーバーでは開かない**(パスワードは端末の外へ出さない)。画面の admin/assets/js/map-file-unlock.js が
+ * ブラウザの中で開いてから中身を送る。ここへ包みのまま届くのは、JS が動かなかったときだけ
+ */
+function km_app_map_locked_upload_message(string $raw): ?string
+{
+    require_once __DIR__ . '/map-backup.php';
+    if (!km_map_backup_is_locked($raw)) {
+        return null;
+    }
+
+    return 'パスワード付きのファイルです。この画面でファイルを選び直し、出てくる欄にパスワードを入れて「開く」を押してから上げてください'
+        . '(パスワードはサーバーへ送りません。開けないときはページを読み込み直してください)。';
+}
+
+/**
  * 配布ファイルの中身を MapDataSnapshot 相当まで開く。読めなければ null。
  *
  * **連想配列にしない。** json_decode(..., true) は空の JSON オブジェクト {} を
@@ -1071,7 +1089,11 @@ function km_app_map_build_package(
     /** 北と距離の補正(lib/map-calibration.php。2026-10-05)。null なら載せない(以前と同じ形) */
     ?array $calibration = null,
     /** ストリートビューの写真の一覧(lib/panorama.php。2026-10-06)。空・null なら載せない(以前と同じ形) */
-    ?array $panoramas = null
+    ?array $panoramas = null,
+    /** 管理画面「ストリートビューを来場者にも出す」(2026-11-24、段 20)。null なら載せない(以前と同じ形)。写真があるときだけ載る */
+    ?bool $panoramaPublic = null,
+    /** ストリートビューの点(lib/street-view-points.php の km_street_view_for_app。2026-11-28、段 28-1)。写真があるときだけ載る */
+    ?array $streetViewPoints = null
 ): ?string {
     $mapJson = json_encode($map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if (!is_string($mapJson)) {
@@ -1079,7 +1101,8 @@ function km_app_map_build_package(
     }
     $parts = km_app_map_package_envelope(
         $withChecksum ? hash('sha256', $mapJson) : null,
-        $slug, $revision, $serverTime, $expiresAt, $activeEventUuid, $routeWeights, $contentLevel, $calibration, $panoramas
+        $slug, $revision, $serverTime, $expiresAt, $activeEventUuid, $routeWeights, $contentLevel, $calibration, $panoramas, $panoramaPublic,
+        $streetViewPoints
     );
     return $parts === null ? null : $parts[0] . $mapJson . $parts[1];
 }
@@ -1101,7 +1124,9 @@ function km_app_map_package_envelope(
     ?array $routeWeights = null,
     ?string $contentLevel = null,
     ?array $calibration = null,
-    ?array $panoramas = null
+    ?array $panoramas = null,
+    ?bool $panoramaPublic = null,
+    ?array $streetViewPoints = null
 ): ?array {
     $placeholder = '__KM_APP_MAP_BODY__';
     $package = [
@@ -1129,6 +1154,20 @@ function km_app_map_package_envelope(
     if ($panoramas !== null && $panoramas !== []) {
         // ストリートビューの写真の一覧。重みと同じく地図の外(チェックサムの外)。uuid が数字だけでも object にする
         $package = array_slice($package, 0, -1, true) + ['panoramas' => (object) $panoramas, 'map' => $placeholder];
+        /*
+         * 来場者に写真の入口を出すか(2026-11-24、段 20。管理画面の「ストリートビューを来場者にも出す」)。
+         * アプリは管理ビルド・これが true・Beta「ストリートビューの写真を出す」のどれかのときだけ入口を出す(MapScreen.kt)
+         */
+        if ($panoramaPublic !== null) {
+            $package = array_slice($package, 0, -1, true) + ['panoramaPublic' => $panoramaPublic, 'map' => $placeholder];
+        }
+        /*
+         * ストリートビューの点(2026-11-28、段 28-1)。地点とは別の「360° を見られる点」の位置(アプリの座標)。
+         * 写真の一覧と同じく地図の外(チェックサムの外)。写真は上の panoramas に点の uuid で載っている
+         */
+        if ($streetViewPoints !== null && $streetViewPoints !== []) {
+            $package = array_slice($package, 0, -1, true) + ['streetViewPoints' => array_values($streetViewPoints), 'map' => $placeholder];
+        }
     }
     $body = json_encode($package, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if (!is_string($body)) {

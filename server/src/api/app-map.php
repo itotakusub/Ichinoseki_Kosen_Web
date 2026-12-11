@@ -241,8 +241,11 @@ $contentLevel = km_app_map_content_level($isAdmin, $isTeacher || $isLearner, $is
  * 写真が 1 枚も無ければ地図を読まない(今までと同じ重さ)。
  */
 $panoramasEnabled = false;
+// 来場者にも出すか(管理画面の設定。2026-11-24、段 20)。写真の一覧と一緒に載せ、アプリが入口を出すかを決める
+$panoramaPublic = false;
 try {
     $panoramasEnabled = km_panorama_any($pdo);
+    $panoramaPublic = $panoramasEnabled && km_panorama_public_enabled($pdo);
 } catch (Throwable $exception) {
     error_log('api/app-map.php panoramas: ' . $exception->getMessage());
 }
@@ -264,25 +267,38 @@ $loadDeliveredMap = static function () use ($path, $slug, $meta, $contentLevel, 
      */
     return km_app_map_for_level($map, $contentLevel, $consentedUuids);
 };
+/*
+ * ストリートビューの点(2026-11-28、段 28-1。lib/street-view-points.php)。地点とは別の「360° を見られる点」。
+ * 写真の一覧は「配る地図の地点 + 点」で絞り、点の位置(アプリの座標)は写真の一覧の横に streetViewPoints で載せる
+ */
+require_once __DIR__ . '/../lib/street-view-points.php';
 $panoramasForUuids = static function (array $uuids) use ($pdo, $panoramasEnabled): ?array {
     if (!$panoramasEnabled) {
         return null;
     }
     try {
-        return km_panorama_manifest($pdo, $uuids);
+        return km_panorama_manifest($pdo, km_street_view_with_points($pdo, $uuids));
     } catch (Throwable $exception) {
         error_log('api/app-map.php panoramas: ' . $exception->getMessage());
         return null;
     }
 };
-$panoramasFor = static function (?stdClass $map) use ($pdo, $panoramasEnabled): ?array {
+$panoramasFor = static function (?stdClass $map) use ($pdo, $panoramasEnabled, $panoramasForUuids): ?array {
     if (!$panoramasEnabled || $map === null) {
         return null;
     }
+    return $panoramasForUuids(km_panorama_uuids_of_map($map));
+};
+/** 写真の一覧に載った点の位置(アプリの座標)。点が無ければ null(以前と同じ形) */
+$streetViewPointsFor = static function (?array $panoramas) use ($pdo): ?array {
+    if ($panoramas === null || $panoramas === []) {
+        return null;
+    }
     try {
-        return km_panorama_manifest($pdo, km_panorama_uuids_of_map($map));
+        $points = km_street_view_for_app(km_street_view_list($pdo), $panoramas);
+        return $points === [] ? null : $points;
     } catch (Throwable $exception) {
-        error_log('api/app-map.php panoramas: ' . $exception->getMessage());
+        error_log('api/app-map.php streetViewPoints: ' . $exception->getMessage());
         return null;
     }
 };
@@ -308,6 +324,11 @@ if (km_app_map_is_up_to_date($slug, $haveMapId, $haveRevision, $revision, $haveL
     }
     if ($panoramas !== null && $panoramas !== []) {
         $upToDate['panoramas'] = (object) $panoramas;
+        $upToDate['panoramaPublic'] = $panoramaPublic;
+        $points = $streetViewPointsFor($panoramas);
+        if ($points !== null) {
+            $upToDate['streetViewPoints'] = $points;
+        }
     }
     respond($upToDate);
 }
@@ -320,6 +341,7 @@ if (km_app_map_is_up_to_date($slug, $haveMapId, $haveRevision, $revision, $haveL
 $activeEventUuid = is_string($meta['activeEventUuid'] ?? null) ? $meta['activeEventUuid'] : null;
 $cached = $path !== null ? km_app_map_cache_get($slug, $path, $contentLevel, null, $consentedUuids) : null;
 if ($cached !== null) {
+    $cachedPanoramas = $panoramasForUuids($cached['uuids']);
     $parts = km_app_map_package_envelope(
         ($meta['checksum'] ?? true) !== false ? $cached['sha256'] : null,
         $slug,
@@ -330,7 +352,9 @@ if ($cached !== null) {
         $routeWeights,
         $contentLevel,
         $calibration,
-        $panoramasForUuids($cached['uuids'])
+        $cachedPanoramas,
+        $panoramaPublic,
+        $streetViewPointsFor($cachedPanoramas)
     );
     if ($parts !== null) {
         http_response_code(200);
@@ -346,6 +370,7 @@ if ($map === null) {
     respond(['success' => false, 'message' => $path === null ? 'このマップはまだ配置されていません。' : 'マップを準備できませんでした。'], 500);
 }
 
+$mapPanoramas = $panoramasFor($map);
 $body = km_app_map_build_package(
     $map,
     $slug,
@@ -357,7 +382,9 @@ $body = km_app_map_build_package(
     $routeWeights,
     $contentLevel,
     $calibration,
-    $panoramasFor($map)
+    $mapPanoramas,
+    $panoramaPublic,
+    $streetViewPointsFor($mapPanoramas)
 );
 if ($body === null) {
     error_log("api/app-map.php: パッケージを組み立てられません: {$slug}");

@@ -43,8 +43,14 @@ const KM_CF_DEFAULT_LIMITS = ['maxDuration' => 86400, 'maxPageSize' => 10000, 'n
 /** 時間ごとの通信量は、終わったばかりの時間も数が増えるので、最後の 3 時間を毎回取り直す。 */
 const KM_CF_TRAFFIC_REFETCH = 3 * 3600;
 
-/** 画面へ渡す WAF の記録の上限(新しい順)。 */
+/**
+ * 画面へ渡す WAF の記録の上限(新しい順)。日別・国別・IP の数は、この上限に関係なく DB で数える(km_cf_data)。
+ * CSV の書き出しは km_cf_waf_page で KM_CF_WAF_PAGE_MAX 件ずつ続きを読み、全部を出す(2026-11-30)。
+ */
 const KM_CF_WAF_LIST_MAX = 5000;
+
+/** CSV の書き出しで 1 回に渡す数(ブラウザが続きを順に読む)。 */
+const KM_CF_WAF_PAGE_MAX = 5000;
 
 const KM_CF_QUERY_SETTINGS = <<<'GQL'
     query KmSettings($zoneTag: string) {
@@ -516,19 +522,18 @@ function km_cf_data(PDO $pdo, int $days, ?int $now = null): array
     $days = max(1, min(366, $days));
     $since = $now - $days * 86400;
 
-    $stmt = $pdo->prepare(
-        'SELECT ray_name, occurred_at, action, source, rule_id, description, client_ip, country, asn, asn_name, host, method, path, user_agent
-         FROM km_cf_waf_events WHERE occurred_at >= ? ORDER BY occurred_at DESC LIMIT ' . KM_CF_WAF_LIST_MAX
-    );
-    $stmt->execute([$since]);
-    $waf = array_map(static fn (array $r): array => [
-        'ray' => (string) $r['ray_name'], 'at' => (int) $r['occurred_at'], 'action' => (string) $r['action'], 'source' => (string) $r['source'],
-        'rule' => (string) $r['rule_id'], 'description' => (string) $r['description'], 'ip' => (string) $r['client_ip'], 'country' => (string) $r['country'],
-        'asn' => $r['asn'] === null ? null : (int) $r['asn'], 'asnName' => (string) $r['asn_name'], 'host' => (string) $r['host'],
-        'method' => (string) $r['method'], 'path' => (string) $r['path'], 'ua' => (string) $r['user_agent'],
-    ], $stmt->fetchAll());
-    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM km_cf_waf_events WHERE occurred_at >= ?');
+    $waf = km_cf_waf_page($pdo, $since, null, KM_CF_WAF_LIST_MAX)['waf'];
+    $countStmt = $pdo->prepare('SELECT COUNT(*), COUNT(DISTINCT client_ip) FROM km_cf_waf_events WHERE occurred_at >= ?');
     $countStmt->execute([$since]);
+    [$wafTotal, $wafIps] = array_map('intval', $countStmt->fetch(PDO::FETCH_NUM) ?: [0, 0]);
+
+    // 日別・国別は上限で切った一覧からではなく、DB で全部を数える(時間ごとに渡し、日にまとめるのはブラウザ = 画面の時刻で)
+    $stmt = $pdo->prepare('SELECT FLOOR(occurred_at / 3600) * 3600 AS h, COUNT(*) AS n FROM km_cf_waf_events WHERE occurred_at >= ? GROUP BY h ORDER BY h');
+    $stmt->execute([$since]);
+    $wafHours = array_map(static fn (array $r): array => ['hour' => (int) $r['h'], 'n' => (int) $r['n']], $stmt->fetchAll());
+    $stmt = $pdo->prepare('SELECT country, COUNT(*) AS n, COUNT(DISTINCT client_ip) AS ips FROM km_cf_waf_events WHERE occurred_at >= ? GROUP BY country ORDER BY n DESC');
+    $stmt->execute([$since]);
+    $wafCountries = array_map(static fn (array $r): array => ['country' => (string) $r['country'], 'n' => (int) $r['n'], 'ips' => (int) $r['ips']], $stmt->fetchAll());
 
     $stmt = $pdo->prepare('SELECT hour_at, requests, cached_requests, bytes, cached_bytes, threats, page_views, uniques, countries FROM km_cf_traffic_hourly WHERE hour_at >= ? ORDER BY hour_at');
     $stmt->execute([intdiv($since, 3600) * 3600]);
@@ -555,8 +560,107 @@ function km_cf_data(PDO $pdo, int $days, ?int $now = null): array
         'days' => $days,
         'configured' => isset($state['last_success']) || isset($state['last_error']) || isset($state['settings']),
         'state' => $state,
-        'wafTotal' => (int) $countStmt->fetchColumn(),
+        'since' => $since,
+        'wafTotal' => $wafTotal,
+        'wafIps' => $wafIps,
+        'wafHours' => $wafHours,
+        'wafCountries' => $wafCountries,
         'waf' => $waf,
         'traffic' => $traffic,
     ];
+}
+
+/**
+ * WAF の記録の続きの印(「時刻:Ray ID」)。書き出しが同じ時刻の記録を飛ばさず・重ねずに読むため、Ray ID も並びに使う。
+ */
+function km_cf_waf_cursor_make(int $at, string $ray): string
+{
+    return $at . ':' . $ray;
+}
+
+/**
+ * @return array{0:int, 1:string}|null 形が違えば null(Ray ID は取り込みと同じ 16 進の形だけ)
+ */
+function km_cf_waf_cursor_parse(string $cursor): ?array
+{
+    if (preg_match('/\A(\d{1,12}):([0-9a-f]{1,32})\z/', $cursor, $m) !== 1) {
+        return null;
+    }
+
+    return [(int) $m[1], $m[2]];
+}
+
+/**
+ * 攻撃文の候補(2026-12-05)。UA かパスにどれか 1 つでもあれば渡す(小文字・大文字は表の照合順序で同じに見る)。
+ * 正確に決めるのはブラウザ(assets/js/visitors-attacks.js の KINDS)。ここはそれより広く拾う。
+ */
+const KM_CF_ATTACK_TOKENS = ['${', '%24%7b', '()', '%28%29', '<', '%3c', 'union', '..', '%2e%2e', 'passwd', 'cmd.exe', 'wget', 'curl'];
+
+/**
+ * 候補の WHERE と値(LIKE の % と _ は ! で消す)。
+ *
+ * @return array{0:string, 1:list<string>}
+ */
+function km_cf_attack_where(): array
+{
+    $parts = [];
+    $likes = [];
+    foreach (KM_CF_ATTACK_TOKENS as $token) {
+        $like = '%' . strtr($token, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $parts[] = "user_agent LIKE ? ESCAPE '!'";
+        $parts[] = "path LIKE ? ESCAPE '!'";
+        array_push($likes, $like, $like);
+    }
+
+    return ['(' . implode(' OR ', $parts) . ')', $likes];
+}
+
+/**
+ * 書き出しの期間の始め。ブラウザが最初に受け取った since を続きでも使う(読むうちに期間がずれないように)。
+ * 366 日より前・今より先は端にそろえる。
+ */
+function km_cf_waf_since(int $since, int $now): int
+{
+    return max($now - 366 * 86400, min($now, $since));
+}
+
+/**
+ * WAF の記録を新しい順に $limit 件(続きは $after の次から)。next は続きの印、もう無ければ null。
+ *
+ * $attackOnly(2026-12-05)なら、UA かパスに攻撃文の**候補**(KM_CF_ATTACK_TOKENS)がある行だけ。
+ * 候補はゆるく拾い、攻撃文かどうかはブラウザが決める(assets/js/visitors-attacks.js の KINDS)。
+ *
+ * @param array{0:int, 1:string}|null $after
+ * @return array{waf: list<array<string, mixed>>, next: ?string}
+ */
+function km_cf_waf_page(PDO $pdo, int $since, ?array $after, int $limit = KM_CF_WAF_PAGE_MAX, bool $attackOnly = false): array
+{
+    $limit = max(1, min(KM_CF_WAF_PAGE_MAX, $limit));
+    $sql = 'SELECT ray_name, occurred_at, action, source, rule_id, description, client_ip, country, asn, asn_name, host, method, path, user_agent
+         FROM km_cf_waf_events WHERE occurred_at >= ?';
+    $params = [$since];
+    if ($attackOnly) {
+        [$where, $likes] = km_cf_attack_where();
+        $sql .= ' AND ' . $where;
+        array_push($params, ...$likes);
+    }
+    if ($after !== null) {
+        $sql .= ' AND (occurred_at < ? OR (occurred_at = ? AND ray_name < ?))';
+        array_push($params, $after[0], $after[0], $after[1]);
+    }
+    // 1 件多く読んで、続きがあるかを知る
+    $stmt = $pdo->prepare($sql . ' ORDER BY occurred_at DESC, ray_name DESC LIMIT ' . ($limit + 1));
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+    $more = count($rows) > $limit;
+    $rows = array_slice($rows, 0, $limit);
+    $waf = array_map(static fn (array $r): array => [
+        'ray' => (string) $r['ray_name'], 'at' => (int) $r['occurred_at'], 'action' => (string) $r['action'], 'source' => (string) $r['source'],
+        'rule' => (string) $r['rule_id'], 'description' => (string) $r['description'], 'ip' => (string) $r['client_ip'], 'country' => (string) $r['country'],
+        'asn' => $r['asn'] === null ? null : (int) $r['asn'], 'asnName' => (string) $r['asn_name'], 'host' => (string) $r['host'],
+        'method' => (string) $r['method'], 'path' => (string) $r['path'], 'ua' => (string) $r['user_agent'],
+    ], $rows);
+    $last = $waf === [] ? null : $waf[count($waf) - 1];
+
+    return ['waf' => $waf, 'next' => $more && $last !== null ? km_cf_waf_cursor_make($last['at'], $last['ray']) : null];
 }

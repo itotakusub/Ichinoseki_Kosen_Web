@@ -67,6 +67,8 @@ const KM_MAP_UNLOCK_SCOPES = [
     'html-share' => 'km_html_share_unlock_attempts',
     // 手元の道具の鍵 KM_PROJ_PASSKEY(lib/proj-passkey.php。2026-11-07)。上限は 'web' と同じ 15 分 8 回。**外れだけ数える**
     'proj-api' => 'km_proj_api_unlock_attempts',
+    // ログイン API キー(api/login-key.php。2026-11-28 段 27-2b)。上限は 'web' と同じ 15 分 8 回。**外れだけ数える**(当たりはロック中でも通す)
+    'login-key' => 'km_login_key_unlock_attempts',
 ];
 
 /**

@@ -16,7 +16,8 @@ require_once dirname(__DIR__) . '/lib/assets.php';
  */
 
 $KM_PAGE = [
-    'nav' => 'mapAreas',
+    // 段 35(12-10): サイドバーでは「通路の網と色分け」の中(合体した画面から開く)
+    'nav' => 'mapAutoPaths',
     'titleKey' => 'page.mapAreas.title',
     'title' => '地図の色分け | KosenMap 管理',
     'h1Key' => 'page.mapAreas.h1',
@@ -38,17 +39,22 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div>
-                床の線で閉じた区画を、中の地点の種類で塗ります(部屋・廊下・階段・建物・道。色はアプリと同じで、色覚の違いでも見分けられる色)。
+                床の線で閉じた区画を、色分けの画像(地図の正本。<code>scripts/map-source-build.ps1</code> で作った区画の種類の画像)の色で塗ります
+                (部屋・廊下・階段・建物。色はアプリと同じで、色覚の違いでも見分けられる色)。種類の画像の無い階(この画面で差し替えた床)は、中の地点の種類で推し量ります。
                 計算はこのブラウザで行い、塗った画像を公開の地図に出します。<br>
                 <strong>作り直すとき:</strong> 地点や壁の線、管理アプリで決めた区画の色を変えたあと。床の画像を差し替えると、その階の古い塗りは出なくなります。<br>
                 塗りが廊下などへ漏れているときは、管理アプリで壁の線を足してから作り直してください(「漏れ」の数が 0 になれば直っています)。<br>
                 <strong>管理アプリの絵をそのまま使う</strong>(2026-11-07): アプリの「設定 → 地図の色分けを Website へ送る」で、アプリが塗った各階の絵が届きます(「アプリの絵」と出ます)。
-                床の画像をこの Website で差し替えた階は、アプリの下絵と違うので届きません(この画面で作ってください)。
+                床の画像をこの Website で差し替えた階は、アプリの下絵と違うので届きません(この画面で作ってください)。<br>
+                <strong>部屋の真ん中</strong>(2026-11-26。11-27 から Beta ではなく誰にでも): 公開の地図が場所の印と名前を出す位置です(地図エディタは本当の位置のまま)。「部屋の真ん中だけ作る」は塗りを触らずに真ん中だけを計算します(アプリの絵の階もそのまま)。地点を動かしたり足したりしたら作り直してください。
               </div>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
               <button type="button" class="btn btn-primary" id="km-map-areas-all" disabled>
                 <i class="bi bi-palette me-1" aria-hidden="true"></i>すべての階を作り直す
+              </button>
+              <button type="button" class="btn btn-outline-primary" id="km-map-areas-centers" disabled>
+                <i class="bi bi-bullseye me-1" aria-hidden="true"></i>部屋の真ん中だけ作る
               </button>
               <span class="text-body-secondary fs-7" id="km-map-areas-status" role="status">読み込み中…</span>
             </div>
@@ -59,6 +65,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <tr>
                       <th>階</th>
                       <th>いまの塗り</th>
+                      <th>部屋の真ん中</th>
                       <th>区画(部屋・廊下・階段・建物・道)</th>
                       <th>確かめ(漏れ・名前なし・あいまい)</th>
                       <th>見本</th>

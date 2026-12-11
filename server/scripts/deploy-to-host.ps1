@@ -384,6 +384,10 @@ function Invoke-RemoteIn {
 #>
 $include = @(
     './src', './compose.yaml', './docker', './nginx', './compose.vps.yaml'
+    # 人狼ゲーム(段 16。2026-11-16)。jinro.ito4.jp の jinro コンテナが読む。秘密の config.local.php は下で除く
+    './jinro'
+    # Web 中継(段 17。2026-11-19)。acsess.<ドメイン> の web-relay が app/ を :ro で読み、像は requirements.txt で作る。試験と __pycache__ は下で除く
+    './web-relay'
     # ローカル環境(LAN の検証機)で重ねる差分。本番では .env の COMPOSE_FILE が読まないので、置いてあっても効かない
     './compose.local.yaml'
     <#
@@ -447,6 +451,10 @@ $include = @(
     # Cloudflare の分析の取り込み(2026-11-08)。root の cron が 1 時間ごとに呼ぶ(版 14)。設定 cloudflare.local.conf はホストにだけ置く
     './scripts/host-cloudflare-import.sh'
     './cloudflare.local.conf.example'
+    # 人狼ゲームの DB と利用者を用意する(段 16-3、2026-11-16)。配備のあと利用者が流す(何度でもよい)
+    './scripts/host-jinro-db.sh'
+    # 改ざんの見張り(2026-11-20)。root の毎日の確かめ・日曜の控えが呼び、配備の終わりにも流す。控えは run/integrity/(docs/04)
+    './scripts/host-integrity.sh'
     <#
       SSH ログインの知らせと、切る・BAN する道具(2026-09-25)。
       **ここに置くのは原本だけ。** PAM と sudo から root で走るのは、ssh-login-notify-setup.sh --fix が
@@ -482,6 +490,12 @@ $excludes = @(
     './nginx/km/allow-admin-home.local.conf'
     # タスクマネージャーに入れる IP(2026-10-05)。**ホスト側が正本**(見本は nginx/km/taskmgr-allow.local.conf.example)
     './nginx/km/taskmgr-allow.local.conf'
+    # 人狼ゲームの接続情報(段 16)。本番は .env の JINRO_* で渡す。手元で試すときのファイルを送らない
+    './jinro/config/config.local.php'
+    # Web 中継(段 17)の試験と、手元の Python が作るキャッシュ(本番は app/ だけを読む)
+    './web-relay/tests'
+    '__pycache__'
+    '.pytest_cache'
 )
 <#
   段 11(VS Code 型のエディタ /code/)は 11-6 まで検証機だけに送っていた(本番は ./src/code を除外)。
@@ -510,6 +524,12 @@ $mustContain = @(
     './nginx/km/maintenance.html'
     # Cloudflare 越しの本当の送り元(2026-11-08)。include の名前に * が無いので、無いと nginx が起動しない
     './nginx/km/cloudflare-real-ip.conf'
+    # 人狼ゲームへの転送(段 16-4)。include の名前に * が無いので、無いと nginx が起動しない
+    './nginx/km/proxy-jinro.conf'
+    # 攻撃文の入った要求の記録(2026-12-05)。include の名前に * が無いので、無いと nginx が起動しない
+    './nginx/km/attack-map.conf'
+    './nginx/km/attack-log.conf'
+    # 人狼ゲームを開くまでの錠(段 16-4)は段 16-10(2026-11-16)で外した(ファイルは Old/jinro-2026-11-16/・ホストの写しは host-setup.sh の RETIRED)
     # 更新の確認と通知。**この2つは対**で、片方だけだと cron が空振りする
     './scripts/check-updates.sh'
     './src/scripts/notify-update.php'
@@ -606,6 +626,55 @@ $mustContain = @(
     './src/code/index.php'
     './src/code/preview.php'
     './src/code/.vite/manifest.json'
+    # 段 16(2026-11-16): 人狼ゲーム。public/ だけが外に出る。src/ の bootstrap が無いと全部の画面が fatal
+    './jinro/public/index.php'
+    './jinro/src/bootstrap.php'
+    # healthcheck が見る。無いと jinro が unhealthy のまま(段 16-2)
+    './jinro/public/healthz.php'
+    './docker/jinro/Dockerfile'
+    './scripts/host-jinro-db.sh'
+    # 改ざんの見張り(2026-11-20)。root の毎日の確かめ・日曜の控えが呼び、配備の終わりにも流す。控えは run/integrity/(docs/04)
+    './scripts/host-integrity.sh'
+    # 段 16-8(2026-11-16): 人狼の CPU。jinro-cpu の command が回す台本と、その表(無いと jinro-cpu が起動のたびに落ちる)
+    './jinro/bin/cpu-worker.php'
+    './jinro/src/CpuPlayer.php'
+    './jinro/sql/migrations/012_cpu.sql'
+    # 段 16-11(2026-11-16): 自由文・NG ワードの見張り・自分のメモ。ChatMaster が NgFilter を呼ぶ(無いと発言が fatal)・その表は移行 013
+    './jinro/src/NgFilter.php'
+    './jinro/src/PlayerNotes.php'
+    './jinro/public/api/notes.php'
+    './jinro/sql/migrations/013_chat.sql'
+    # 段 16-12(2026-11-16): 新しい役職。GameMaster・RoleManager・role_name が Roles を呼ぶ(無いと全部の画面が fatal)・その表は移行 014
+    './jinro/src/Roles.php'
+    './jinro/sql/migrations/014_roles.sql'
+    # 段 16-13(2026-11-17): 警察官・魔術師・子供の表(拘束・夜の出来事・告げ口)は移行 015
+    './jinro/sql/migrations/015_restraints.sql'
+    # 段 16-14(2026-11-17): 管理者の観戦の画面(表は足さない)
+    './jinro/src/Spectator.php'
+    './jinro/public/admin/watch.php'
+    './jinro/public/admin/watch-data.php'
+    './jinro/public/assets/js/watch.js'
+    # 段 16-16(2026-11-17): ルールの書き出し・読み込み(表は足さない)
+    './jinro/src/GameSettings.php'
+    './jinro/src/RulesBundle.php'
+    './jinro/public/admin/rules-export.php'
+    './jinro/public/admin/rules-import.php'
+    # 段 16-17(2026-11-17): デバッグ(試しに回す)と共有者の名乗りの定型文(移行 016・データだけ)
+    './jinro/public/admin/debug.php'
+    './jinro/sql/migrations/016_mason_phrase.sql'
+    # 段 17(2026-11-19): Web 中継。像の依存(無いと build が落ちる)・入口(無いと起動しない)・nginx の中継の設定(無いと nginx が起動しない)
+    './docker/web-relay/Dockerfile'
+    './web-relay/requirements.txt'
+    './web-relay/app/main.py'
+    './web-relay/app/security.py'
+    # 段 17-2(2026-11-21): ページに差し込む台本(main.py が起動のときに読む。無いと起動しない)
+    './web-relay/app/shim.js'
+    # 段 17-3(2026-11-21): JS の移動の書き換え(main.py と html_rewriter.py が読む。無いと起動しない)
+    './web-relay/app/js_rewriter.py'
+    './nginx/km/proxy-relay.conf'
+    './src/relay.php'
+    './src/lib/relay.php'
+    './src/admin/relay.php'
 )
 $mustNotContain = @(
     './src/config/db.local.php'
@@ -614,6 +683,7 @@ $mustNotContain = @(
     './src/config/app-map.local.php'
     './src/config/recaptcha.local.php'
     './src/admin/_dev-session.php'
+    './jinro/config/config.local.php'
 )
 # editor-src/ はエディタの元と node_modules(配備しない。2026-11-08)
 # code-src/ は VS Code 型のエディタの元と node_modules(配備しない。段 11。2026-11-08)
@@ -798,6 +868,64 @@ if ($missing.Count -gt 0 -or $leaked.Count -gt 0) {
 }
 Write-Host "      検査 OK($($entries.Count) エントリ)"
 
+<#
+  **配備の控え(改ざんの見張り。2026-11-20)。**
+
+  荷に入れた普通のファイル全部の sha256 を「ハッシュ  パス」で書き、荷と一緒に送って
+  ホストの run/integrity/deployed.sha256 に置く。毎日 root の host-security-check.sh が
+  host-integrity.sh でこれと本番のファイルを比べ、違えばすぐメールにする(docs/04)。
+  **本番の PC 側にも残す**(控えの置き場の integrity\<ホスト>\)。本番の控えは kmops が書けるので、
+  乗っ取られれば書き換えられる。PC の写しは check-integrity.ps1 が本番と突き合わせる正。
+
+  **一覧は ANSI の文字コードで読む。** bsdtar は名前をその文字コードで出すので、既定のままの
+  PowerShell では「１階.png」などの日本語の名前が化けて手元のファイルを引けない(2026-11-20 に試した。
+  UTF-8 では 12 件引けず、932 なら 0 件)。控えのファイルは UTF-8(ホストの find と同じ)で書く。
+#>
+$integrityManifest = $null
+if ((Get-RemoteShell) -eq 'sh') {
+    $oldOutputEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage)
+        $namedEntries = @(& tar -tzf $archive)
+    } finally {
+        [Console]::OutputEncoding = $oldOutputEncoding
+    }
+    $manifestLines = [System.Collections.Generic.List[string]]::new()
+    $unhashed = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in $namedEntries) {
+        if ($entry.EndsWith('/')) { continue }
+        $rel = $entry -replace '^\./', ''
+        $local = Join-Path $Root $rel
+        if (-not (Test-Path -LiteralPath $local -PathType Leaf)) { $unhashed.Add($rel); continue }
+        $manifestLines.Add(((Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant()) + '  ' + $rel)
+    }
+    if ($unhashed.Count -gt 0) {
+        Write-Host "      注意: 控えに入れられなかったファイルが $($unhashed.Count) 件(手元で引けない名前)。ホストの見張りでは「配備したことの無いファイル」に出ます:" -ForegroundColor Yellow
+        $unhashed | Select-Object -First 5 | ForEach-Object { Write-Host "        $_" }
+    }
+    $integrityManifest = Join-Path ([IO.Path]::GetTempPath()) "km-deploy-$stamp.sha256"
+    [IO.File]::WriteAllText($integrityManifest, (($manifestLines | Sort-Object -CaseSensitive) -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Host "      配備の控え: $($manifestLines.Count) ファイルの sha256"
+
+    if ($HostName -in $prodHostNames) {
+        try {
+            . (Join-Path $PSScriptRoot 'backup-lib.ps1')
+            $integrityPcDir = Join-Path (Join-Path (Get-KmBackupRoot) 'integrity') $HostName
+            New-Item -ItemType Directory -Force -Path $integrityPcDir | Out-Null
+            Copy-Item -LiteralPath $integrityManifest -Destination (Join-Path $integrityPcDir "deployed-$stamp.sha256") -Force
+            Copy-Item -LiteralPath $integrityManifest -Destination (Join-Path $integrityPcDir 'deployed-latest.sha256') -Force
+            # 50 世代より古いものは片付ける(1 つ 100KB ほど)
+            Get-ChildItem -LiteralPath $integrityPcDir -Filter 'deployed-2*.sha256' | Sort-Object Name -Descending |
+                Select-Object -Skip 50 | Remove-Item -Force -ErrorAction SilentlyContinue
+            Write-Host "      PC にも残しました: $integrityPcDir"
+        } catch {
+            Write-Host "      注意: 配備の控えを PC に残せませんでした($($_.Exception.Message))。配備は続けます。" -ForegroundColor Yellow
+        }
+    }
+    Copy-KmTo -Path $integrityManifest -Destination (Join-RemotePath $RemotePath 'km-deploy.sha256')
+    Remove-Item -LiteralPath $integrityManifest -Force
+}
+
 $remoteArchive = Join-RemotePath $RemotePath 'km-deploy.tar.gz'
 Copy-KmTo -Path $archive -Destination $remoteArchive
 Remove-Item $archive -Force
@@ -855,9 +983,27 @@ km_writable_dirs() {
         if [ -d "$d" ] && [ ! -w "$d" ]; then chmod u+w "$d" || exit 1; fi
     done
 }
-km_writable_dirs && tar --delay-directory-restore -xzf km-deploy.tar.gz && km_writable_dirs && rm -f km-deploy.tar.gz
+km_writable_dirs && tar --delay-directory-restore -xzf km-deploy.tar.gz && km_writable_dirs && rm -f km-deploy.tar.gz || exit 1
+# 配備の控えは**展開できてから**置く(先に置くと、展開に失敗した回に控えだけ新しくなる)
+if [ -f km-deploy.sha256 ]; then
+    if mkdir -p run/integrity && mv -f km-deploy.sha256 run/integrity/deployed.sha256; then
+        echo KM_INTEGRITY_PLACED
+    else
+        rm -f km-deploy.sha256
+        echo KM_INTEGRITY_FAILED
+    fi
+fi
 '@ -replace '__KM_REMOTE_PATH__', $RemotePath
-    Invoke-KmSshStdin -Script $extractScript -TimeoutSec 300 | Out-Null
+    $extractOut = @(Invoke-KmSshStdin -Script $extractScript -TimeoutSec 300)
+    if ($integrityManifest -and -not ($extractOut -contains 'KM_INTEGRITY_PLACED')) {
+        <#
+          run/ は root の持ち物で、kmops は中に作れない(2026-11-20 に踏んだ)。root の毎日の確かめ
+          (host-integrity.sh)が置き場を作るが、それより前の配備ではここに来る。作るコマンドを示す。
+        #>
+        Write-Host '      注意: 配備の控えを run/integrity/ に置けませんでした(run/ は root の持ち物で、配備の利用者は中に作れません)。' -ForegroundColor Yellow
+        Write-Host '      km で入って一度だけ次を流し、配備し直してください(翌朝の見張りも自分で作ります):' -ForegroundColor Yellow
+        Write-Host "        sudo install -d -o `$(stat -c %U $RemotePath) -g `$(stat -c %G $RemotePath) -m 755 $RemotePath/run/integrity"
+    }
 } else {
     $extract = switch (Get-RemoteShell) {
         'cmd' { 'tar -xzf km-deploy.tar.gz && del km-deploy.tar.gz' }
@@ -926,7 +1072,7 @@ done
   (配備の直前に開いていたタブが、あとから古い部品を読みに来ても retired からは配らないが、
   切り戻すときに mv で戻せる)。名前は Vite の形(英数 . _ -)だけを扱う。
 #>
-$editorAssets = @($entries | Where-Object { $_ -match '^\./src/editor/assets/[A-Za-z0-9._-]+$' } | ForEach-Object { $_.Substring('./src/editor/assets/'.Length) })
+$editorAssets = @($entries | Where-Object { $_ -match '^\./src/editor/assets/[A-Za-z0-9._()-]+$' } | ForEach-Object { $_.Substring('./src/editor/assets/'.Length) })
 if ((Get-RemoteShell) -eq 'sh' -and $editorAssets.Count -gt 0) {
     $editorScript = @'
 set -u
@@ -957,8 +1103,12 @@ fi
   退避しないと配備のたびに溜まる(検証機では 19 世代・367MB になっていた)。/editor/ と違い、同梱の拡張機能の
   ファイルが 1 段下のフォルダ(`esbenp.prettier-vscode-12.4.0.vsix/` など)にあるので、そこまで見る。
   今回のアーカイブに無いものを retired/code-assets/ へ移し(前の 1 世代だけ残す)、空になったフォルダは消す
+
+  **名前に括弧を認める**(2026-11-20)。以前は英数と . _ - だけで、Regular_Expressions_(JavaScript)-….tmLanguage が
+  「残す一覧」から漏れ、配備のたびに退避されていた(11-09 から本番の /code/ で JS の正規表現の色分けが欠けていた。
+  改ざんの見張りの deployed-missing で見つけた)。名前は単引用符の中と、引用した case の比べにしか使わないので括弧は安全
 #>
-$codeAssets = @($entries | Where-Object { $_ -match '^\./src/code/assets/([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$' } | ForEach-Object { $_.Substring('./src/code/assets/'.Length) })
+$codeAssets = @($entries | Where-Object { $_ -match '^\./src/code/assets/([A-Za-z0-9._()-]+/)?[A-Za-z0-9._()-]+$' } | ForEach-Object { $_.Substring('./src/code/assets/'.Length) })
 if ((Get-RemoteShell) -eq 'sh' -and $codeAssets.Count -gt 0) {
     $codeScript = @'
 set -u
@@ -1017,6 +1167,32 @@ Write-Host "      フロア画像: $floorImageCount 枚(6 が正解)"
 
 if ($floorImageCount -ne '6') {
     Write-Warning 'フロア画像の枚数が合いません。全角ファイル名が展開時に崩れた可能性があります。'
+}
+# ---------------------------------------------------------------- 役目を終えたファイルを先に片付ける
+<#
+  **反映(up / restart)の前に**、host-setup.sh の RETIRED に並べたファイルをホストから消す(2026-11-16、段 16-10)。
+
+  RETIRED は後片付け(host-setup.ps1 -Fix)が消すが、それは**反映のあと**に走る。人狼ゲームを開いたとき、
+  restart した nginx が錠(nginx/km/jinro-closed.conf)を読み込んだ 10 秒後に錠が消え、**開いたつもりで閉じたまま**だった
+  (管理用の送り元からは開いて見えるので気づきにくい)。nginx や compose が読むファイルを退役させると毎回こうなる。
+  一覧は host-setup.sh の `RETIRED="…"` の 1 行を読む(2 か所に持たない)。後片付けも従来どおり消す(二重の備え)。
+#>
+if ((Get-RemoteShell) -eq 'sh') {
+    $retiredLine = Select-String -Path (Join-Path $PSScriptRoot 'host-setup.sh') -Pattern '^RETIRED="([^"]*)"' | Select-Object -First 1
+    $retiredFiles = @()
+    if ($retiredLine) {
+        # 相対の道だけ(/ 始まり・.. を含むもの・変な文字は捨てる。書き間違いで生きているファイルを消さない)
+        $retiredFiles = @($retiredLine.Matches[0].Groups[1].Value -split '\s+' | Where-Object {
+            $_ -match '^[A-Za-z0-9_][A-Za-z0-9_./-]*$' -and $_ -notmatch '(^|/)\.\.(/|$)'
+        })
+    }
+    if ($retiredFiles.Count) {
+        $quoted = ($retiredFiles | ForEach-Object { "'$_'" }) -join ' '
+        $gone = Invoke-RemoteIn -Path $RemotePath -AllowFailure -Command "for f in $quoted; do if [ -e `"`$f`" ]; then rm -f -- `"`$f`" && echo `"`$f`"; fi; done"
+        foreach ($g in @($gone | Where-Object { "$_".Trim() -ne '' })) {
+            Write-Host "      役目を終えたファイルを先に片付けました: $("$g".Trim())"
+        }
+    }
 }
 # ---------------------------------------------------------------- 反映
 
@@ -1199,6 +1375,34 @@ if ($NoSetup) {
     Write-Host ''
 }
 
+<#
+  **改ざんの見張りの控えを仕上げ、配備の直後に一度確かめる(2026-11-20)。**
+
+  composer は後片付け(host-setup.ps1 -Composer)の中で走るので、vendor の控えはその**あと**に作る。
+  確かめは kmops で流すので読むだけ(ホストだけのファイルの控えの記録・受け入れは root。docs/04)。
+  **違いがあっても配備は失敗にしない** —— ファイルはもう置かれている。表示して、直す道を示す。
+  配備の直後に ★ が出るのは、たいてい「手元で消して本番に残った古いファイル」(retired/ へ退避するか受け入れる)。
+#>
+if ((Get-RemoteShell) -eq 'sh') {
+    Write-Host '=== 改ざんの見張り (host-integrity.sh) ===' -ForegroundColor Cyan
+    try {
+        $integrityOut = @(Invoke-KmSshStdin -AllowFailure -TimeoutSec 300 -Script (@'
+set -u
+cd '__KM_REMOTE_PATH__' || exit 1
+sh scripts/host-integrity.sh --path '__KM_REMOTE_PATH__' --record-vendor
+sh scripts/host-integrity.sh --path '__KM_REMOTE_PATH__' --check
+echo "KM_INTEGRITY_EXIT=$?"
+'@ -replace '__KM_REMOTE_PATH__', $RemotePath))
+        $integrityOut | Where-Object { $_ -notmatch '^KM_INTEGRITY_EXIT=' } | ForEach-Object { Write-Host "  $_" }
+        if ($integrityOut -contains 'KM_INTEGRITY_EXIT=1') {
+            Write-Host '  上の ★ / ☆ を確かめてください(配備そのものは終わっています)。' -ForegroundColor Yellow
+        }
+    } catch {
+        Write-Host "  見張りを流せませんでした: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+    Write-Host ''
+}
+
 Write-Host 'composer.json / composer.lock を変えた場合は、続けてホスト側で次を実行してください:'
 <#
   **`docker compose exec -T web composer install` は通らない。**
@@ -1209,6 +1413,8 @@ Write-Host 'composer.json / composer.lock を変えた場合は、続けてホ�
 #>
 if ((Get-RemoteShell) -eq 'sh') {
     Write-Host "  docker run --rm -v $RemotePath/src:/app -u `"`$(id -u):`$(id -g)`" composer:2 install --no-dev --no-interaction"
+    # 手で入れ直したら vendor の控えも作り直す(作らないと、翌朝の見張りが vendor の違いを ★ で知らせる)
+    Write-Host "  sh $RemotePath/scripts/host-integrity.sh --record-vendor"
 } else {
     Write-Host "  docker run --rm -v `"${RemotePath}\src:/app`" composer:2 install --no-dev --no-interaction"
 }

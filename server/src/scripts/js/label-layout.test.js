@@ -144,5 +144,31 @@ function placedBox(it, p) {
     check('keep の札は、大事な種類と重なっても出る', true, crowded[1] !== null);
 }
 
+// 札を載せない箱(blocked。2026-11-22、検証 #8・#10・#35。「到着」の印・曲がり角の札・右の階の列)
+{
+    const it = item(200, 200);
+    const pin = { left: 150, top: 160, right: 250, bottom: 200 };   // 点の真上を覆う「到着」の印
+    const r = layoutApi.layout([it], { blocked: [pin], bounds: { left: 0, top: 0, right: 600, bottom: 600 } });
+    check('箱があれば札はよける(出すなら箱と重ならない)', false, r[0] !== null && overlaps(placedBox(it, r[0]), pin));
+    check('箱が無ければ元の位置', { dx: 0, dy: 0, leader: null }, layoutApi.layout([it], { blocked: [] })[0]);
+    const kept = Object.assign(item(200, 200), { keep: true });
+    check('選んだ場所(keep)は箱があっても出る', true, layoutApi.layout([kept], { blocked: [pin], nudges: [0] })[0] !== null);
+}
+
+// 段 8-5(再検証 U9・U17・H): 元の位置(点の真上)でも、ほかの押せる点に札を載せない
+{
+    const it = item(200, 200);
+    const other = { x: 200, y: 178, radius: 6 };   // 札の真ん中の下にある、ほかの建物の印
+    const r = layoutApi.layout([it], { nodes: [{ x: 200, y: 200, radius: 6 }, other], bounds: { left: 0, top: 0, right: 600, bottom: 600 } });
+    const otherBox = { left: other.x - 6, top: other.y - 6, right: other.x + 6, bottom: other.y + 6 };
+    check('元の位置でもほかの点を覆わない(ずらすか隠す)', false, r[0] !== null && overlaps(placedBox(it, r[0]), otherBox));
+    check('ほかの点が無ければ元の位置のまま', { dx: 0, dy: 0, leader: null }, layoutApi.layout([it], { nodes: [{ x: 200, y: 200, radius: 6 }] })[0]);
+    // 本番で確かめて直した: 下へずらした札が自分の点に乗らない
+    const above = { left: 140, top: 150, right: 260, bottom: 186 };   // 元の位置と上へずらす位置をふさぐ箱
+    const own = { left: 194, top: 194, right: 206, bottom: 206 };
+    const r2 = layoutApi.layout([it], { nodes: [{ x: 200, y: 200, radius: 6 }], blocked: [above], nudges: [0, -14, 14, -30, 30], bounds: { left: 0, top: 0, right: 600, bottom: 600 } });
+    check('下へずらした札は自分の点を覆わない', false, r2[0] !== null && overlaps(placedBox(it, r2[0]), own));
+}
+
 console.log('  ' + (count - failures) + ' / ' + count + ' 件通りました');
 process.exit(failures === 0 ? 0 : 1);

@@ -75,6 +75,10 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     // 経路の重み(2026-09-25)。管理アプリから api/route-weights.php で配る
     'route.weights_publish' => 'が経路の重みを一般の既定として配りました',
     'route.weights_reset' => 'が経路の重みを配るのをやめました(各端末は既定に戻ります)',
+    // おかしい経路の報告(2026-12-10、段 36-1。api/route-report.php・admin/route-reports.php)
+    'route.report' => 'がおかしい経路を報告しました',
+    'route.report_done' => 'が経路の報告を済みにしました',
+    'route.report_reopen' => 'が経路の報告を未処理に戻しました',
     'map.calibration_publish' => 'が地図の北と距離の補正を全員の端末に配りました',
     'map.calibration_unpublish' => 'が地図の北と距離の補正を配るのをやめました',
     // ノードのクラウドバックアップ(2026-10-06、lib/map-backup.php)。管理アプリから api/map-backup.php で
@@ -101,6 +105,13 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     // ストリートビューの写真(2026-10-06、lib/panorama.php)
     'map.panorama_add' => 'が地点にストリートビューの写真を足しました',
     'map.panorama_delete' => 'が地点のストリートビューの写真を外しました',
+    // ストリートビューの点(2026-11-28、段 28-1。admin/street-view.php)
+    'map.street_view_add' => 'がストリートビューの点を置きました',
+    'map.street_view_update' => 'がストリートビューの点を直しました',
+    'map.street_view_delete' => 'がストリートビューの点を消しました',
+    'map.street_view_adopt' => 'が道ノードのストリートビューの写真を点へ移しました',
+    // 段 20-C(2026-11-24)。admin/panorama-embed.php(カメラの景色で今いる場所に使う写真の特徴)
+    'map.panorama_embed' => 'がストリートビューの写真の特徴を作りました',
     // 公開の地図にも出すか(2026-11-07、段 6。admin/map-settings.php)
     'map.panorama_public' => 'がストリートビューを来場者に出すかを切り替えました',
     // ランキングの「調べられた語」を外した(2026-09-25、W-45)。**語そのものは記録しない**(詳細は年だけ)
@@ -154,6 +165,7 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'embed-site.update' => 'が地図を埋め込むサイトを直しました',
     'embed-site.enable' => 'が地図を埋め込むサイトを使えるようにしました',
     'embed-site.disable' => 'が地図を埋め込むサイトを止めました',
+    'embed-site.show-locked' => 'が地図を埋め込むサイトの「錠の間も出す」を変えました',
     'qr_link.create' => 'が QR のリンク集にリンクを足しました',
     'qr_link.update' => 'が QR のリンク集のリンクを直しました',
     'qr_link.delete' => 'が QR のリンク集からリンクを消しました',
@@ -189,6 +201,21 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'staff.approved' => 'が教職員の権限の申請を承認しました',
     'staff.rejected' => 'が教職員の権限の申請を却下しました',
     'staff.revoked' => 'が教職員の権限を取り消しました',
+    // ログイン API キー(段 27-2b。lib/login-keys.php・admin/login-keys.php。2026-11-28)。detail は #id と名前・端末
+    'login_key.enable' => 'が API キーでのログインを ON にしました',
+    'login_key.disable' => 'が API キーでのログインを OFF にしました',
+    'login_key.create' => 'がログイン API キーを作りました',
+    'login_key.revoke' => 'がログイン API キーを止めました',
+    'login_key.unbind' => 'がログイン API キーの端末の結び付けを外しました',
+    'login_key.bind' => 'がログイン API キーを端末に結び付けました',
+    'login_key.approve' => 'が指紋・顔の無い端末のログイン API キーを承認しました',
+    // Web 中継(段 17。lib/relay.php・admin/relay.php。2026-11-19)。detail は利用者 ID か CIDR
+    'relay.user_added' => 'が Web 中継を使える人を足しました',
+    'relay.user_removed' => 'が Web 中継を使える人を外しました',
+    'relay.anywhere_on' => 'が Web 中継を「どこからでも」使えるようにしました',
+    'relay.anywhere_off' => 'が Web 中継を「登録した IP だけ」に戻しました',
+    'relay.ip_added' => 'が Web 中継を使える IP を登録しました',
+    'relay.ip_removed' => 'が Web 中継を使える IP を外しました',
     'staffnode.assigned' => 'が地点を教職員に割り当てました',
     'staffnode.unassigned' => 'が地点の割り当てを外しました',
     'staffnode.proposed' => 'が地点の変更を提案しました',
@@ -207,6 +234,19 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'file.share_create' => 'がファイルの共有リンクを作りました',
     'file.share_revoke' => 'がファイルの共有リンクを取り消しました',
     'file.share_download' => 'が共有リンクからファイルを受け取りました',
+    // Markdown の記事(段 22。2026-11-25。admin/md-articles.php)
+    'md.create' => 'が Markdown の記事を作りました',
+    'md.replace' => 'が Markdown の記事の本文を差し替えました',
+    'md.settings' => 'が Markdown の記事の設定(題・公開範囲)を変えました',
+    'md.image_add' => 'が Markdown の記事に画像を置きました',
+    'md.image_delete' => 'が Markdown の記事の画像を消しました',
+    'md.delete' => 'が Markdown の記事を消しました',
+    // 段 22-3(2026-11-25): ワークスペース(複数の md と画像)
+    'md.upload' => 'が Markdown のワークスペースを丸ごと上げました(ZIP・フォルダ)',
+    'md.entry' => 'が Markdown のワークスペースの入口を選びました',
+    'md.file_add' => 'が Markdown のワークスペースにページを足しました',
+    'md.file_delete' => 'が Markdown のワークスペースのファイルを消しました',
+    'md.file_rename' => 'が Markdown のワークスペースのファイルの名前を変えました',
     'map.node_create' => 'が地図に地点を追加しました',
     'map.node_update' => 'が地図の地点を編集しました',
     'map.node_move' => 'が地図の地点を移動しました',
@@ -216,6 +256,10 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'map.nodes_align' => 'が地図の地点を整列しました',
     // 氏名は専用の操作でだけ書く(名前や種類と一緒に送れる形にしない)
     'map.node_occupant' => 'が地図の地点の教職員氏名を変えました',
+    'map.node_display' => 'が地図の地点の見せ方(非表示・優先度など)を変えました',
+    'map.node_display_import' => 'が地図の地点の見せ方を CSV で取り込みました',
+    'map.outdoor_rooms' => 'が外の図の中の階が無い建物を部屋にしました',
+    'map.export' => 'が Website の地図を書き出しました',
     // アプリの地図からの作り直し(admin/map-sync.php)
     /*
      * 2026-09-03 に向きが変わった。**作り直しではなく取り込み** ——
@@ -282,6 +326,13 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'map.area_clear' => 'が階の色分けを外しました',
     // 管理アプリが塗った絵を送った(2026-11-07、api/area-paint.php)
     'map.area_paint_app' => 'が管理アプリの色分けの絵を Website に置きました',
+    // 部屋の真ん中(2026-11-26、段 24。Beta「場所の印を部屋の真ん中に」)
+    'map.area_centers' => 'が階の部屋の真ん中を作り直しました',
+    // 見取り図から作った通路の網(2026-11-27、段 25-1。Beta)
+    'map.auto_paths' => 'が階の通路の網を置きました',
+    'map.auto_paths_clear' => 'が階の通路の網を外しました',
+    // 扉の一覧で名前・英語の名前・接続 ID を直した(2026-12-06、段 33-4。対象は直した扉の数)
+    'map.doors_edit' => 'が扉の名前・接続 ID を直しました',
     'map.event_cleanup_mode' => 'が期限切れイベントの掃除方法を変更しました',
     'map.event_cleanup' => 'が期限切れのイベントを削除しました',
     /*

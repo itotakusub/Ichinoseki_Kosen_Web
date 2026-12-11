@@ -73,6 +73,10 @@ heading('map-style: 何をどの倍率で出すか');
 check('引くと建物名は出る', true, style.isVisible(tuning, 'facility', 0));
 check('引くと部屋名は出ない', false, style.isVisible(tuning, 'room', 0));
 check('寄ると部屋名が出る', true, style.isVisible(tuning, 'room', 1));
+// 段 34(2026-12-07、利用者「Outside のノードの例外を全て撤廃」): 段 33-8 の「外の図の部屋は引いても出る」は外した。部屋はどの階も同じ
+check('段 34: 外の部屋名も 1F と同じく引くと出ない・寄ると出る', [[false, false, true], [false, false, true]],
+    ['outside', '1'].map((floor) => [-1, 0, 1].map((z) => style.isVisible(tuning, 'room', z, floor))));
+check('段 34: defaultShowScale は階を見ない(部屋は寄ってから)', [true, true], [style.defaultShowScale('room') > 0, style.defaultShowScale('facility') === 0]);
 check('寄ると建物名は消える', false, style.isVisible(tuning, 'facility', 1));
 // 出入口は縮小しても出す(建物の入口が分からないと案内が始められない)
 check('出入口は引いても出る', true, style.isVisible(tuning, 'entrance', -1));
@@ -185,6 +189,18 @@ check('自動: 8GB・8 コアは軽くしない', false, style.liteActive({ lite
 check('自動: 分からなければ軽くしない(Safari は deviceMemory も無い)', false, style.liteActive({ liteMode: 'auto' }, {}));
 check('いつも軽く', true, style.liteActive({ liteMode: 'on' }, { deviceMemory: 8, cores: 8 }));
 check('軽くしない', false, style.liteActive({ liteMode: 'off' }, { deviceMemory: 1, cores: 2, saveData: true }));
+
+heading('map-style: 地点ごとの表示の優先度(段 7)');
+// 中は今まで通り・高はいちばん引いても出す・低は種類の開始より寄ってから
+check('中の部屋は今まで通り(引くと出ない)', false, style.priorityVisible(tuning, 'room', 0, '1F', 2));
+check('中の部屋は今まで通り(寄ると出る)', true, style.priorityVisible(tuning, 'room', 1, '1F', 2));
+check('高の部屋は引いても出る', true, style.priorityVisible(tuning, 'room', -1, '1F', 1));
+check('高でも建物名は寄ると消える(外の薄くする設定は別)', false, style.priorityVisible(tuning, 'facility', 1, '1F', 1));
+check('低の部屋は 2 倍では出ない', false, style.priorityVisible(tuning, 'room', 1, '1F', 3));
+check('低の部屋は 4 倍で出る', true, style.priorityVisible(tuning, 'room', 2, '1F', 3));
+check('低の建物は引くと出ない(1 倍から)', false, style.priorityVisible(tuning, 'facility', -1, 'outside', 3));
+check('低の建物は 1 倍で出る', true, style.priorityVisible(tuning, 'facility', 0, 'outside', 3));
+check('高でも部屋名を消したら出ない', false, style.priorityVisible(noRooms, 'room', 3, '1F', 1));
 
 console.log('');
 if (failures === 0) {

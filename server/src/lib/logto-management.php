@@ -767,6 +767,10 @@ function km_logto_user_is_suspended(string $userId): bool
  */
 function km_logto_user_display_name(string $userId): ?string
 {
+    // ログイン API キー(段 27-2b。lib/login-keys.php)の subject は Logto の利用者ではないので引かない
+    if (str_starts_with($userId, 'loginkey:')) {
+        return null;
+    }
     try {
         return km_logto_user_snapshot($userId)['displayName'];
     } catch (Throwable $exception) {

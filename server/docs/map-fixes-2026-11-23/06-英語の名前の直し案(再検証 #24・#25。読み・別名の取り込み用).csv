@@ -1,0 +1,15 @@
+﻿kind,id,name,where,english,いまの英語の名前,番号,わけ
+node,3ed318fd9bb0442d8e21859b1a5b0402,体育器具庫 野球場側,外全体図,Sports Equipment Storage (Baseball Field Side),Sports Equipment Storage,#24,英語の名前が同じ階の 2 地点で同じ。日本語は「体育器具庫 野球場側」「体育器具庫 グラウンド側」
+node,92bd615b0d3c41cb8f54e4a9df3eb542,体育器具庫 グラウンド側,外全体図,Sports Equipment Storage (Field Side),Sports Equipment Storage,#24,英語の名前が同じ階の 2 地点で同じ。日本語は「体育器具庫 野球場側」「体育器具庫 グラウンド側」
+node,3fc78e58bd8a4f4381b3303ddcc9a822,女WC1 第二体育館,第二体育館,"Women's Restroom 1, Gym 2","Women's Restroom, Gym 2",#24,英語の名前が同じ階の 2 地点で同じ。日本語は「女WC1 第二体育館」「女WC2 第二体育館」
+node,722f3099cbc34e47b2b8304af8b8b61c,女WC2 第二体育館,第二体育館,"Women's Restroom 2, Gym 2","Women's Restroom, Gym 2",#24,英語の名前が同じ階の 2 地点で同じ。日本語は「女WC1 第二体育館」「女WC2 第二体育館」
+node,69a95794b55747bd8c254ecf535c7d83,エレベーター,図書館 2F,"Elevator, Library","Stairs, Library",#24,"英語の名前が「Stairs, Library」で、エレベーターなのに階段と出る。同じ階の階段と英語の名前が同じ"
+node,790013c3f56b448086f1a6a5706c9976,自転車置き場 学生用,外全体図,Bicycle Parking (Students),Bicycle Parking,#24,英語の名前が同じ階の 2 地点で同じ。日本語は「自転車置き場 学生用」「自転車置き場 来客用自転車置き場及びバイク置き場」
+node,d106de47dc3340cb8be50d587c3e086c,自転車置き場 来客用自転車置き場及びバイク置き場,外全体図,Bicycle & Motorcycle Parking (Visitors),Bicycle Parking,#24,英語の名前が同じ階の 2 地点で同じ。日本語は「自転車置き場 学生用」「自転車置き場 来客用自転車置き場及びバイク置き場」
+node,c2827fd87ff24485bcefaf832207d0a8,テニスコート2,外全体図,Tennis Court 2,Tennis Court,#24,英語の名前が同じ階の 2 地点で同じ。日本語は「テニスコート2」「テニスコート1」
+node,f35d50969edd47c094b4e4938b7fc26b,テニスコート1,外全体図,Tennis Court 1,Tennis Court,#24,英語の名前が同じ階の 2 地点で同じ。日本語は「テニスコート2」「テニスコート1」
+node,0c6cd47f26b947ab946d696b6929f7e7,男WC 4号棟,1F,"Men's Restroom, Bldg. 4","Men's Restroom, Bldg. 4 1F",#25,英語の名前に階が入っている(階は地点の階で分かる)
+node,3fa5538aa228470e838273a067db6027,コミュニケーションスペース,2F,"Communication Space, Bldg. 1","Communication Space, Bldg. 1 2F",#25,英語の名前に階が入っている(階は地点の階で分かる)
+node,459d9d76c7c541aeab01a020d7985ab5,玄関・ホール 専攻科・教育棟,1F,"Entrance Hall, Adv. Course Bldg.","Entrance Hall, Adv. Course Bldg. 1F",#25,英語の名前に階が入っている(階は地点の階で分かる)
+node,a86d306d74854fc182739e4777105e4e,給湯室 管理・教育棟,3F,"Kitchenette, Admin. Bldg.","Kitchenette, Admin. Bldg. 3F",#25,英語の名前に階が入っている(階は地点の階で分かる)
+node,dfaebd86ee3442e2b71b528a5c4d89ba,玄関・ホール 管理・教育棟,1F,"Entrance Hall, Admin. Bldg.","Entrance Hall, Admin. Bldg. 1F",#25,英語の名前に階が入っている(階は地点の階で分かる)

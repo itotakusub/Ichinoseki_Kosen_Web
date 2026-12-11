@@ -252,7 +252,8 @@
         const entries = (window.graphData && Array.isArray(window.graphData.schedule)) ? window.graphData.schedule : [];
         const bar = document.getElementById('km-action-bar');
         if (entries.length === 0 || !bar) return;
-        const button = el('button', 'km-action-btn');
+        // km-schedule-open は Beta「アプリと同じ画面」(段 36-3)の並べ替えの目印
+        const button = el('button', 'km-action-btn km-schedule-open');
         button.type = 'button';
         button.title = 'スケジュール';
         const icon = el('span', 'km-action-icon', '📅');

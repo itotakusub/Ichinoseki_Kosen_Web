@@ -68,6 +68,9 @@
         // 暗い配色のとき床の画像も沈める(styles.css の data-km-floor-dim。明るい配色では CSS の側で効かない)
         if (tuning.dimFloorImage) root.setAttribute('data-km-floor-dim', '1');
         else root.removeAttribute('data-km-floor-dim');
+        // ハイコントラスト(2026-11-24、段 20。Beta。styles.css の data-km-contrast。明るい・暗いの両方に効く)
+        if (tuning.betaHighContrast) root.setAttribute('data-km-contrast', 'high');
+        else root.removeAttribute('data-km-contrast');
         // 軽い表示(styles.css の data-km-lite。影・ぼかし・動きを止める)。auto は端末の様子で決める(map-style.js の liteActive)
         const nav = window.navigator || {};
         const lite = style.liteActive(tuning, {
@@ -84,11 +87,15 @@
         panel.className = 'km-tuning';
         panel.hidden = true;
         panel.setAttribute('aria-label', '表示調整');
+        /*
+         * 部品を足す先。ふだんは面そのもの、「くわしい設定」の中を作る間だけその中(2026-11-23、検証 #19)
+         */
+        let host = panel;
 
         function heading(text, level) {
             const el = document.createElement(level);
             el.textContent = text;
-            panel.appendChild(el);
+            host.appendChild(el);
         }
 
         function slider(labelText, key, min, max) {
@@ -109,7 +116,7 @@
             });
             label.appendChild(span);
             label.appendChild(input);
-            panel.appendChild(label);
+            host.appendChild(label);
         }
 
         function toggle(labelText, key) {
@@ -122,7 +129,7 @@
             input.addEventListener('change', function () {
                 tuning[key] = input.checked;
                 style.save(tuning);
-                if (key === 'dimFloorImage') applyTheme(tuning);
+                if (key === 'dimFloorImage' || key === 'betaHighContrast') applyTheme(tuning);
                 notify();
             });
             const label = document.createElement('label');
@@ -130,7 +137,7 @@
             label.textContent = labelText;
             wrap.appendChild(input);
             wrap.appendChild(label);
-            panel.appendChild(wrap);
+            host.appendChild(wrap);
         }
 
         function select(labelText, key, options) {
@@ -151,10 +158,14 @@
                 notify();
             });
             label.appendChild(el);
-            panel.appendChild(label);
+            host.appendChild(label);
         }
 
-        heading('表示調整', 'h2');
+        /*
+         * 見出し「表示調整」は、引き出しのときは出さない(2026-11-23、検証 #19。引き出しの題と同じ字が 2 度並んでいた)。
+         * 引き出しの無い地図編集の画面だけ、今までどおり出す
+         */
+        if (!sheet) heading('表示調整', 'h2');
 
         select('配色', 'theme', [
             ['system', '端末の設定に合わせる'],
@@ -189,11 +200,24 @@
             ['hidden', '消す'],
             ['shown', 'そのまま出す'],
         ]);
-        toggle('Wi-Fi ルーターの位置', 'accessPoints');
-        toggle('通路の点と線', 'roadGraph');
         // 壁は「通れない所」を見せる線。図面が混んで見えるときに消せるようにする
         toggle('壁の線', 'wallLines');
         toggle('経路の長さ', 'distances');
+
+        /*
+         * 「くわしい設定」(2026-11-23、検証 #19。Wi-Fi ルーターの位置・通路の点と線・壁や通路の点の図形など、
+         * 地図を作る人向けの項目がふつうの項目と並んでいた)。畳んでおき、開けば今までどおり使える。地図編集の画面は開いておく
+         */
+        const more = document.createElement('details');
+        more.className = 'km-tuning-more';
+        more.open = !sheet;
+        const moreSummary = document.createElement('summary');
+        moreSummary.textContent = 'くわしい設定(通路・Wi-Fi・種類ごとの図形)';
+        more.appendChild(moreSummary);
+        panel.appendChild(more);
+        host = more;
+        toggle('Wi-Fi ルーターの位置', 'accessPoints');
+        toggle('通路の点と線', 'roadGraph');
 
         heading('種類ごと', 'h3');
         Object.keys(style.COLORS).forEach(function (type) {
@@ -237,8 +261,46 @@
             });
             row.appendChild(visible);
 
-            panel.appendChild(row);
+            host.appendChild(row);
         });
+        host = panel;
+
+        /*
+         * Beta(試験中の機能。2026-11-24、段 20。利用者の指示「Beta に追加」。どれも既定は OFF)。
+         * 公開の地図(引き出しがあるとき)だけに出す。地図編集の画面には要らない
+         */
+        if (sheet) {
+            const beta = document.createElement('section');
+            beta.className = 'km-tuning-beta';
+            host = beta;
+            heading('Beta(試験中の機能)', 'h3');
+            const note = document.createElement('p');
+            note.className = 'km-tuning-note';
+            note.textContent = '試験中の機能です。動きが変わったり、なくなったりすることがあります。';
+            beta.appendChild(note);
+            toggle('矢印だけで経路を出す(出発・到着の印を出さない)', 'betaArrows');
+            toggle('通路の点を出して、出発地にできるようにする', 'betaRoadStart');
+            // 2026-11-25、利用者の指示「Beta の項目に、通路の点を出して、目的地にできるようにする、を追加」
+            toggle('通路の点を出して、目的地にできるようにする', 'betaRoadGoal');
+            toggle('場所に自分のメモを書く(この端末の中だけ)', 'betaMemo');
+            toggle('ストリートビューの写真を出す', 'betaStreetView');
+            // 段 20-C(2026-11-24)。ON にすると最初の画面に入口が出る(Main/entry.js)。カメラは別のページ /camera.php で使う
+            // (WASM を許す CSP はそのページだけ。地図本体の CSP は変えない)
+            toggle('カメラの景色で今いる場所を探す', 'betaCamera');
+            toggle('ハイコントラスト', 'betaHighContrast');
+            // 段 23-2(2026-11-26、利用者「Beta で、経由地を無制限にするを追加」)。経路の設定の「経由地を使う」が ON のときに効く
+            toggle('経由地を無制限に(経由地を使うときに、いくつでも足せる)', 'betaMultiVia');
+            // 段 24 の「場所の印を部屋の真ん中に」は 2026-11-27 に Release にして外した(段 26-2。利用者「完璧なので Beta から外して Release に」)
+            // 段 25-2 の「見取り図から経路を作る」は 2026-11-27 に Release にして外した(段 27-1。利用者「道ノードを全て削除するやつ」→ 網への切り替えも)
+            // 段 26-2b(2026-11-27、利用者「拡大縮小の札移動を除き、上下左右に動かした時に札を動かさないようにする、を Beta に」)
+            toggle('地図を上下左右に動かしても札を動かさない(拡大・縮小のときだけ並べ直す)', 'betaFixedLabels');
+            // 段 36-2(2026-12-10、利用者「Facility は、白箱・ノードを表示せず文字だけ表示する。Beta で」)
+            toggle('建物は名前だけ出す(図形と白い札を出さない)', 'betaFacilityText');
+            // 段 36-3(2026-12-10、利用者「検索や、ルート案内など全ての UI を Android 側に統一。Beta で」。Web だけ。Main/app-ui.js)
+            toggle('検索・経路案内の画面をアプリと同じにする', 'betaAppUi');
+            panel.appendChild(beta);
+            host = panel;
+        }
 
         const reset = document.createElement('button');
         reset.type = 'button';
@@ -310,7 +372,8 @@
             button.title = '表示調整';
 
             if (bar) {
-                button.className = 'km-action-btn';
+                // km-tuning-open は Beta「アプリと同じ画面」(段 36-3)の並べ替えの目印
+                button.className = 'km-action-btn km-tuning-open';
                 const icon = document.createElement('span');
                 icon.className = 'km-action-icon';
                 icon.setAttribute('aria-hidden', 'true');

@@ -1,0 +1,5 @@
+﻿番号,階,種類,いまの名前,直す案,わけ,id,地図エディタ
+#15,1F,部屋,WC 3号棟,(要確認)男WC・女WC・男・女WC のどれか,「WC」だけでは男女が分からない(ほかは「男WC」「女WC」),7e12783bed454481b055f12c97af9960,https://admin.ito4.jp/admin/map-editor.php?node=7e12783bed454481b055f12c97af9960
+#15,外全体図,建物,男・女WC,(要確認)男・女WC + 近くの建物名,外の「男・女WC」に場所の名前が無い,8274a7155f5445daabb31e1ec1cd61ac,https://admin.ito4.jp/admin/map-editor.php?node=8274a7155f5445daabb31e1ec1cd61ac
+#15,1F,部屋,多目的WC 管理棟,多目的WC 管理・教育棟,建物名の揺れ。ほかの地点は「管理・教育棟」,931d4620b3e94c6d9840881b1ce67de4,https://admin.ito4.jp/admin/map-editor.php?node=931d4620b3e94c6d9840881b1ce67de4
+#15,1F,部屋,女WC 管理棟,女WC 管理・教育棟,建物名の揺れ。ほかの地点は「管理・教育棟」,be3a9c90d64940b9a9bcb081599a9bda,https://admin.ito4.jp/admin/map-editor.php?node=be3a9c90d64940b9a9bcb081599a9bda

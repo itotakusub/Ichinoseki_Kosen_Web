@@ -96,10 +96,12 @@
       d.pageViews += h.pageViews;
       days.set(day, d);
     });
-    waf.forEach((e) => {
-      const day = dayOf(e.at);
+    // 止めた数は DB で全部を数えた時間ごとの数(wafHours)で。古い口の答えなら、渡された一覧で数える
+    const wafHours = Array.isArray(data?.wafHours) ? data.wafHours : waf.map((e) => ({ hour: e.at, n: 1 }));
+    wafHours.forEach((h) => {
+      const day = dayOf(h.hour);
       const d = days.get(day) || { requests: 0, cached: 0, bytes: 0, threats: 0, pageViews: 0, waf: 0 };
-      d.waf += 1;
+      d.waf += Number(h.n) || 0;
       days.set(day, d);
     });
     fill('cfByDay', [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, d]) => row([
@@ -107,21 +109,28 @@
     ])), data?.configured ? '記録がありません' : 'まだ取り込んでいません');
 
     // 止めた国(上位)。地図の国名と同じ書き方
+    // DB で全部を数えた国ごとの数(wafCountries)。古い口の答えなら、渡された一覧で数える
     const byCountry = new Map();
-    waf.forEach((e) => {
-      const key = e.country || '?';
-      const d = byCountry.get(key) || { n: 0, ips: new Set() };
-      d.n += 1;
-      d.ips.add(e.ip);
-      byCountry.set(key, d);
-    });
+    if (Array.isArray(data?.wafCountries)) {
+      data.wafCountries.forEach((c) => byCountry.set(c.country || '?', { n: Number(c.n) || 0, ips: Number(c.ips) || 0 }));
+    } else {
+      const ipsOf = new Map();
+      waf.forEach((e) => {
+        const key = e.country || '?';
+        const d = byCountry.get(key) || { n: 0, ips: 0 };
+        d.n += 1;
+        byCountry.set(key, d);
+        ipsOf.set(key, (ipsOf.get(key) || new Set()).add(e.ip));
+      });
+      ipsOf.forEach((set, key) => { byCountry.get(key).ips = set.size; });
+    }
     fill('cfByCountry', [...byCountry.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 30)
-      .map(([code, d]) => row([code === '?' ? '不明' : countryName(code), String(d.n), String(d.ips.size)])), '止めた記録はありません');
+      .map(([code, d]) => row([code === '?' ? '不明' : countryName(code), String(d.n), String(d.ips)])), '止めた記録はありません');
 
     // 止めた記録(新しい順)。同じ IP の訪問と判定を並べる
     const total = Number(data?.wafTotal) || waf.length;
     setText('cfWaf', String(total));
-    setText('cfWafSub', `IP ${new Set(waf.map((e) => e.ip)).size}・国 ${byCountry.size}`);
+    setText('cfWafSub', `IP ${Number(data?.wafIps) || new Set(waf.map((e) => e.ip)).size}・国 ${byCountry.size}`);
     setText('cfWafListSub', `${Math.min(WAF_ROWS, waf.length)} / ${total} 件`);
     fill('cfWafList', waf.slice(0, WAF_ROWS).map((e) => {
       const tr = document.createElement('tr');
@@ -148,20 +157,75 @@
       return tr;
     }), data?.configured ? '止めた記録はありません' : 'まだ取り込んでいません');
 
-    // 書き出し(調べもの用。いま読んでいる期間の全部 = 5000 件まで)
+    // 書き出し(調べもの用。いま読んでいる期間の全部。画面の一覧は 5000 件までなので、続きを 5000 件ずつ読み直す。2026-11-30)
     const button = document.getElementById('km-visitors-export-waf');
     if (button && !button.dataset.kmBound) {
       button.dataset.kmBound = '1';
-      button.addEventListener('click', () => {
-        const header = ['時刻', 'Ray ID', '動作', 'ルール', '仕組み', 'IP', '国', 'ASN', 'ASN の名前', 'ホスト', 'メソッド', 'パス', '端末(User-Agent)', 'この IP の訪問(記録)'];
-        const rows = (Array.isArray(data?.waf) ? data.waf : []).map((e) => [
-          new Date(e.at * 1000).toISOString(), e.ray, e.action, e.description || e.rule, e.source, e.ip, e.country,
-          e.asn ? `AS${e.asn}` : '', e.asnName, e.host, e.method, e.path, e.ua, latest.visitsByIp.get(e.ip) || 0,
-        ]);
-        latest.ctx.csvDownload(`cloudflare-waf-${latest.ctx.stamp()}.csv`, [header, ...rows]);
-      });
+      button.addEventListener('click', () => exportAll(button));
     }
   };
 
-  window.KmVisitorCloudflare = { load, render };
+  // 期間の WAF の記録を全部読む。since は画面の答えのものを使い続ける(読むうちに期間がずれないように)。
+  // attack なら、UA かパスに攻撃文の候補がある行だけ(2026-12-05。assets/js/visitors-attacks.js が使う)
+  const fetchAll = async (onProgress, attack = false) => {
+    const root = document.getElementById('km-visitors');
+    const src = root?.dataset.cloudflareSrc;
+    if (!src || !Number.isFinite(Number(data?.since))) {
+      // 古い口の答え(since が無い)なら、画面の一覧のまま
+      return Array.isArray(data?.waf) ? data.waf : [];
+    }
+    const all = [];
+    let cursor = '';
+    for (;;) {
+      const query = `waf_page=1&since=${encodeURIComponent(data.since)}${attack ? '&attack=1' : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+      const res = await fetch(`${src}?${query}`, { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const page = await res.json();
+      if (!Array.isArray(page?.waf)) {
+        throw new Error('答えの形が違います');
+      }
+      all.push(...page.waf);
+      onProgress(all.length);
+      if (!page.next || page.waf.length === 0) {
+        return all;
+      }
+      cursor = page.next;
+    }
+  };
+
+  const exportAll = async (button) => {
+    if (button.disabled || !latest.ctx) {
+      return;
+    }
+    const label = button.querySelector('span');
+    const original = label?.textContent || '';
+    const total = Number(data?.wafTotal) || 0;
+    button.disabled = true;
+    try {
+      const list = await fetchAll((n) => {
+        if (label) {
+          label.textContent = `読み込み中… ${n}${total ? ` / ${total}` : ''} 件`;
+        }
+      });
+      const header = ['時刻', 'Ray ID', '動作', 'ルール', '仕組み', 'IP', '国', 'ASN', 'ASN の名前', 'ホスト', 'メソッド', 'パス', '端末(User-Agent)', 'この IP の訪問(記録)'];
+      const rows = list.map((e) => [
+        new Date(e.at * 1000).toISOString(), e.ray, e.action, e.description || e.rule, e.source, e.ip, e.country,
+        e.asn ? `AS${e.asn}` : '', e.asnName, e.host, e.method, e.path, e.ua, latest.visitsByIp.get(e.ip) || 0,
+      ]);
+      latest.ctx.csvDownload(`cloudflare-waf-${latest.ctx.stamp()}.csv`, [header, ...rows]);
+    } catch (e) {
+      latest.ctx.setText('cfStatus', `止めた記録を書き出せませんでした(${e.message})`);
+    } finally {
+      if (label) {
+        label.textContent = original;
+      }
+      button.disabled = false;
+    }
+  };
+
+  // 取り込みの済んだ答えがあるか(攻撃文の抽出が、WAF を読めるかを知るため)
+  const ready = () => Boolean(data?.configured);
+  window.KmVisitorCloudflare = { load, render, fetchAll, ready };
 })();

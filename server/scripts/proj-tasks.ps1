@@ -7,10 +7,11 @@
   本番に鍵を置くのは scripts/proj-passkey-sync.ps1。
 
   コマンド:
-    list    一覧(-Topic・-Status・-PlanRef で絞る。-PlanRef は前方一致。例: -PlanRef 段7)。-Sort id で番号順・plan で段の番号順(管理画面の「並び」と同じ)
+    list    一覧(-Topic・-Status・-PlanRef・-Tab で絞る。-PlanRef は前方一致。例: -PlanRef 段7。-Tab - はタブなし)。-Sort id で番号順・plan で段の番号順(管理画面の「並び」と同じ)
     get     1 件(-Id)
-    add     足す(-Title は必須。-Status・-Progress・-Topic・-PlanRef・-Note)。-File に JSON の配列を渡すとまとめて足す(50 件まで・全部か無しか)
-    update  直す(-Id と、変える項目だけ)。-Note '' で消す。-NewId で番号(#)を付け替える(使い済みの番号は断る)
+    add     足す(-Title は必須。-Status・-Progress・-Topic・-PlanRef・-Note・-Tab)。-File に JSON の配列を渡すとまとめて足す(50 件まで・全部か無しか)
+    update  直す(-Id と、変える項目だけ)。-Note '' で消す。-Tab '' でタブから出す。-NewId で番号(#)を付け替える(使い済みの番号は断る)
+    tabs    タブの一覧と件数(2026-11-24)
     remove  消す(-Id。確かめてから。-Yes で確かめを省く)
     topics  分類と状態の一覧
 
@@ -36,11 +37,13 @@
   pwsh -File scripts\proj-tasks.ps1 update -Id 113 -NewId 8
 .EXAMPLE
   pwsh -File scripts\proj-tasks.ps1 add -File C:\temp\stage7.json
+.EXAMPLE
+  pwsh -File scripts\proj-tasks.ps1 update -Id 104 -Tab ストリートビュー
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('list', 'get', 'add', 'update', 'remove', 'topics')]
+    [ValidateSet('list', 'get', 'add', 'update', 'remove', 'topics', 'tabs')]
     [string]$Command = 'list',
     # get・update・remove の対象
     [int]$Id = 0,
@@ -53,10 +56,12 @@ param(
     [int]$Progress = -1,
     # 分類(list では絞り込み)
     [string]$Topic,
-    # plan.md の段の番号(list では前方一致の絞り込み)
+    # 段の番号(list では前方一致の絞り込み。plan.md は 2026-11-16 に廃止)
     [string]$PlanRef,
     # メモ。update で '' を渡すと消す
     [string]$Note,
+    # タブ(まとめる名前。2026-11-24)。update で '' を渡すとタブから出す。list では絞り込み(- はタブなし)
+    [string]$Tab,
     [string]$File = '',
     [switch]$Json,
     # list の並び。空 = 並べた順・id = 番号順・idDesc = 番号の大きい順・plan = 段の番号順(2026-11-07)
@@ -121,6 +126,7 @@ function Show-KmTasks($tasks) {
             状態 = $statusName[$_.status] ?? $_.status
             進捗 = "$($_.progress)%"
             分類 = $_.topic
+            タブ = $_.tab
             タスク = $_.title
             メモ = if ($_.note.Length -gt 40) { $_.note.Substring(0, 40) + '…' } else { $_.note }
         }
@@ -137,6 +143,7 @@ function Get-KmFields {
     if ($bound.ContainsKey('Topic')) { $body.topic = $Topic }
     if ($bound.ContainsKey('PlanRef')) { $body.planRef = $PlanRef }
     if ($bound.ContainsKey('Note')) { $body.note = $Note }
+    if ($bound.ContainsKey('Tab')) { $body.tab = $Tab }
     if ($bound.ContainsKey('NewId')) { $body.id = $NewId }
     return $body
 }
@@ -147,6 +154,7 @@ switch ($Command) {
         if ($PSBoundParameters.ContainsKey('Topic')) { $q += 'topic=' + [uri]::EscapeDataString($Topic) }
         if ($PSBoundParameters.ContainsKey('Status')) { $q += 'status=' + [uri]::EscapeDataString($Status) }
         if ($PSBoundParameters.ContainsKey('PlanRef')) { $q += 'plan=' + [uri]::EscapeDataString($PlanRef) }
+        if ($PSBoundParameters.ContainsKey('Tab') -and $Tab -ne '') { $q += 'tab=' + [uri]::EscapeDataString($Tab) }
         $res = Invoke-KmProj -Method GET -Query ($(if ($q) { '?' + ($q -join '&') } else { '' }))
         $tasks = @($res.tasks)
         if ($Sort -eq 'id') { $tasks = $tasks | Sort-Object { [int]$_.id } }
@@ -164,7 +172,16 @@ switch ($Command) {
         if ($Id -le 0) { throw '-Id が要ります。' }
         $res = Invoke-KmProj -Method GET -Query "?id=$Id"
         if ($Json) { $res.task | ConvertTo-Json -Depth 4; break }
-        [pscustomobject]$res.task | Format-List id, planRef, title, status, progress, topic, note, updatedAt
+        [pscustomobject]$res.task | Format-List id, planRef, title, status, progress, topic, tab, note, updatedAt
+    }
+    'tabs' {
+        $res = Invoke-KmProj -Method GET
+        $tabs = @($res.tabs)
+        if ($Json) { ConvertTo-Json -InputObject $tabs -Depth 4; break }
+        if ($tabs.Count -eq 0) { Write-Host 'タブはまだありません(update -Id N -Tab 名前 で作る)。'; break }
+        $tabs | ForEach-Object { [pscustomobject]@{ タブ = $_.name; 件数 = $_.count } } | Format-Table -AutoSize
+        $none = @($res.tasks | Where-Object { [string]$_.tab -eq '' }).Count
+        Write-Host "タブなし: $none 件"
     }
     'topics' {
         $res = Invoke-KmProj -Method GET -Query '?topic=__none__'
@@ -193,7 +210,7 @@ switch ($Command) {
     'update' {
         if ($Id -le 0) { throw '-Id が要ります。' }
         $body = Get-KmFields
-        if ($body.Count -eq 0) { throw '変える項目(-Title・-Status・-Progress・-Topic・-PlanRef・-Note・-NewId)を 1 つ以上渡してください。' }
+        if ($body.Count -eq 0) { throw '変える項目(-Title・-Status・-Progress・-Topic・-PlanRef・-Note・-Tab・-NewId)を 1 つ以上渡してください。' }
         $res = Invoke-KmProj -Method PATCH -Query "?id=$Id" -Body $body
         if ($Json) { $res.task | ConvertTo-Json -Depth 4; break }
         Show-KmTasks @($res.task)

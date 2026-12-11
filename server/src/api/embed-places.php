@@ -6,7 +6,10 @@ declare(strict_types=1);
  * 地図の地点・階を JSON で配る(段 15-7。2026-11-14。仕組みは lib/map-embed.php)。
  *
  *   GET /api/embed-places.php?site=<札>&lang=ja|en
- *   → {"success":true,"version":1,"floors":[{id,label,labelEn,kind,image,width,height}],"places":[{id,floor,name,nameEn?,type,x,y}],"home":"…"}
+ *   → {"success":true,"version":1,"event":null|{names},"floors":[{id,label,labelEn,kind,image,width,height}],
+ *      "places":[{id,floor,name,nameEn?,type,x,y,event?,closed?,closureReason?,category?}],"closures":[{floor,from,to,reason?}],"home":"…"}
+ *
+ * イベントモードの間(2026-11-14)は、一時地点(id は poi:<番号>)・イベントの地点の印・立入禁止・通行止めの線が入る(lib/map-embed.php)
  *
  * 利用者(11-14)「地図のデータを JSON で配る口も今回作る」。他のサイトが自分で地図や一覧を描く用。
  *
@@ -57,7 +60,7 @@ if ($site === null || !$site['enabled']) {
 }
 
 try {
-    $data = km_embed_load_public($pdo);
+    $data = km_embed_load_public($pdo, $site);
 } catch (Throwable $exception) {
     error_log('api/embed-places.php: ' . $exception::class . ': ' . $exception->getMessage());
     respond(['success' => false, 'message' => 'unavailable'], 503);
@@ -78,7 +81,9 @@ respond([
     'version' => 1,
     'locked' => $data['locked'],
     'lang' => $query['lang'],
+    'event' => $data['event'],
     'floors' => $data['floors'],
     'places' => $data['places'],
+    'closures' => $data['closures'],
     'home' => $base . '/',
 ]);

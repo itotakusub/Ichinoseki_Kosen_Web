@@ -77,7 +77,7 @@
      * when は「出す条件」、advance は「これが起きたら次へ」(要素と出来事の名前)。
      */
     /*
-     * 2026-10-23 から Google マップ風の流れ(場所を検索 → 左の引き出しに詳細 → 「経路」で出発地を選ぶ)。
+     * 2026-10-23 から Google マップ風の流れ(場所を検索 → 左の引き出しに詳細 → 「目的地にする」で出発地を選ぶ。11-23 まで「経路」)。
      * 場所を選ぶと Main/app.js が検索の窓に km-place-chosen を出す
      */
     const STEPS = [
@@ -88,7 +88,7 @@
         },
         {
             target: function () { return document.querySelector('#km-sheet .km-detail-route'); },
-            text: '「経路」を押すと、ここまでの道順を調べられます。',
+            text: '「目的地にする」を押すと、ここまでの道順を調べられます。',
             fallbackText: '地図の上の点(部屋)を押しても、その場所の詳しい情報が出ます。',
             advance: function () { return [document.querySelector('#km-sheet .km-detail-route'), 'click']; },
         },

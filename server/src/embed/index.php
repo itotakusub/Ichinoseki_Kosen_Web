@@ -11,7 +11,8 @@ declare(strict_types=1);
  *
  * - **セッションを開かない**(Cookie を作らない・読まない)。出すのはサインインしていない来場者と同じ地図(km_embed_load_public)
  * - 枠に入れてよい親は、札に登録したオリジンだけ(frame-ancestors)。知らない札・止めた札は 'none' で、何も出さない
- * - 地図を「パスワードが必要」にしているときは「地図は非公開です」とだけ出す
+ * - 地図を「パスワードが必要」にしているときは「地図は非公開です」とだけ出す(札に「錠の間も出す」があれば出す)
+ * - イベントモードの間は、一時地点・イベントの地点の印・立入禁止・通行止めも描く(2026-11-14)
  * - 描くのは Main/embed.js(Leaflet・Main/map-style.js を使う)。公開ページの Main/app.js は読まない
  * - 表示の回数を札ごと・日ごとに数える(管理画面「地図の埋め込み」)
  */
@@ -39,7 +40,7 @@ try {
     if ($site === null || !$site['enabled']) {
         $problem = 'site';
     } else {
-        $data = km_embed_load_public($pdo);
+        $data = km_embed_load_public($pdo, $site);
         if ($data['locked']) {
             $problem = 'locked';
         } else {
@@ -118,6 +119,9 @@ $messages = [
     'home' => $home,
     'floors' => $data['floors'],
     'places' => $data['places'],
+    // イベントモードの重ね合わせ(2026-11-14。lib/map-embed.php の km_embed_public_data)
+    'event' => $data['event'],
+    'closures' => $data['closures'],
 ]) ?></script>
 <script defer src="<?= $asset('vendor-web/leaflet/leaflet.js') ?>"></script>
 <script defer src="<?= $asset('Main/map-style.js') ?>"></script>

@@ -366,6 +366,7 @@
 
   // ---- 読み込みと集計 ----
   let visits = [];
+  let loadSeq = 0;        // 読み込みの回数(攻撃文の入った要求を、読み込みのたびに 1 度だけ拾い直すため)
   let bans = null;        // admin/api/visitor-bans.php の bans(まだ無ければ null)
   let bansError = '';
   /** 判定(visits と同じ順の rows と、送り元ごとの ips)。表示のたびに作る(位置・ASN が分かると点が変わる) */
@@ -715,10 +716,16 @@
       visits, list, judged, geo, place, ispLabel, countryName, isPrivate, cell, badge, row, fill, setText, csvDownload: download, stamp,
       days: Number(daysSelect?.value || 7), LEVEL_LABEL, LEVEL_BADGE, LEVEL_CLASS,
     });
+
+    // 攻撃文の入った要求(2026-12-05。assets/js/visitors-attacks.js)。読み込みのたびに 1 度だけ拾い直す
+    window.KmVisitorAttacks?.render({
+      root, visits, place, ispLabel, countryName, cell, badge, fill, setText, csvDownload: download, stamp,
+      days: Number(daysSelect?.value || 7), loadSeq,
+    });
   };
 
   // 送り元と最近の訪問は列が多いので、折り返さずに横へ流す(狭い画面では表の中で横に送る)。理由だけ折り返す
-  ['threats', 'recent'].forEach((key) => $(key)?.closest('table')?.classList.add('text-nowrap'));
+  ['threats', 'recent', 'attacks'].forEach((key) => $(key)?.closest('table')?.classList.add('text-nowrap'));
 
   // 危険リスト(判定の決まり)を表にする。読み込みのたびに変わらないので 1 度だけ
   const renderRules = () => {
@@ -891,6 +898,7 @@
         }
       });
       visits = parsed;
+      loadSeq += 1;
       await bansDone;
       await geoDone;
       await cloudflareDone;

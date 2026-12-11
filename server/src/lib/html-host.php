@@ -1165,14 +1165,27 @@ function km_html_temp_delete(PDO $pdo, array $row): void
 // ---------------------------------------------------------------------------
 
 /**
- * 札を作る。行き先は**本体が組んだもの**(/s/<番号>/… か /t/<番号>/…)。札の値はここでしか返さない
+ * 札の行き先として受けるもの。**純粋関数**
+ *   /s/<番号>/… か /t/<番号>/…(HTML 展開)、または /md/<slug>/(Markdown の記事。段 22・2026-11-25。英語は ?lang=en だけ)
+ *   段 22-3 から /md/<slug>/<ページのパス>(.md・.markdown。各段は %エンコードしたもの・先頭が . の段は不可)も受ける
+ */
+function km_html_ticket_to_allowed(string $to): bool
+{
+    return preg_match('#^/[st]/[0-9a-f]{24}/#', $to) === 1
+        || preg_match('#^/md/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?/(?:\?lang=en)?$#', $to) === 1
+        || (preg_match('#^/md/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?/(?:(?!\.)[A-Za-z0-9._~%-]+/){0,15}(?!\.)[A-Za-z0-9._~%-]+\.(?:md|markdown)$#i', $to) === 1
+            && preg_match('#%(?:2f|5c|00|2e)#i', $to) !== 1);
+}
+
+/**
+ * 札を作る。行き先は**本体が組んだもの**(km_html_ticket_to_allowed)。札の値はここでしか返さない
  *
  * @param 'owner'|'temp' $kind owner は Logto の sub、temp は一時の番号
  */
 function km_html_ticket_issue(PDO $pdo, string $kind, string $subject, string $to): string
 {
     km_html_ensure_tables($pdo);
-    if (!in_array($kind, ['owner', 'temp'], true) || $subject === '' || preg_match('#^/[st]/[0-9a-f]{24}/#', $to) !== 1) {
+    if (!in_array($kind, ['owner', 'temp'], true) || $subject === '' || !km_html_ticket_to_allowed($to)) {
         throw new InvalidArgumentException('札を作れません。');
     }
     $ticket = bin2hex(random_bytes(32));

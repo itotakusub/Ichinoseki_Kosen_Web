@@ -16,7 +16,7 @@
  * それまでは建物の中だけ元の位置のまま重ねていた(2026-09-25)。`hideWhenCrowded: false` でその動きに戻る。
  * **keep の札(選んだ場所)は隠さない**: 誰よりも先に置き、置けなければ元の位置で重ねる。
  *
- * 2 と 3 では、ほかの点も避ける(札で点を隠すと、押せる物が見えなくなる)。
+ * どの位置でも、ほかの点は避ける(札で点を隠すと、押せる物が見えなくなる。元の位置も 2026-11-23 から。段 8-5)。
  * 線はほかの札を横切らせない(どの札の線か分からなくなる)。線どうしの交差は許す。
  * 大事な種類から順に置く(施設 → 出入口 → 階段 → 部屋 → その他)。同じ種類なら上から。
  *
@@ -65,18 +65,24 @@
 
     /**
      * 試す位置を順に並べる。leader = 線で結ぶ / avoidNodes = ほかの点も避ける / keepInside = 画面の外へ出さない。
-     * 元の位置(0)だけは点を避けない —— そこが本来の置き場所で、ほかの点に掛かっても前と同じ見え方。
+     * **元の位置(0)でも、ほかの点は避ける**(2026-11-23、段 8-5。再検証 U9・U17・H: 屋外の全体図で、点の真上の札が
+     * 建物の印(押せる点)に広い画面で 35 か所・500px で 260 か所重なり、総合情報センター・自転車置き場などは印がまるごと隠れた)。
+     * それまでは「そこが本来の置き場所」として元の位置だけ点を避けていなかった。点の無い札(anchor なし)は今までどおり
      */
-    function candidates(item, nudges) {
+    function candidates(item, nudges, adjacentGap, leaderGaps) {
+        /*
+         * 下へずらす位置(n > 0)では**自分の点も避ける**(2026-11-23、段 8-5 を本番で確かめて直した。下へ 14・30 ずらした札が
+         * 自分の点の真上に乗り、「2号棟」「5号棟」「正門」など 12 か所で建物の印が隠れていた)
+         */
         const list = nudges.map(function (n) {
-            return { dx: 0, dy: n, leader: false, avoidNodes: n !== 0 && !!item.anchor, keepInside: false };
+            return { dx: 0, dy: n, leader: false, avoidNodes: !!item.anchor, avoidOwn: n > 0 && !!item.anchor, keepInside: false };
         });
         if (!item.anchor) return list;
         ADJACENT_DIRECTIONS.forEach(function (dir) {
-            const s = besideShift(item, dir, ADJACENT_GAP);
+            const s = besideShift(item, dir, adjacentGap);
             list.push({ dx: s.dx, dy: s.dy, leader: false, avoidNodes: true, keepInside: true });
         });
-        LEADER_GAPS.forEach(function (gap) {
+        leaderGaps.forEach(function (gap) {
             LEADER_DIRECTIONS.forEach(function (dir) {
                 const s = besideShift(item, dir, gap);
                 list.push({ dx: s.dx, dy: s.dy, leader: true, avoidNodes: true, keepInside: true });
@@ -140,12 +146,17 @@
 
     /**
      * @param items [{ box:{left,top,right,bottom}, anchor:{x,y}|null, radius, priority, keep? }]
-     * @param options { hideWhenCrowded, bounds?, nodes?:[{x,y,radius}], nudges?, margin? }
+     * @param options { hideWhenCrowded, bounds?, nodes?:[{x,y,radius}], blocked?:[{left,top,right,bottom}], nudges?, adjacentGap?, leaderGaps?, margin? }
+     *   blocked は札を載せない箱(2026-11-22、検証 #8・#10・#35。経路の「出発」「到着」の印・曲がり角の札・右の階の列)。
+     *   先に置いた札と同じに扱う(どの札もこの上には置かない。選んだ場所 keep だけは元の位置で重ねる)
      * @return 入力と同じ並びで { dx, dy, leader:{x1,y1,x2,y2}|null }。**null は「札を出さない」**
      */
     function layout(items, options) {
         const opts = options || {};
         const nudges = opts.nudges || NUDGES;
+        // 線で結ぶ間・隣に付ける間(段 8-1。地図は端末の実の画素で渡す。無ければ CSS px の今までの数)
+        const adjacentGap = opts.adjacentGap === undefined ? ADJACENT_GAP : opts.adjacentGap;
+        const leaderGaps = opts.leaderGaps || LEADER_GAPS;
         const margin = opts.margin === undefined ? MARGIN : opts.margin;
         const hide = opts.hideWhenCrowded !== false;
         const nodeBoxes = (opts.nodes || []).map(function (n) {
@@ -163,20 +174,22 @@
         });
 
         const result = new Array(items.length).fill(null);
-        const placed = [];
+        const placed = (opts.blocked || []).filter(function (b) { return b && b.right > b.left && b.bottom > b.top; })
+            .map(function (b) { return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; });
         const lines = [];
         order.forEach(function (index) {
             const item = items[index];
-            const tries = candidates(item, nudges);
+            const tries = candidates(item, nudges, adjacentGap, leaderGaps);
             for (let t = 0; t < tries.length; t++) {
                 const c = tries[t];
                 const box = shifted(item.box, c.dx, c.dy);
                 if (c.keepInside && !inside(box, opts.bounds)) continue;
                 if (placed.some(function (other) { return overlaps(box, other, margin); })) continue;
                 if (c.avoidNodes && nodeBoxes.some(function (n) {
-                    // 自分の点は数えない(札は自分の点の隣に置くので、触れることはある)
+                    // 自分の点は数えない(札は自分の点の隣に置くので、触れることはある)。下へずらす位置だけは数える(avoidOwn)
                     const own = item.anchor && n.x === item.anchor.x && n.y === item.anchor.y;
-                    return !own && overlaps(box, n.box, 0);
+                    if (own) return !!c.avoidOwn && overlaps(box, n.box, 0);
+                    return overlaps(box, n.box, 0);
                 })) continue;
                 // 先に引いた線の上に札を載せない
                 if (c.avoidNodes && lines.some(function (l) { return segmentHitsBox(l, box, margin); })) continue;

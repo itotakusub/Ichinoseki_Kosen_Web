@@ -17,6 +17,8 @@ require_once dirname(__DIR__) . '/lib/map-embed.php';
  * - 埋め込めるのは、札に登録したオリジンのページだけ(/embed/ の CSP frame-ancestors)。止めればすぐ出なくなる
  * - **消さずに止める**(札をほかのサイトへ使い回さない。止めたものはいつでも戻せる)
  * - 30 日の表示の回数(枠の地図・JSON の口)を出す
+ * - **錠の間も出す**(2026-11-14、利用者「錠はそのまま、埋め込みだけ出す」「チェックマークで調整」): 札ごとのチェック。
+ *   印を付けると、地図を「パスワードが必要」にしていても、その札の埋め込みと JSON には来場者と同じ地図を出す(氏名は出さない)
  */
 
 $KM_PAGE = [
@@ -38,10 +40,12 @@ $notice = [
     'updated' => '直しました。',
     'enabled' => '使えるようにしました。',
     'disabled' => '止めました。このサイトの埋め込みは、開き直すと出なくなります。',
+    'shown' => '「地図に錠が掛かっていても出す」にしました。このサイトの埋め込みには、パスワードなしで地図が出ます。',
+    'hidden' => '「地図に錠が掛かっていても出す」を外しました。地図に錠が掛かっている間は、このサイトの埋め込みにも出ません。',
 ][(string) ($_GET['saved'] ?? '')] ?? null;
 $sites = [];
 $counts = [];
-$form = ['label' => '', 'origins' => ''];
+$form = ['label' => '', 'origins' => '', 'showWhenLocked' => false];
 
 try {
     $pdo = km_db();
@@ -61,7 +65,11 @@ try {
                 $errors[] = $parsed['error'];
             } elseif ($formAction === 'create') {
                 $created = km_embed_site_create($pdo, $label, $parsed['origins'], $by);
-                km_admin_log_record('content', 'embed-site.create', $label . '(' . implode(' ', $parsed['origins']) . ')');
+                $showWhenLocked = ($_POST['show_when_locked'] ?? '') === '1';
+                if ($showWhenLocked) {
+                    km_embed_site_set_show_when_locked($pdo, $created['id'], true);
+                }
+                km_admin_log_record('content', 'embed-site.create', $label . '(' . implode(' ', $parsed['origins']) . ')' . ($showWhenLocked ? '・錠の間も出す' : ''));
                 header('Location: ./embed-sites.php?saved=created#site-' . $created['id'], true, 303);
                 exit;
             } else {
@@ -71,8 +79,15 @@ try {
                 exit;
             }
             if ($formAction === 'create') {
-                $form = ['label' => $label, 'origins' => (string) ($_POST['origins'] ?? '')];
+                $form = ['label' => $label, 'origins' => (string) ($_POST['origins'] ?? ''), 'showWhenLocked' => ($_POST['show_when_locked'] ?? '') === '1'];
             }
+        } elseif ($formAction === 'show_locked') {
+            // チェックを外して送ると項目そのものが来ない(= 出さない)
+            $show = ($_POST['show_when_locked'] ?? '') === '1';
+            km_embed_site_set_show_when_locked($pdo, $id, $show);
+            km_admin_log_record('content', 'embed-site.show-locked', '#' . $id . ' ' . ($show ? '錠の間も出す' : '錠の間は出さない'));
+            header('Location: ./embed-sites.php?saved=' . ($show ? 'shown' : 'hidden') . '#site-' . $id, true, 303);
+            exit;
         } elseif ($formAction === 'enable' || $formAction === 'disable') {
             km_embed_site_set_enabled($pdo, $id, $formAction === 'enable');
             km_admin_log_record('content', $formAction === 'enable' ? 'embed-site.enable' : 'embed-site.disable', '#' . $id);
@@ -121,7 +136,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div>
                 公開の地図を、ほかのサイトのページの中に出せます(Google マップの「地図を埋め込む」と同じ形)。<br>
                 <strong>埋め込めるのは、ここで登録したオリジン(https://名前)のページだけ</strong>です。ほかのサイトに貼られても地図は出ません。<br>
-                出るのは<strong>サインインしていない来場者と同じ地図</strong>です(教職員の氏名・研究室は出ません)。地図を「パスワードが必要」にしているときは出ません。<br>
+                出るのは<strong>サインインしていない来場者と同じ地図</strong>です(教職員の氏名・研究室は出ません)。<br>
+                地図を「パスワードが必要」にしているときは出ません。<strong>サイトごとに「地図に錠が掛かっていても出す」にチェックを付けると</strong>、そのサイトの埋め込みにはパスワードなしで出ます(氏名は出ません)。地図の設定で「イベント中はパスワード無しで表示」にしていれば、イベントの間はチェックが無くても出ます。<br>
+                <a href="./map-events.php">イベントモード</a>の間は、公開の地図と同じく臨時の名前・一時地点・立入禁止・通行止めも出し、イベントの地点だけを出す設定ならそれに従います。<br>
                 外から地点を指す(<code>map.focus('地点の番号')</code>)ときの番号は、各サイトの「地点の一覧(JSON)」で見られます。
               </div>
             </div>
@@ -140,6 +157,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <label class="form-label" for="embed-origins">オリジン(1 行に 1 つ・<?= KM_EMBED_MAX_ORIGINS ?> つまで)</label>
                     <textarea class="form-control font-monospace" id="embed-origins" name="origins" rows="2" required placeholder="https://www.example.ac.jp"><?= km_e($form['origins']) ?></textarea>
                     <div class="form-text">https:// で始まる名前だけ(パス・* は書けません)。HTML 展開サイトに置いたページなら <code><?= km_e(km_site_html_origin()) ?></code> と <code><?= km_e(km_site_share_origin()) ?></code>。</div>
+                  </div>
+                  <div class="col-12">
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" id="embed-show-locked" name="show_when_locked" value="1"<?= $form['showWhenLocked'] ? ' checked' : '' ?>>
+                      <label class="form-check-label" for="embed-show-locked">地図に錠(パスワード)が掛かっていても、このサイトの埋め込みには出す</label>
+                    </div>
                   </div>
                   <div class="col-12">
                     <button type="submit" class="btn btn-primary"<?= $KM_ADMIN_CAN_WRITE ? '' : ' disabled' ?>><i class="bi bi-plus-lg" aria-hidden="true"></i> 登録する</button>
@@ -161,6 +184,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php else: ?>
                     <span class="badge text-bg-secondary">止めている</span>
                   <?php endif; ?>
+                  <?php if ($site['showWhenLocked']): ?>
+                    <span class="badge text-bg-warning">錠の間も出す</span>
+                  <?php endif; ?>
                   <span class="text-secondary small">この 30 日: 地図 <?= (int) $count['views'] ?> 回・JSON <?= (int) $count['places'] ?> 回</span>
                 </div>
                 <div class="card-body">
@@ -175,6 +201,18 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <a href="<?= km_e($appOrigin . '/embed/?site=' . $site['key']) ?>" target="_blank" rel="noopener noreferrer">埋め込みの地図を開く</a>
                     ・<a href="<?= km_e($appOrigin . '/api/embed-places.php?site=' . $site['key']) ?>" target="_blank" rel="noopener noreferrer">地点の一覧(JSON)</a>
                   </p>
+
+                  <form method="post" action="./embed-sites.php" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <?= km_csrf_field() ?>
+                    <input type="hidden" name="form_action" value="show_locked">
+                    <input type="hidden" name="id" value="<?= (int) $site['id'] ?>">
+                    <div class="form-check mb-0">
+                      <input class="form-check-input" type="checkbox" id="embed-show-locked-<?= (int) $site['id'] ?>" name="show_when_locked" value="1"<?= $site['showWhenLocked'] ? ' checked' : '' ?><?= $KM_ADMIN_CAN_WRITE ? '' : ' disabled' ?>>
+                      <label class="form-check-label" for="embed-show-locked-<?= (int) $site['id'] ?>">地図に錠(パスワード)が掛かっていても、このサイトの埋め込みには出す</label>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary btn-sm"<?= $KM_ADMIN_CAN_WRITE ? '' : ' disabled' ?>>保存</button>
+                    <span class="text-secondary small w-100">付けると、パスワードを知らない人にも、このサイトに埋め込んだページから地図が見えます(教職員の氏名は出ません)。</span>
+                  </form>
 
                   <details class="mb-2">
                     <summary>名前・オリジンを直す</summary>

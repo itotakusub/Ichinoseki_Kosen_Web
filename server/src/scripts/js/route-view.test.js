@@ -69,7 +69,11 @@ check('東 → 南は右', 'right', view.routeTurns([p('a', 0, 0), p('b', 10, 0)
 check('アプリの向き(下が +y)なら同じ動きは左右が逆', 'right', view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('c', 10, 10)], { yDown: true })[0].turn);
 check('19° は直進(手順にしない)', [], view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('c', 20, 3.4)]));
 check('45° は斜め', 'slight-left', view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('c', 20, 10)])[0].turn);
-check('150° は引き返す', 'back', view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('c', 1.3, 5)])[0].turn);
+check('150° は引き返す', 'back', view.routeTurns([p('a', 0, 0), p('b', 100, 0), p('c', 13, 50)])[0].turn);
+// 2026-11-22、検証 #33: 枝の先へ入ってすぐ戻る(曲がる前と後の点がほぼ同じ)ときは「引き返す」と言わない
+check('行き止まりの往復は引き返すと言わない', [], view.routeTurns([p('a', 0, 0), p('tip', 40, 0), p('a2', 2, 3)]));
+// 戻ったあとは西向き。そこから +y(上)へ行くのは右
+check('行き止まりの往復のあとの曲がり角は数える', ['right'], view.routeTurns([p('a', 0, 0), p('tip', 40, 0), p('a2', 0, 0), p('d', 0, 50)]).map((t) => t.turn));
 check('階が変わる所で向きを数え直す', [], view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('s2', 10, 0, '2'), p('c', 10, 10, '2')]));
 check('短すぎる区間は向きに使わない(点のずれで曲がらない)', [], view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('b2', 10, 1), p('c', 20, 1)]));
 
@@ -126,6 +130,39 @@ check('向き: 5F は 4F の上りから', { up: 0, down: 180 }, filled.get('s5'
 check('向き: エレベーターは埋めない', [{ up: 10, down: null }, { up: null, down: null }], [filled.get('e1'), filled.get('e2')]);
 check('向き: どこにも無い階段・外の階は埋めない', [{ up: null, down: null }, { up: null, down: null }, { up: null, down: null }], [filled.get('t2'), filled.get('t3'), filled.get('o')]);
 check('向き: 元の地点は書き換えない', undefined, flights[1].stairUpHeading);
+
+// 線の引き方(段 8-2。再検証 #33・#34・段 7 の 7号棟)。描く線と曲がる所を同じ点で決める
+const lp = (id, type, x, y, floor) => ({ id, type, x, y, floor: floor || '1' });
+check('端の部屋から通路の線へ足を下ろす', [[{ x: 5, y: 5 }], [{ x: 5, y: 0 }], [{ x: 10, y: 0 }], [{ x: 10, y: 5 }]],
+    view.routeLinePoints([lp('P', 'room', 5, 5), lp('A', 'road', 0, 0), lp('B', 'road', 10, 0), lp('Q', 'room', 10, 5)]));
+check('通路の端より斜め後ろなら L 字に曲げる', [{ x: -5, y: 0 }, { x: 0, y: 0 }],
+    view.routeLinePoints([lp('P', 'room', -5, 5), lp('A', 'road', 0, 0), lp('B', 'road', 10, 0), lp('Q', 'room', 10, 5)])[1]);
+check('もう横に真っ直ぐ引けるなら L 字にしない(#34 のジグザグ)', [{ x: 0, y: 0 }],
+    view.routeLinePoints([lp('P', 'room', -5, 0.5), lp('A', 'road', 0, 0), lp('B', 'road', 10, 0), lp('Q', 'room', 10, 5)])[1]);
+check('建物へ出入口まで案内するとき、建物の点は描かない', [1, 1, 1, 1, 0],
+    view.routeLinePoints([lp('S', 'room', 0, 5, 'outside'), lp('A', 'road', 0, 0, 'outside'), lp('B', 'road', 10, 0, 'outside'),
+        lp('E', 'entrance', 12, 0, 'outside'), lp('F', 'facility', 13, 0, 'outside')]).map((pts) => pts.length));
+check('配列でなければ空', [], view.routeLinePoints(null));
+// 建物の中の出入口で着いたとき(段 8-2。2号棟): 建物の点は描かず、階は中の出入口の階に数える(外の図へ移らない)
+const insideArrival = [lp('S', 'room', 0, 5, '1'), lp('A', 'road', 0, 0, '1'), lp('B', 'road', 10, 0, '1'), lp('in', 'entrance', 20, 0, '1'), lp('F', 'facility', 300, 400, 'outside')];
+check('中の出入口で着いたら建物の点は描かない', 0, view.routeLinePoints(insideArrival)[4].length);
+check('建物の点は中の出入口の階に数える', ['1', '1', '1', '1', '1'], view.routeNodeFloors(insideArrival));
+check('出発が建物のときも同じ', ['1', '1', '1'], view.routeNodeFloors([lp('F', 'facility', 300, 400, 'outside'), lp('in', 'entrance', 20, 0, '1'), lp('A', 'road', 0, 0, '1')]));
+check('外の出入口で着いたときは外のまま', ['1', 'outside', 'outside'], view.routeNodeFloors([lp('S', 'room', 0, 5, '1'), lp('e', 'entrance', 1, 1, 'outside'), lp('F', 'facility', 2, 2, 'outside')]));
+const lmMarks = [{ id: 'c1', name: '近い階段', x: 10, y: 0, floor: '1' }, { id: 'c2', name: '少し遠い部屋', x: 20, y: 0, floor: '1' }];
+check('目印はいちばん近いもの', 'c1', view.turnLandmark({ id: 't', x: 0, y: 0, floor: '1' }, lmMarks, 60).id);
+check('通り過ぎた地点・直前の目印は使わない(#34)', 'c2', view.turnLandmark({ id: 't', x: 0, y: 0, floor: '1' }, lmMarks, 60, new Set(['c1'])).id);
+check('全部外れたら目印なし', null, view.turnLandmark({ id: 't', x: 0, y: 0, floor: '1' }, lmMarks, 60, new Set(['c1', 'c2'])));
+
+console.log('== route-view: 矢印だけの経路の矢じり(段 20) ==');
+const arrowShape = (marks) => marks.map((m) => [Math.round(m.x), Math.round(m.y), Math.round(m.angle), m.end]);
+check('80px ごとと終点', [[80, 0, 0, false], [160, 0, 0, false], [250, 0, 0, true]], arrowShape(view.routeArrowMarks([pt(0, 0), pt(250, 0)], 80)));
+check('終点のすぐ手前(間隔の半分より近い)は省く', [[80, 0, 0, false], [200, 0, 0, true]], arrowShape(view.routeArrowMarks([pt(0, 0), pt(200, 0)], 80)));
+check('曲がったあとは下向き(90 度)', [[60, 0, 0, false], [100, 20, 90, false], [100, 100, 90, true]], arrowShape(view.routeArrowMarks([pt(0, 0), pt(100, 0), pt(100, 100)], 60)));
+check('左向きは 180 度', [[0, 0, 180, true]], arrowShape(view.routeArrowMarks([pt(30, 0), pt(0, 0)], 80)));
+check('長さ 0 の線分は飛ばす', [[10, 0, 0, true]], arrowShape(view.routeArrowMarks([pt(0, 0), pt(0, 0), pt(10, 0)], 80)));
+check('点が 1 つなら無し', [], view.routeArrowMarks([pt(0, 0)], 80));
+check('間隔が 0 なら無し', [], view.routeArrowMarks([pt(0, 0), pt(10, 0)], 0));
 
 console.log(`\n${count - failures} / ${count} 件通過`);
 if (failures > 0) process.exit(1);

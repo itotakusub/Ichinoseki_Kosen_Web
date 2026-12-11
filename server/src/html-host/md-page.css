@@ -1,0 +1,93 @@
+/*
+ * Markdown の記事のページ(段 22。html.<本体>/md/<slug>/。lib/md-view.php が /_md/page.css として返す)。
+ * 本文の見た目は github-markdown-css 5.9.0(/_md/github-markdown-5.9.0.css)。ここは幅・余白・言葉の切り替えだけ。
+ * 明るい・暗いは github-markdown-css と同じく prefers-color-scheme で切り替える。
+ */
+:root {
+  color-scheme: light dark;
+  --km-md-bg: #ffffff;
+  --km-md-muted: #59636e;
+  --km-md-line: #d1d9e0;
+  --km-md-link: #0969da;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --km-md-bg: #0d1117;
+    --km-md-muted: #9198a1;
+    --km-md-line: #3d444d;
+    --km-md-link: #4493f8;
+  }
+}
+
+html {
+  background: var(--km-md-bg);
+}
+
+body {
+  margin: 0;
+  background: var(--km-md-bg);
+}
+
+.km-md-page {
+  box-sizing: border-box;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 32px 45px 48px;
+}
+
+.km-md-page .markdown-body {
+  /* 長い URL・表がはみ出さないように */
+  overflow-wrap: anywhere;
+}
+
+.km-md-page .markdown-body img {
+  height: auto;
+}
+
+.km-md-lang {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 16px;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  color: var(--km-md-muted);
+}
+
+.km-md-lang a {
+  color: var(--km-md-link);
+  text-decoration: none;
+}
+
+.km-md-lang a:hover,
+.km-md-lang a:focus-visible {
+  text-decoration: underline;
+}
+
+.km-md-lang [aria-current] {
+  font-weight: 600;
+}
+
+.km-md-fallback {
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--km-md-line);
+  border-radius: 6px;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  color: var(--km-md-muted);
+}
+
+.km-md-foot {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--km-md-line);
+  font: 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  color: var(--km-md-muted);
+}
+
+/* スマホの幅(GitHub と同じ 767px で余白を詰める) */
+@media (max-width: 767px) {
+  .km-md-page {
+    padding: 16px 16px 32px;
+  }
+}

@@ -34,11 +34,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
     $topic = (string) ($_POST['topic'] ?? '');
     $planRef = (string) ($_POST['plan_ref'] ?? '');
     $note = (string) ($_POST['note'] ?? '');
+    $tab = (string) ($_POST['tab'] ?? '');
     $id = (int) ($_POST['id'] ?? 0);
-    // 保存・削除のあとも、選んでいた分類と並びのまま戻す(2026-11-07)
+    // 保存・削除のあとも、選んでいた分類・並び・タブのまま戻す(2026-11-07。タブは 2026-11-24)
+    $backTab = (string) ($_POST['back_tab'] ?? '');
+    $backTabOk = $backTab === KM_TASK_TAB_NONE || (static function (string $t): bool {
+        try {
+            km_task_tab_validate($t);
+            return true;
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+    })($backTab);
     $back = http_build_query(array_filter([
         'topic' => array_key_exists((string) ($_POST['back_topic'] ?? ''), KM_TASK_TOPICS) ? (string) $_POST['back_topic'] : '',
         'sort' => array_key_exists((string) ($_POST['back_sort'] ?? ''), KM_TASK_SORTS) ? (string) $_POST['back_sort'] : '',
+        'tab' => $backTabOk ? $backTab : '',
     ], static fn (string $v): bool => $v !== ''));
     $backSuffix = $back === '' ? '' : '&' . $back;
 
@@ -48,14 +59,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
         if ($action === 'create') {
             // 補足(段の番号・メモ)を先に確かめる(タスクだけ入って補足が断られる、を起こさない)
             km_task_details_validate(trim($planRef), trim($note));
+            km_task_tab_validate(trim($tab));
             $newId = km_tasks_create($pdo, $title, $status, $progress, $topic);
             km_task_details_set($pdo, $newId, $planRef, $note);
+            km_task_tab_set($pdo, $newId, $tab);
             km_admin_log_record('content', 'task.create', $title);
             header('Location: ./projects.php?created=1' . $backSuffix, true, 302);
             exit;
         }
         if ($action === 'update') {
             km_task_details_validate(trim($planRef), trim($note));
+            km_task_tab_validate(trim($tab));
             // 番号(#)の付け替え(2026-11-08)。空なら変えない。ほかの項目を書く前に確かめる(半分だけ直る、を起こさない)
             $newIdRaw = trim((string) ($_POST['new_id'] ?? ''));
             $newId = $id;
@@ -71,6 +85,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
             }
             km_tasks_update($pdo, $id, $title, $status, $progress, $topic);
             km_task_details_set($pdo, $id, $planRef, $note);
+            km_task_tab_set($pdo, $id, $tab);
             km_tasks_renumber($pdo, $id, $newId);
             km_admin_log_record('content', 'task.update', $newId !== $id ? "#{$id} → #{$newId} {$title}" : $title);
             header('Location: ./projects.php?updated=1' . $backSuffix, true, 302);
@@ -107,18 +122,36 @@ if (!array_key_exists($sort, KM_TASK_SORTS)) {
     $sort = '';
 }
 
+// タブ(2026-11-24、利用者「タブでまとめられるように」)。'' = すべて・'-' = タブなし・ほかはタブの名前。無いタブはすべてに戻す
+$tabFilter = (string) ($_GET['tab'] ?? '');
+
 $rows = [];
+$tabList = [];
+$untabbedCount = 0;
+$allCount = 0;
 $dbError = null;
 try {
     $rows = km_tasks_all(km_db());
     if ($topicFilter !== '') {
         $rows = array_values(array_filter($rows, static fn (array $row): bool => (string) $row['topic'] === $topicFilter));
     }
-    $rows = km_tasks_sort($rows, $sort);
+    // タブの件数は分類で絞ったあとの数(画面に並ぶ数と合わせる)
+    $tabList = km_tasks_tab_list($rows);
+    $untabbedCount = count(km_tasks_filter_tab($rows, KM_TASK_TAB_NONE));
+    $allCount = count($rows);
+    if ($tabFilter !== '' && $tabFilter !== KM_TASK_TAB_NONE && !in_array($tabFilter, array_column($tabList, 'name'), true)) {
+        $tabFilter = '';
+    }
+    $rows = km_tasks_sort(km_tasks_filter_tab($rows, $tabFilter), $sort);
 } catch (Throwable $exception) {
     error_log('projects.php list failed: ' . $exception->getMessage());
     $dbError = $exception->getMessage();
 }
+// タブの行き先(分類と並びはそのまま)
+$tabHref = static function (string $tab) use ($topicFilter, $sort): string {
+    $query = http_build_query(array_filter(['topic' => $topicFilter, 'sort' => $sort, 'tab' => $tab], static fn (string $v): bool => $v !== ''));
+    return './projects.php' . ($query === '' ? '' : '?' . $query);
+};
 
 // 状態の表示。日本語を原文として PHP 側に置き、辞書は対訳を持つだけ(他ページと同じ原則)。
 $statusLabel = [
@@ -159,7 +192,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div data-i18n="page.projects.notice">
-                KosenMap 全体の進捗です(plan.md の段 7 からはここに置きます)。カンバン画面と同じデータで、手元の道具(proj-tasks.ps1)からも読み書きできます。
+                KosenMap 全体の進捗です(段 7 からはここに置きます)。カンバン画面と同じデータで、手元の道具(proj-tasks.ps1)からも読み書きできます。
               </div>
             </div>
 
@@ -182,6 +215,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <option value="<?= km_e($value) ?>"<?= $sort === $value ? ' selected' : '' ?>><?= km_e($label) ?></option>
                     <?php endforeach; ?>
                   </select>
+                  <?php if ($tabFilter !== ''): ?>
+                    <input type="hidden" name="tab" value="<?= km_e($tabFilter) ?>" />
+                  <?php endif; ?>
                   <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.projects.filter">絞り込む</button>
                 </form>
                 <div class="card-tools ms-auto">
@@ -193,6 +229,35 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <!-- /.card-header -->
               <div class="card-body p-0">
+                <?php // タブ(2026-11-24)。タブが 1 つも無ければ出さない(今までと同じ見た目) ?>
+                <?php if ($tabList !== []): ?>
+                  <ul class="nav nav-tabs px-3 pt-2 km-task-tabs" role="tablist">
+                    <li class="nav-item">
+                      <a class="nav-link<?= $tabFilter === '' ? ' active' : '' ?>" href="<?= km_e($tabHref('')) ?>"<?= $tabFilter === '' ? ' aria-current="page"' : '' ?>>
+                        <span data-i18n="page.projects.tabAll">すべて</span>
+                        <span class="badge text-bg-light border ms-1"><?= (int) $allCount ?></span>
+                      </a>
+                    </li>
+                    <?php foreach ($tabList as $tabItem): ?>
+                      <?php $isActive = $tabFilter === $tabItem['name']; ?>
+                      <li class="nav-item">
+                        <?php // タブの名前は利用者が入れた自由文なので data-i18n は付けない ?>
+                        <a class="nav-link<?= $isActive ? ' active' : '' ?>" href="<?= km_e($tabHref($tabItem['name'])) ?>"<?= $isActive ? ' aria-current="page"' : '' ?>>
+                          <i class="bi bi-folder2 me-1" aria-hidden="true"></i><?= km_e($tabItem['name']) ?>
+                          <span class="badge text-bg-light border ms-1"><?= (int) $tabItem['count'] ?></span>
+                        </a>
+                      </li>
+                    <?php endforeach; ?>
+                    <?php if ($untabbedCount > 0 || $tabFilter === KM_TASK_TAB_NONE): ?>
+                      <li class="nav-item">
+                        <a class="nav-link<?= $tabFilter === KM_TASK_TAB_NONE ? ' active' : '' ?>" href="<?= km_e($tabHref(KM_TASK_TAB_NONE)) ?>"<?= $tabFilter === KM_TASK_TAB_NONE ? ' aria-current="page"' : '' ?>>
+                          <span data-i18n="page.projects.tabNone">タブなし</span>
+                          <span class="badge text-bg-light border ms-1"><?= (int) $untabbedCount ?></span>
+                        </a>
+                      </li>
+                    <?php endif; ?>
+                  </ul>
+                <?php endif; ?>
                 <div class="table-responsive">
                   <table class="table table-hover align-middle mb-0">
                     <thead>
@@ -223,6 +288,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <span class="badge text-bg-light border font-monospace me-1"><?= km_e((string) $row['planRef']) ?></span>
                             <?php endif; ?>
                             <?= km_e((string) $row['title']) ?>
+                            <?php // 「すべて」で見ているときは、どのタブのタスクかを添える ?>
+                            <?php if ($tabFilter === '' && (string) ($row['tab'] ?? '') !== ''): ?>
+                              <span class="badge text-bg-light border ms-1 fw-normal"><i class="bi bi-folder2 me-1" aria-hidden="true"></i><?= km_e((string) $row['tab']) ?></span>
+                            <?php endif; ?>
                             <?php if ((string) $row['note'] !== ''): ?>
                               <div class="fs-7 text-body-secondary km-task-note"><?= nl2br(km_e((string) $row['note'])) ?></div>
                             <?php endif; ?>
@@ -260,6 +329,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <input type="hidden" name="action" value="delete" />
                               <input type="hidden" name="back_topic" value="<?= km_e($topicFilter) ?>" />
                               <input type="hidden" name="back_sort" value="<?= km_e($sort) ?>" />
+                              <input type="hidden" name="back_tab" value="<?= km_e($tabFilter) ?>" />
                               <input type="hidden" name="id" value="<?= (int) $row['id'] ?>" />
                               <button type="submit" class="btn btn-sm btn-outline-danger">
                                 <i class="bi bi-trash" aria-hidden="true"></i>
@@ -284,7 +354,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
           // 追加と編集でほぼ同じフォームなので、1つの無名関数から2回出す。
           // 分類で絞っているときは、追加の既定もその分類にする
           $defaultTopic = $topicFilter;
-          $taskForm = static function (string $id, string $action, string $titleKey, string $titleText) use ($statusLabel, $defaultTopic, $topicFilter, $sort) {
+          // タブで見ているときは、追加の既定もそのタブにする(「タブなし」で見ているときは空)
+          $defaultTab = $tabFilter === KM_TASK_TAB_NONE ? '' : $tabFilter;
+          $tabNames = array_column($tabList, 'name');
+          $taskForm = static function (string $id, string $action, string $titleKey, string $titleText) use ($statusLabel, $defaultTopic, $topicFilter, $sort, $tabFilter, $defaultTab, $tabNames) {
               ?>
               <div class="modal fade" id="<?= km_e($id) ?>" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
@@ -294,6 +367,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <input type="hidden" name="action" value="<?= km_e($action) ?>" />
                       <input type="hidden" name="back_topic" value="<?= km_e($topicFilter) ?>" />
                       <input type="hidden" name="back_sort" value="<?= km_e($sort) ?>" />
+                      <input type="hidden" name="back_tab" value="<?= km_e($tabFilter) ?>" />
                       <?php if ($action === 'update'): ?>
                         <input type="hidden" name="id" id="km-task-edit-id" value="" />
                       <?php endif; ?>
@@ -331,11 +405,22 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           </select>
                         </div>
                         <div class="mb-3">
+                          <?php // タブ(2026-11-24)。今あるタブの名前から選べ、新しい名前を打てば新しいタブになる ?>
+                          <label class="form-label" for="<?= km_e($id) ?>-tab" data-i18n="page.projects.fieldTab">タブ(まとめる名前)</label>
+                          <input type="text" class="form-control" id="<?= km_e($id) ?>-tab" name="tab" maxlength="<?= KM_TASK_TAB_MAX ?>" list="<?= km_e($id) ?>-tab-names" value="<?= km_e($action === 'create' ? $defaultTab : '') ?>" />
+                          <datalist id="<?= km_e($id) ?>-tab-names">
+                            <?php foreach ($tabNames as $tabName): ?>
+                              <option value="<?= km_e($tabName) ?>"></option>
+                            <?php endforeach; ?>
+                          </datalist>
+                          <div class="form-text" data-i18n="page.projects.fieldTabHelp">同じ名前のタスクが 1 つのタブにまとまります。空ならタブなし。</div>
+                        </div>
+                        <div class="mb-3">
                           <label class="form-label" for="<?= km_e($id) ?>-progress" data-i18n="page.projects.fieldProgress">進捗 (0〜100)</label>
                           <input type="number" class="form-control" id="<?= km_e($id) ?>-progress" name="progress" min="0" max="100" value="0" />
                         </div>
                         <div class="mb-3">
-                          <label class="form-label" for="<?= km_e($id) ?>-plan-ref" data-i18n="page.projects.fieldPlanRef">段の番号(plan.md。例: 段7-1)</label>
+                          <label class="form-label" for="<?= km_e($id) ?>-plan-ref" data-i18n="page.projects.fieldPlanRef">段の番号(例: 段7-1)</label>
                           <input type="text" class="form-control" id="<?= km_e($id) ?>-plan-ref" name="plan_ref" maxlength="<?= KM_TASK_PLAN_REF_MAX ?>" />
                         </div>
                         <div class="mb-0">
@@ -392,6 +477,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               document.getElementById('km-task-edit-topic').value = task.topic ?? '';
               document.getElementById('km-task-edit-plan-ref').value = task.planRef ?? '';
               document.getElementById('km-task-edit-note').value = task.note ?? '';
+              document.getElementById('km-task-edit-tab').value = task.tab ?? '';
             });
           })();
         </script>

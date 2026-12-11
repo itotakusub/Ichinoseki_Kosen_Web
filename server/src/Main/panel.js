@@ -65,6 +65,8 @@ document.addEventListener('DOMContentLoaded', () => {
     toggleBtn.addEventListener('click', () => {
         const open = !panel.classList.contains('is-open');
         if (open) renderUnlockSection();
+        // 左の引き出し(表示調整・履歴など)は閉じる(2026-11-23、検証 #20。両方が開いて地図がほとんど隠れた)
+        if (open && window.KmSheet && window.KmSheet.isOpen()) window.KmSheet.close();
         setPanelOpen(open);
     });
 
@@ -72,7 +74,17 @@ document.addEventListener('DOMContentLoaded', () => {
         closeBtn.addEventListener('click', () => setPanelOpen(false));
     }
     if (scrim) {
-        scrim.addEventListener('click', () => setPanelOpen(false));
+        /*
+         * 幕の下にあった下の列のボタンは、閉じたうえでそのまま押したことにする(2026-11-23、段 8-4。再検証 #20 の気付き:
+         * 右が開いているときは、下のボタンを 2 回押す必要があった。1 回目は幕が受けて右を閉じるだけ)。
+         * この引き出しを開け閉めするボタン(toggleBtn)は渡さない(閉じたあとにまた開いてしまう)
+         */
+        scrim.addEventListener('click', (event) => {
+            setPanelOpen(false);
+            const under = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(event.clientX, event.clientY) : null;
+            const target = under && under.closest ? under.closest('.km-action-bar button, .km-action-bar a') : null;
+            if (target && target !== toggleBtn && !toggleBtn.contains(target)) target.click();
+        });
     }
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && panel.classList.contains('is-open')) setPanelOpen(false);

@@ -170,6 +170,13 @@ if ($signedIn) {
                 $isTeacherNow = $freshClaims !== null && km_staff_org_claims_is_teacher(
                     is_array($freshClaims->organization_roles ?? null) ? $freshClaims->organization_roles : null
                 );
+                /*
+                 * **申請の表も承認済みであること**(2026-11-19)。取り消した人の古いセッション(ID トークンの期限内)から
+                 * 提案できないようにする。地図の印(index.php)と同じ条件
+                 */
+                if ($isTeacherNow && km_staff_request_latest_status(km_db(), (string) $KM_USER['sub']) !== 'approved') {
+                    $isTeacherNow = false;
+                }
                 if (!$isTeacherNow) {
                     throw new KmLogtoAccountException('教職員の権限が今のサインインにありません。一度サインアウトしてから入り直してください。');
                 }
@@ -347,6 +354,16 @@ if ($signedIn) {
     if ($staffEnabled && ($staffLatest['status'] ?? null) === 'approved') {
         // 期限の切れた ID トークンでは担当地点(教職員氏名を含む)を出さない(W-51。上の提案と同じ判定)
         $freshClaims = $client->kmFreshIdTokenClaims();
+        $staffActive = $freshClaims !== null && km_staff_org_claims_is_teacher(
+            is_array($freshClaims->organization_roles ?? null) ? $freshClaims->organization_roles : null
+        );
+        /*
+         * 承認の前に受け取った ID トークンにはロールが無い(2026-11-19)。サインインし直さなくても反映されるよう、
+         * **60 秒に 1 回まで**取り直す(index.php と同じ。lib/staff-org.php の km_staff_refresh_due)
+         */
+        if (!$staffActive && km_staff_refresh_due($_SESSION, time())) {
+            $freshClaims = $client->kmFreshIdTokenClaims(force: true);
+        }
         $staffActive = $freshClaims !== null && km_staff_org_claims_is_teacher(
             is_array($freshClaims->organization_roles ?? null) ? $freshClaims->organization_roles : null
         );
@@ -628,7 +645,7 @@ if ($signedIn) {
                         <?php else: ?>
                             <p><strong>承認されています。</strong>ただし、いまのサインインにはまだ反映されていません。</p>
                             <p class="km-account-hint">
-                                一度サインアウトしてから入り直してください(権限はサインインのときに受け取ります)。
+                                少し待ってからページを開き直すと反映されます。反映されないときは、一度サインアウトしてから入り直してください。
                             </p>
                         <?php endif; ?>
                     <?php elseif ($staffStatus === 'pending'): ?>

@@ -30,6 +30,8 @@ server/certs/
 # /code/ の組み立ての出力(code-src から npm run build で作り直せる。2026-11-14。殻の index.php・preview.php は入れる)
 server/src/code/assets/
 server/src/code/.vite/
+# 人狼ゲーム(段 16。2026-11-16)。公開の控えには出さない(sync-from-website.ps1 も写さない)
+server/jinro/
 node_modules/
 *.log
 

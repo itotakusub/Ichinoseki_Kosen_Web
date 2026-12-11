@@ -22,7 +22,11 @@ declare(strict_types=1);
  *   (km_embed_public_data。教職員の氏名・メモ・リンク・経路の重み・イベントで隠した地点は出さない)
  * - 枠に入れてよい親は、札に登録したオリジンだけ(CSP の frame-ancestors。ブラウザが止める)。
  *   **札は秘密ではない**(埋め込む側のページに載る)。止めるのは frame-ancestors と、札を「止める」こと
- * - 地図を「パスワードが必要」にしているときは、埋め込みにも JSON にも何も出さない(錠を迂回しない)
+ * - 地図を「パスワードが必要」にしているときは、埋め込みにも JSON にも何も出さない(錠を迂回しない)。
+ *   札ごとに「錠の間も出す」を付けたときだけ出す(2026-11-14)。「イベント中はパスワード無しで出す」の設定なら、イベントの間は出る
+ * - **イベントモードの間は、公開ページと同じ重ね合わせを出す**(2026-11-14、利用者「イベントモードなどのときにも対応」):
+ *   臨時の名前・出さない地点(イベントの地点だけ)・一時地点(ポスターがあればその見出し)・立入禁止の地点・通行止めの線。
+ *   氏名は今までどおり出さない。案内の帯は公開ページでも出していない(index.php)ので出さない
  * - 表は新しく作るだけ(ALTER しない)
  */
 
@@ -33,6 +37,10 @@ const KM_EMBED_MAX_ORIGINS = 5;
 const KM_EMBED_MAX_LABEL = 100;
 /** 埋め込みに出す地点の種類(名前のある所。道の点・壁・ルーターは出さない) */
 const KM_EMBED_NODE_TYPES = ['room', 'facility', 'stairs', 'entrance'];
+/** 一時地点の分類(lib/map-events.php の KM_MAP_EVENT_POI_CATEGORIES と同じ。知らない値は other) */
+const KM_EMBED_POI_CATEGORIES = ['food', 'exhibit', 'experience', 'rest', 'reception', 'firstaid', 'toilet', 'stage', 'other'];
+/** 立入禁止・通行止めの理由の長さ(字) */
+const KM_EMBED_REASON_MAX = 200;
 
 function km_embed_ensure_tables(PDO $pdo): void
 {
@@ -60,6 +68,15 @@ function km_embed_ensure_tables(PDO $pdo): void
             views INT UNSIGNED NOT NULL DEFAULT 0,
             places INT UNSIGNED NOT NULL DEFAULT 0,
             PRIMARY KEY (site_id, day)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        SQL);
+    // 札ごとの設定(2026-11-14。km_embed_sites は本番にあるので列を足さず、新しい表に置く)。
+    // show_when_locked = 1: 地図に錠(パスワード)が掛かっていても、この埋め込みには出す
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE IF NOT EXISTS km_embed_site_options (
+            site_id INT UNSIGNED NOT NULL PRIMARY KEY,
+            show_when_locked TINYINT(1) NOT NULL DEFAULT 0,
+            updated_at DATETIME NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         SQL);
     $done = true;
@@ -190,13 +207,39 @@ function km_embed_floor_label_en(string $label): string
  * **出さないもの**: 教職員の氏名・メモ・リンク・ポスター・スケジュール・経路の線と重み・イベントで隠した地点・
  * 道の点・壁・ルーター。地図に錠が掛かっていれば locked: true で中身は空
  *
+ * イベントモードの間(km_map_data の event がある。2026-11-14)は、公開ページ(Main/app.js)と同じ見分けを足す:
+ *   - event: { names }                … いま有効なイベントの名前。イベント中でなければ null
+ *   - 地点の event: true             … イベントの地点(臨時の名前・企画の番号・ポスターのどれかがある。app.js の eventNodeRole)
+ *   - 地点の closed: true・closureReason … 立入禁止(理由は空なら付けない)
+ *   - 一時地点も地点として出す        … id は「poi:<番号>」、種類は room(公開ページと同じ)、category は分類。
+ *                                       名前は、その番号のポスターがあれば見出し(app.js の poiDisplay)。メモは出さない
+ *   - closures                         … 同じ階の通行止めの線(両端の座標と理由)。階をまたぐ線は出さない
+ * 臨時の名前は alias(上で名前に使う)、出さない地点は hidden(上で外す)として、もう km_map_data が付けている
+ *
  * @param array<string, mixed> $map km_map_data の答え(セッションなしで呼んだもの)
- * @return array{locked: bool, floors: list<array<string, mixed>>, places: list<array<string, mixed>>}
+ * @return array{locked: bool, event: ?array{names: list<string>}, floors: list<array<string, mixed>>, places: list<array<string, mixed>>, closures: list<array<string, mixed>>}
  */
 function km_embed_public_data(array $map): array
 {
     if (($map['mapLocked'] ?? false) === true) {
-        return ['locked' => true, 'floors' => [], 'places' => []];
+        return ['locked' => true, 'event' => null, 'floors' => [], 'places' => [], 'closures' => []];
+    }
+    $reasonOf = static fn (mixed $value): string => mb_substr(trim((string) $value), 0, KM_EMBED_REASON_MAX);
+    $eventActive = is_array($map['event'] ?? null);
+    // ポスター: 一時地点の番号 → 先頭のポスター、ポスターを置いた地点(イベントの地点の見分けに使う)
+    $posterByPoi = [];
+    $posterNodes = [];
+    foreach ($eventActive && is_array($map['posters'] ?? null) ? $map['posters'] : [] as $poster) {
+        if (!is_array($poster)) {
+            continue;
+        }
+        foreach ((array) ($poster['poiIds'] ?? []) as $poiId) {
+            $posterByPoi[(int) $poiId] ??= $poster;
+        }
+        $posterNodeIds = is_array($poster['nodeIds'] ?? null) && $poster['nodeIds'] !== [] ? $poster['nodeIds'] : (isset($poster['nodeId']) ? [$poster['nodeId']] : []);
+        foreach ($posterNodeIds as $nodeId) {
+            $posterNodes[(string) $nodeId] = true;
+        }
     }
     $floors = [];
     $floorIds = [];
@@ -240,10 +283,117 @@ function km_embed_public_data(array $map): array
         if ($nameEn !== '') {
             $place['nameEn'] = $nameEn;
         }
+        if ($eventActive && (trim((string) ($node['alias'] ?? '')) !== '' || !empty($node['projects']) || isset($posterNodes[$place['id']]))) {
+            $place['event'] = true;
+        }
+        if (!empty($node['closed'])) {
+            $place['closed'] = true;
+            $reason = $reasonOf($node['closureReason'] ?? '');
+            if ($reason !== '') {
+                $place['closureReason'] = $reason;
+            }
+        }
         $places[] = $place;
     }
 
-    return ['locked' => false, 'floors' => $floors, 'places' => $places];
+    // 一時地点(イベント中だけ km_map_data が入れる)
+    foreach ($eventActive && is_array($map['eventPois'] ?? null) ? $map['eventPois'] : [] as $poi) {
+        $poiId = is_array($poi) ? (int) ($poi['id'] ?? 0) : 0;
+        $floor = is_array($poi) ? (string) ($poi['floor'] ?? '') : '';
+        if ($poiId <= 0 || !isset($floorIds[$floor])) {
+            continue;
+        }
+        $poster = $posterByPoi[$poiId] ?? null;
+        $name = $poster !== null ? trim((string) ($poster['title'] ?? '')) : '';
+        $name = $name !== '' ? $name : trim((string) ($poi['name'] ?? ''));
+        if ($name === '') {
+            continue;
+        }
+        $place = [
+            'id' => 'poi:' . $poiId,
+            'floor' => $floor,
+            'name' => $name,
+            'type' => 'room',
+            'x' => (float) ($poi['x'] ?? 0),
+            'y' => (float) ($poi['y'] ?? 0),
+        ];
+        $nameEn = trim((string) ($poster !== null ? ($poster['titleEn'] ?? '') : ($poi['nameEn'] ?? '')));
+        if ($nameEn !== '') {
+            $place['nameEn'] = $nameEn;
+        }
+        $place['event'] = true;
+        $category = (string) ($poi['category'] ?? '');
+        $place['category'] = in_array($category, KM_EMBED_POI_CATEGORIES, true) ? $category : 'other';
+        $places[] = $place;
+    }
+
+    // 通行止めの線(同じ階で、両端が地図に在るものだけ)
+    $closures = [];
+    $nodes = is_array($map['nodes'] ?? null) ? $map['nodes'] : [];
+    foreach (is_array($map['edges'] ?? null) ? $map['edges'] : [] as $edge) {
+        if (!is_array($edge) || empty($edge['closed'])) {
+            continue;
+        }
+        $from = $nodes[(string) ($edge['source'] ?? '')] ?? null;
+        $to = $nodes[(string) ($edge['target'] ?? '')] ?? null;
+        if (!is_array($from) || !is_array($to)) {
+            continue;
+        }
+        $floor = (string) ($from['floor'] ?? '');
+        if ($floor !== (string) ($to['floor'] ?? '') || !isset($floorIds[$floor])) {
+            continue;
+        }
+        $closure = [
+            'floor' => $floor,
+            'from' => [(float) ($from['x'] ?? 0), (float) ($from['y'] ?? 0)],
+            'to' => [(float) ($to['x'] ?? 0), (float) ($to['y'] ?? 0)],
+        ];
+        $reason = $reasonOf($edge['closureReason'] ?? '');
+        if ($reason !== '') {
+            $closure['reason'] = $reason;
+        }
+        $closures[] = $closure;
+    }
+
+    $event = null;
+    if ($eventActive) {
+        $names = array_map(static fn (mixed $name): string => trim((string) $name), (array) ($map['event']['names'] ?? []));
+        $event = ['names' => array_values(array_filter($names, static fn (string $name): bool => $name !== ''))];
+    }
+
+    return ['locked' => false, 'event' => $event, 'floors' => $floors, 'places' => $places, 'closures' => $closures];
+}
+
+/**
+ * 錠を外して出す札なら、見取り図の URL に札を付ける(api/floor-image.php が `embed=札` を見て錠を通す)。**純粋関数**。
+ * 錠が掛かっていない・札に印が無いなら何もしない(ふだんの URL のまま。使い回しも今までどおり)
+ *
+ * @param array{locked: bool, event: ?array, floors: list<array<string, mixed>>, places: list<array<string, mixed>>, closures: list<array<string, mixed>>} $data km_embed_public_data の答え
+ */
+function km_embed_with_image_key(array $data, string $key, bool $viewLocked): array
+{
+    if (!$viewLocked || !km_embed_valid_key($key)) {
+        return $data;
+    }
+    foreach ($data['floors'] as &$floor) {
+        $image = (string) ($floor['image'] ?? '');
+        if ($image !== '') {
+            $floor['image'] = $image . (str_contains($image, '?') ? '&' : '?') . 'embed=' . $key;
+        }
+    }
+    unset($floor);
+
+    return $data;
+}
+
+/**
+ * 見取り図の口で、錠の内側の画像をこの札に出してよいか。**純粋関数**(使える札で、錠の間も出す印があるときだけ)
+ *
+ * @param array{enabled: bool, showWhenLocked: bool}|null $site
+ */
+function km_embed_floor_image_allowed(?array $site): bool
+{
+    return $site !== null && $site['enabled'] && $site['showWhenLocked'];
 }
 
 /**
@@ -280,6 +430,8 @@ function km_embed_row(array $row): array
         // 読むときにも確かめる(表を直に触られても、形の違うオリジンを CSP に出さない)
         'origins' => is_array($origins) ? array_values(array_filter(array_map(static fn ($o): ?string => is_string($o) ? km_embed_normalize_origin($o) : null, $origins))) : [],
         'enabled' => (int) $row['enabled'] === 1,
+        // 錠の間も出すか(km_embed_site_options。行が無ければ出さない)
+        'showWhenLocked' => (int) ($row['show_when_locked'] ?? 0) === 1,
         'createdBy' => (string) $row['created_by'],
         'createdAt' => (string) $row['created_at'],
         'updatedAt' => (string) $row['updated_at'],
@@ -293,7 +445,7 @@ function km_embed_site_by_key(PDO $pdo, string $key): ?array
         return null;
     }
     km_embed_ensure_tables($pdo);
-    $stmt = $pdo->prepare('SELECT * FROM km_embed_sites WHERE site_key = ?');
+    $stmt = $pdo->prepare('SELECT s.*, o.show_when_locked FROM km_embed_sites s LEFT JOIN km_embed_site_options o ON o.site_id = s.id WHERE s.site_key = ?');
     $stmt->execute([$key]);
     $row = $stmt->fetch();
 
@@ -305,7 +457,7 @@ function km_embed_sites(PDO $pdo): array
 {
     km_embed_ensure_tables($pdo);
 
-    return array_map('km_embed_row', $pdo->query('SELECT * FROM km_embed_sites ORDER BY id DESC')->fetchAll());
+    return array_map('km_embed_row', $pdo->query('SELECT s.*, o.show_when_locked FROM km_embed_sites s LEFT JOIN km_embed_site_options o ON o.site_id = s.id ORDER BY s.id DESC')->fetchAll());
 }
 
 /** @param list<string> $origins km_embed_parse_origins を通したもの */
@@ -331,6 +483,14 @@ function km_embed_site_set_enabled(PDO $pdo, int $id, bool $enabled): void
 {
     km_embed_ensure_tables($pdo);
     $pdo->prepare('UPDATE km_embed_sites SET enabled = ?, updated_at = NOW() WHERE id = ?')->execute([$enabled ? 1 : 0, $id]);
+}
+
+/** 地図に錠が掛かっていても、この札の埋め込みには出すか(管理画面のチェック) */
+function km_embed_site_set_show_when_locked(PDO $pdo, int $id, bool $show): void
+{
+    km_embed_ensure_tables($pdo);
+    $pdo->prepare('INSERT INTO km_embed_site_options (site_id, show_when_locked, updated_at) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE show_when_locked = VALUES(show_when_locked), updated_at = NOW()')
+        ->execute([$id, $show ? 1 : 0]);
 }
 
 /** 表示の回数を数える(枠の地図 = views・JSON の口 = places)。失敗しても地図は止めない */
@@ -365,8 +525,13 @@ function km_embed_counts_30d(PDO $pdo): array
 /**
  * 地図のデータ(サインインしていない来場者と同じもの)を、セッションなしで組み立てて絞る。
  * **セッションを開かない**ことが守りの要(開くと、管理者や先生のブラウザで埋め込みを見たときに氏名が乗る)
+ *
+ * 札に「錠の間も出す」印があれば(2026-11-14)、地図を見る錠(パスワード)だけを外して読む(km_map_data の $embedViewBypass)。
+ * 氏名・隠した地点は外さない。そのときは見取り図の URL に札を付ける(画像の口も錠を見るため)
+ *
+ * @param array{key: string, enabled: bool, showWhenLocked: bool}|null $site
  */
-function km_embed_load_public(PDO $pdo): array
+function km_embed_load_public(PDO $pdo, ?array $site = null): array
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         throw new LogicException('km_embed_load_public must be called without a session');
@@ -374,6 +539,12 @@ function km_embed_load_public(PDO $pdo): array
     // 先生の印・お試しの閲覧・地図のパスワードはどれも $_SESSION にしか無い。空にしてから読む
     $_SESSION = [];
     require_once __DIR__ . '/map-data.php';
+    require_once __DIR__ . '/map-access.php';
 
-    return km_embed_public_data(km_map_data($pdo));
+    // 来場者(セッションなし)に錠が掛かっているか
+    $viewLocked = !km_map_view_unlocked(km_map_access_config());
+    $bypass = $viewLocked && km_embed_floor_image_allowed($site);
+    $data = km_embed_public_data(km_map_data($pdo, null, false, $bypass));
+
+    return $bypass ? km_embed_with_image_key($data, (string) $site['key'], true) : $data;
 }

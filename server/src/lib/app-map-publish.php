@@ -141,8 +141,7 @@ function km_app_map_publish(
     string $expiresAt,
     bool $withChecksum = true
 ): array {
-    $built = km_app_map_from_web($pdo);
-    $map = $built['map'];
+    ['map' => $map, 'events' => $events, 'built' => $built] = km_app_map_build_release($pdo);
 
     if ($map->nodes === []) {
         /*
@@ -152,33 +151,6 @@ function km_app_map_publish(
          */
         throw new KmUserError('地点が1件もありません。配信を中止しました。');
     }
-
-    /*
-     * イベントを折り込む。**新しく書かない** ——
-     * `scripts/publish-events.php` がやっていたことと同じ2つを呼ぶ。
-     *
-     * ここを繋ぎ忘れていた(2026-09-03)。配信を Website 一括にしたとき、
-     * 差し込みだけが別スクリプトに取り残され、**管理画面から配信すると
-     * 通行止めも臨時の地点も端末に届かない**状態になっていた。
-     */
-    require_once __DIR__ . '/map-events.php';
-    /*
-     * **「いま有効」ではなく「次に効く会期」を焼く**(2026-10-24、利用者の指摘
-     * 「一般向けアプリでイベントが丸ごと効いていない」)。配信は焼き付けた写しなので、
-     * 会期の前に配信すると端末に何も入らず、当日になっても配信し直すまで効かなかった
-     */
-    $window = km_map_event_overlay_for_app($pdo);
-    $overlay = $window['overlay'];
-    $events = km_app_map_events_from_web($overlay, $map, $window['startsAt']);
-    // 企画の番号の地点はポスターの見出しで(2026-11-01。Website の札と同じ名前)
-    $events['events'] = km_app_map_poster_names($events['events'], $map, km_app_map_poster_titles($pdo));
-    km_app_map_replace_events($map, $events['events']);
-    // 読み・別名(2026-10-30、振り返りのフェーズ 4 の 1。lib/search-aliases.php)。アプリの検索に入る
-    require_once __DIR__ . '/search-aliases.php';
-    km_search_aliases_apply_app($map, km_search_aliases_all($pdo));
-    // 英語の名前(2026-10-30。lib/english-names.php)。アプリの英語の画面で使う
-    require_once __DIR__ . '/english-names.php';
-    km_english_names_apply_app($map, km_english_names_all($pdo));
 
     $json = json_encode($map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if (!is_string($json)) {
@@ -236,6 +208,99 @@ function km_app_map_publish(
     ];
 }
 
+/**
+ * 配信する地図を組み立てる(書かない)。配信([km_app_map_publish])と Website からの書き出し(admin/map-sync.php の ?export。
+ * 2026-11-23、段 7-7)の**両方がこれを呼ぶ**。組み立てを 2 つにすると、書き出した中身と配った中身がずれる。
+ *
+ * @return array{map: stdClass, events: array{events:array<int,array>, activeEventUuid:?string, skipped:array}, built: array}
+ */
+function km_app_map_build_release(PDO $pdo): array
+{
+    $built = km_app_map_from_web($pdo);
+    $map = $built['map'];
+
+    /*
+     * イベントを折り込む。**新しく書かない** ——
+     * `scripts/publish-events.php` がやっていたことと同じ2つを呼ぶ。
+     *
+     * ここを繋ぎ忘れていた(2026-09-03)。配信を Website 一括にしたとき、
+     * 差し込みだけが別スクリプトに取り残され、**管理画面から配信すると
+     * 通行止めも臨時の地点も端末に届かない**状態になっていた。
+     */
+    require_once __DIR__ . '/map-events.php';
+    /*
+     * **「いま有効」ではなく「次に効く会期」を焼く**(2026-10-24、利用者の指摘
+     * 「一般向けアプリでイベントが丸ごと効いていない」)。配信は焼き付けた写しなので、
+     * 会期の前に配信すると端末に何も入らず、当日になっても配信し直すまで効かなかった
+     */
+    $window = km_map_event_overlay_for_app($pdo);
+    $overlay = $window['overlay'];
+    $events = km_app_map_events_from_web($overlay, $map, $window['startsAt']);
+    // 企画の番号の地点はポスターの見出しで(2026-11-01。Website の札と同じ名前)
+    $events['events'] = km_app_map_poster_names($events['events'], $map, km_app_map_poster_titles($pdo));
+    km_app_map_replace_events($map, $events['events']);
+    // 読み・別名(2026-10-30、振り返りのフェーズ 4 の 1。lib/search-aliases.php)。アプリの検索に入る
+    require_once __DIR__ . '/search-aliases.php';
+    km_search_aliases_apply_app($map, km_search_aliases_all($pdo));
+    // 英語の名前(2026-10-30。lib/english-names.php)。アプリの英語の画面で使う
+    require_once __DIR__ . '/english-names.php';
+    km_english_names_apply_app($map, km_english_names_all($pdo));
+
+    return ['map' => $map, 'events' => $events, 'built' => $built];
+}
+
+/**
+ * Website の地図を、管理アプリの書き出しと同じ包みにする(2026-11-23、段 7-7。利用者「Website 側でもマップ JSON をエクスポートできるように」)。**純粋関数**。
+ *
+ * 形はアプリの ImportExportManager.kt(`{format, formatVersion, exportedAt, map}`)と同じ。**format → formatVersion の並びを守る**
+ * (アプリ・lib/map-backup.php が頭の並びで見分ける)。管理アプリの取り込みと、Website の「アプリの地図を取り込む」の両方で読める。
+ * - Wi-Fi 学習を含めなければ fingerprints を空に(アプリの「ノードのエクスポート」と同じ)。イベントを含めなければ events を空に
+ * - evaluations はいつも空(Website には無い)。**引数の地図は書き換えない**(写しを作ってから空にする)
+ */
+function km_app_map_export_envelope(stdClass $map, bool $withLearning, bool $withEvents, string $exportedAt): string
+{
+    $copy = clone $map;
+    if (!$withLearning) {
+        $copy->fingerprints = [];
+    }
+    if (!$withEvents) {
+        $copy->events = [];
+    }
+    $copy->evaluations = [];
+    $json = json_encode(
+        ['format' => 'kosenmap-map', 'formatVersion' => 2, 'exportedAt' => $exportedAt, 'map' => $copy],
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
+    if (!is_string($json)) {
+        throw new RuntimeException('地図を JSON にできませんでした。');
+    }
+
+    return $json;
+}
+
+/**
+ * Website の地図を書き出す(admin/map-sync.php の ?export)。中身は配信と同じ組み立て([km_app_map_build_release])。
+ *
+ * @return array{json:string, fileName:string, nodes:int, lines:int, fingerprints:int, events:int}
+ */
+function km_app_map_export(PDO $pdo, bool $withLearning, bool $withEvents, ?DateTimeImmutable $now = null): array
+{
+    $map = km_app_map_build_release($pdo)['map'];
+    if ($map->nodes === []) {
+        throw new KmUserError('地点が1件もありません。書き出しを中止しました。');
+    }
+    $now ??= new DateTimeImmutable('now');
+
+    return [
+        'json' => km_app_map_export_envelope($map, $withLearning, $withEvents, $now->format(DateTimeInterface::ATOM)),
+        'fileName' => 'kosenmap-map-web-' . $now->format('Ymd-Hi') . ($withLearning ? '' : '-nodes') . '.json',
+        'nodes' => count($map->nodes),
+        'lines' => count($map->lines),
+        'fingerprints' => $withLearning ? count($map->fingerprints) : 0,
+        'events' => $withEvents ? count($map->events) : 0,
+    ];
+}
+
 /** 添付できるイベント用の地図の大きさ。実データは 0.36MB。**桁が違うものは中身を見る前に断る。** */
 const KM_APP_MAP_EVENT_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -270,6 +335,10 @@ function km_app_map_decode_event_upload(string $raw): stdClass
     }
     if (strlen($raw) > KM_APP_MAP_EVENT_MAX_BYTES) {
         throw new KmUserError('ファイルが大きすぎます(上限 ' . (KM_APP_MAP_EVENT_MAX_BYTES / 1024 / 1024) . 'MB)。');
+    }
+    $locked = km_app_map_locked_upload_message($raw);
+    if ($locked !== null) {
+        throw new KmUserError($locked);
     }
     $map = km_app_map_decode_snapshot($raw);
     if ($map === null) {

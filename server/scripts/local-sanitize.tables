@@ -21,7 +21,11 @@ km_map_floors                keep
 km_map_floor_bounds          keep
 km_map_floor_custom          keep
 km_map_node_stairs           keep
+km_map_node_display          keep   # 地点ごとの表示の設定(非表示・優先度・点検を外す理由。2026-11-23 段 7)
 km_map_node_area             keep
+km_map_area_centers          keep   # 部屋の真ん中(地点の id と座標だけ。2026-11-26 段 24)
+km_map_auto_paths            keep   # 見取り図から作った通路の網(点と線と地点の id だけ。2026-11-27 段 25-1)
+km_map_doors                 keep   # 扉の線(階・座標・種類・出入口の名前・接続 ID。2026-12-06 段 33-2)
 km_map_node_links            keep
 km_map_node_projects         keep
 km_map_overlays              keep
@@ -31,6 +35,8 @@ km_positioning_params        keep
 km_display_defaults          keep
 km_migrations                keep
 km_node_panoramas            keep   # 360° 写真の台帳。写真は local-dummy-files.php がダミーを作る
+km_panorama_embeddings       keep   # 写真の特徴(段 20-C。数の並びだけ。人の情報は無い)。写真をダミーにしたら作り直す
+km_street_view_points        keep   # ストリートビューの点(階・座標・名前・作った人の表示名。2026-11-28 段 28-1)
 km_english_names             scrub  # ダミーにした部屋・施設・ポスターの英語名 → Room D012 など
 km_search_aliases            scrub  # ダミーにした部屋・施設・ポスターの読み・別名 → 消す(読みから氏名が分かる)
 # ---- 案内・公開の文
@@ -77,18 +83,27 @@ km_learning_backups          wipe   # 控えのファイルは写していない
 # ---- 利用者・記録・鍵(空にする)
 km_admin_log                 wipe
 km_form_submissions          wipe
+km_route_reports             wipe   # おかしい経路の報告(2026-12-10、段 36-1。送った人の sub を持つ)
 km_chat_messages             wipe
 km_chat_reads                wipe
 km_staff_requests            wipe
 km_staff_node_assignments    wipe
 km_staff_node_edits          wipe
 km_staff_node_consents       wipe
+# Web 中継(段 17。2026-11-19。lib/relay.php)。使える人(利用者 ID・名前)と接続元の IP は人の情報なので持ち込まない
+km_relay_users               wipe
+km_relay_ips                 wipe
 km_map_guest_links           wipe
 km_map_guest_accounts        wipe
 km_guest_unlock_attempts     wipe
 km_map_unlock_attempts       wipe
 km_app_unlock_attempts       wipe
 km_html_share_unlock_attempts wipe
+# ログイン API キー(段 27-2b。2026-11-28。lib/login-keys.php)。キーの写し・端末の公開鍵・札は持ち込まない
+km_login_keys                wipe
+km_login_key_nonces          wipe
+km_login_key_tokens          wipe
+km_login_key_unlock_attempts wipe
 km_user_profiles             wipe
 km_user_map_data             wipe
 km_user_stats_cache          wipe
@@ -109,6 +124,7 @@ km_cf_traffic_hourly         wipe   # 本番の通信量
 km_cf_import_state           wipe
 km_tasks                     wipe   # プロジェクト状況。local-sanitize.sh がダミーを 3 件入れる
 km_task_details              wipe
+km_task_tabs                 wipe   # タスクのタブ(2026-11-24)
 # ---- ファイル(実体の uploads/ は写していない)
 km_files                     wipe
 km_file_shares               wipe
@@ -125,9 +141,13 @@ km_html_share_grants         wipe
 km_html_temp                 wipe
 km_html_tickets              wipe
 km_html_viewers              wipe
+km_md_articles               wipe   # Markdown の記事(段 22。2026-11-25)。中身が人の活動記録のことがあるので持ち込まない
+km_md_images                 wipe   # 同じく記事の画像の台帳(ファイルも写さない)
+km_md_files                  wipe   # 記事のワークスペースのファイル(段 22-3。2026-11-25。md の本文と画像の台帳。持ち込まない)
 km_editor_projects           wipe   # Web Code Editor の同期(段 10-B。2026-11-08)。人の書いたもの。uploads/editor は写さない
 km_embed_sites     keep   # 地図を埋め込むサイト(段 15。2026-11-14。札とオリジン。created_by は決まりで dummy に)
 km_embed_views_daily keep # 埋め込みの表示の回数(日ごと)
+km_embed_site_options keep # 埋め込みの札ごとの設定(錠の間も出す。2026-11-14)
 km_editor_snippets keep   # エディタの雛形の JSON(管理画面で取り込む。公開の中身。updated_by は決まりで dummy に)
 # ---- 使われていない
 kmt_database                 wipe   # コードのどこからも使われていない(2026-11-07 に確かめた)

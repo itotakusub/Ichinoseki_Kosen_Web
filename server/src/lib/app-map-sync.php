@@ -73,6 +73,10 @@ function km_app_map_import_store(string $tmpPath, int $size): ?string
      * **置く前に読む。** 壊れたファイルを置いてから気づくと、
      * 次に画面を開いた人が「取り込み待ちがある」と誤解する。
      */
+    $locked = km_app_map_locked_upload_message($raw);
+    if ($locked !== null) {
+        return $locked;
+    }
     $map = km_app_map_decode_snapshot($raw);
     if ($map === null) {
         return '管理アプリの書き出し(kosenmap-map)として読めませんでした。';
@@ -375,7 +379,7 @@ function km_app_map_edge_key(string $from, string $to): string
  * @param bool  $removeMissing 取り込んだ地図に無いノード・辺を消すか
  * @param bool  $keepOccupantNames 上げた地図に氏名が無いとき、いまの氏名を残すか
  * @return array{added:int, updated:int, removed:int,
- *               edgesAdded:int, edgesRemoved:int, floors:int}
+ *               edgesAdded:int, edgesRemoved:int, floors:int, photosMoved:int}
  */
 function km_app_map_sync_apply(
     PDO $pdo,
@@ -415,6 +419,21 @@ function km_app_map_sync_apply(
     } catch (Throwable $exception) {
         error_log('km_app_map_sync_apply: 企画の番号の表を作れません: ' . $exception->getMessage());
         $projectsTable = false;
+    }
+    /*
+     * ストリートビューの点(2026-11-28、段 28-1。lib/street-view-points.php)。「無いものを消す」で消える地点に
+     * 360° 写真が付いていたら、同じ位置の点へ写真を移す(道ノードを消しても写真を失わない)。表は取引の前に作る
+     */
+    $streetViewTable = false;
+    if ($removeMissing) {
+        require_once __DIR__ . '/street-view-points.php';
+        try {
+            km_street_view_ensure_table($pdo);
+            km_panorama_ensure_table($pdo);
+            $streetViewTable = true;
+        } catch (Throwable $exception) {
+            error_log('km_app_map_sync_apply: ストリートビューの点の表を作れません: ' . $exception->getMessage());
+        }
     }
     $pdo->beginTransaction();
     try {
@@ -534,6 +553,7 @@ function km_app_map_sync_apply(
 
         $removed = 0;
         $edgesRemoved = 0;
+        $photosMoved = 0;
 
         if ($removeMissing) {
             /*
@@ -556,6 +576,10 @@ function km_app_map_sync_apply(
                 $id = (string) $id;
                 if (isset($keptIds[$id])) {
                     continue;
+                }
+                // 写真の付いた地点は、消す前に写真を同じ位置の点へ移す(段 28-1)
+                if ($streetViewTable && km_street_view_adopt_node_photos($pdo, $id, 'アプリの地図の取り込み') !== null) {
+                    $photosMoved++;
                 }
                 // 残っている辺ごと消す。**外部キーに CASCADE は付いていない**
                 $deleteNodeEdges->execute([$id, $id]);
@@ -611,5 +635,6 @@ function km_app_map_sync_apply(
         'edgesAdded' => $edgesAdded,
         'edgesRemoved' => $edgesRemoved,
         'floors' => $floors,
+        'photosMoved' => $photosMoved,
     ];
 }

@@ -52,6 +52,11 @@ guide-llm.env の CLOUDFLARE_PROTOCOL=http2 を試す(2026-11-12 のこの PC �
 .PARAMETER Bench
 門番を起こし、bench.py で 20 件の質問を測ってから止める(トンネルは起こさない)
 
+.PARAMETER BenchParallel
+門番を通さず既定の頼み先へ直に、人狼の CPU と同じ形の短い頼みを同時 1・2・4 件で送り、並列で速くなるかを測る
+(段 16-8、2026-11-16、利用者「測ってから決める」)。いま読んでいる模型だけを使う(読み込み・入れ替えはしない)。
+門番とトンネルは起こさない。結果は bench-parallel-<時刻>.json にも残す
+
 .PARAMETER NoTunnel
 門番だけを起こす(手元で試すとき。トンネルは起こさない)。古い名前 -NoNgrok でも受ける
 
@@ -64,6 +69,7 @@ pwsh -File start-guide-llm.ps1 -Bench
 [CmdletBinding()]
 param(
     [switch]$Bench,
+    [switch]$BenchParallel,
     [Alias('NoNgrok')]
     [switch]$NoTunnel,
     # オプションとその意味を出して終わる
@@ -117,6 +123,11 @@ $default = ($conf['GUIDE_LLM_BACKEND'] ?? '').ToLower()
 if (-not $default -and $backends.Count -eq 1) { $default = @($backends.Keys)[0] }
 if (-not $backends.Contains($default)) { throw "guide-llm.env の GUIDE_LLM_BACKEND は $(@($backends.Keys) -join ' / ') のどれかにしてください。いま: '$default'" }
 if (($conf['KM_GUIDE_LLM_KEY'] ?? '').Length -lt 32) { throw 'guide-llm.env の KM_GUIDE_LLM_KEY は 32 字以上にしてください。' }
+# 人狼ゲームの CPU の鍵(段 16-8。任意)。案内チャットと別の値にする(止めるときに案内を巻き込まない)
+$jinroKey = ($conf['KM_JINRO_LLM_KEY'] ?? '').Trim()
+if ($jinroKey -and ($jinroKey.Length -lt 32 -or $jinroKey -eq $conf['KM_GUIDE_LLM_KEY'])) {
+    throw 'guide-llm.env の KM_JINRO_LLM_KEY は 32 字以上で、KM_GUIDE_LLM_KEY と違う値にしてください(空なら人狼の CPU は使わない)。'
+}
 foreach ($name in $backends.Keys) {
     if ($backends[$name].url -notmatch '^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$') {
         throw "guide-llm.env の $($name.ToUpper())_API_URL に、この PC の中の API を入れてください(例: http://127.0.0.1:8888)。いま: '$($backends[$name].url)'"
@@ -125,7 +136,7 @@ foreach ($name in $backends.Keys) {
 if ($port -in @($backends.Values | ForEach-Object { if ($_.url -match ':(\d+)$') { [int]$Matches[1] } })) {
     throw "門番の番号 GUIDE_LLM_PORT($port)が頼み先の API と同じです。別の番号(例: 8192)にしてください。"
 }
-if (-not $Bench -and -not $NoTunnel) {
+if (-not $Bench -and -not $BenchParallel -and -not $NoTunnel) {
     if (-not $cfTunnel) { throw 'guide-llm.env に CLOUDFLARE_TUNNEL と CLOUDFLARE_HOSTNAME(Cloudflare Tunnel)を入れてください。' }
     if ($cfTunnel) {
         # 設定ファイルに書く値なので、形を決め打ちで確かめる(UUID・ホスト名・つなぎ方)
@@ -188,12 +199,27 @@ foreach ($name in $backends.Keys) {
     }
 }
 
+# ---- 並列の測り(段 16-8)。門番を起こさず、既定の頼み先へ直に ----
+if ($BenchParallel) {
+    $env:BENCH_BACKEND = $default
+    $env:BENCH_API_URL = $backends[$default].url
+    $env:BENCH_API_KEY = $backends[$default].key
+    try {
+        & $python.Source (Join-Path $PSScriptRoot 'bench.py') --parallel
+        exit $LASTEXITCODE
+    } finally {
+        Remove-Item Env:BENCH_API_KEY -ErrorAction SilentlyContinue
+    }
+}
+
 # ---- 3. 門番を起こす(鍵は環境変数で渡す)。既定の模型を読み直すまで待つ ----
 $env:GUIDE_LLM_BACKEND = $default
 $env:GUIDE_LLM_MODEL = $conf['GUIDE_LLM_MODEL'] ?? ''
 $env:GUIDE_LLM_REASONING_EFFORT = $conf['GUIDE_LLM_REASONING_EFFORT'] ?? ''
 $env:GUIDE_LLM_CONTEXT_LENGTH = $conf['GUIDE_LLM_CONTEXT_LENGTH'] ?? ''
 $env:KM_GUIDE_LLM_KEY = $conf['KM_GUIDE_LLM_KEY']
+# 人狼の CPU の鍵(段 16-8)。空なら門番は人狼の頼みを 401 で断る
+$env:KM_JINRO_LLM_KEY = $jinroKey
 $env:GUIDE_LLM_PORT = "$port"
 $env:UNSLOTH_API_URL = if ($backends.Contains('unsloth')) { $backends['unsloth'].url } else { '' }
 $env:UNSLOTH_API_KEY = if ($backends.Contains('unsloth')) { $backends['unsloth'].key } else { '' }
@@ -249,5 +275,5 @@ try {
 } finally {
     if ($cfConfig -and (Test-Path -LiteralPath $cfConfig)) { Remove-Item -LiteralPath $cfConfig -Force -ErrorAction SilentlyContinue }
     if (-not $server.HasExited) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
-    Remove-Item Env:KM_GUIDE_LLM_KEY, Env:UNSLOTH_API_KEY, Env:BIONIC_API_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:KM_GUIDE_LLM_KEY, Env:KM_JINRO_LLM_KEY, Env:UNSLOTH_API_KEY, Env:BIONIC_API_KEY -ErrorAction SilentlyContinue
 }

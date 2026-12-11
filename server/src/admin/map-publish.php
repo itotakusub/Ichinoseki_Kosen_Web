@@ -1001,7 +1001,7 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
                         <label class="form-label" for="event_json"
                                data-i18n="page.mapPublish.eventFileLabel">地図ファイル(JSON)</label>
                         <input class="form-control" type="file" id="event_json" name="event_json"
-                               accept="application/json,.json" required>
+                               accept="application/json,.json" required data-km-unlock>
                         <div class="form-text" data-i18n="page.mapPublish.eventFileHint">
                           管理アプリの書き出し(kosenmap-map)。10MB まで。地点が1件も無いものは受け付けません。
                         </div>
@@ -1079,4 +1079,6 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
             });
           })();
         </script>
+<?php // パスワード付きのファイルをブラウザの中で開いてから上げる(2026-11-23、段 7-4。data-km-unlock の欄。パスワードはサーバーへ送らない) ?>
+<script src="<?= km_e(km_asset('./assets/js/map-file-unlock.js')) ?>"></script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

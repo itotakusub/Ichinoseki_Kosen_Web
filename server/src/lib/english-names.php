@@ -104,7 +104,12 @@ function km_english_names_apply(array $mapData, array $names): array
     return $mapData;
 }
 
-/** アプリへ配る地図の地点に `titleEn` を付ける(uuid → 32 字の id で引く)。**引数を書き換える** */
+/**
+ * アプリへ配る地図の地点に `titleEn` を付ける(uuid → 32 字の id で引く)。**引数を書き換える**
+ *
+ * 扉(`doors`。段 33-6)にも `nameEn` を付ける。扉の英語の名前は、扉の一覧で地点と同じ表に扉の id で入れてある(段 33-4)。
+ * アプリは外へ出る扉と名前のある扉を出入口として合成するときに使う(MapDoors.kt)
+ */
 function km_english_names_apply_app(stdClass $map, array $names): void
 {
     $nodeNames = $names['node'] ?? [];
@@ -118,6 +123,15 @@ function km_english_names_apply_app(stdClass $map, array $names): void
         $id = strtolower(str_replace('-', '', (string) ($node->uuid ?? '')));
         if (isset($nodeNames[$id])) {
             $node->titleEn = $nodeNames[$id];
+        }
+    }
+    foreach ((isset($map->doors) && is_array($map->doors)) ? $map->doors : [] as $door) {
+        if (!($door instanceof stdClass)) {
+            continue;
+        }
+        $id = strtolower(str_replace('-', '', (string) ($door->uuid ?? '')));
+        if (isset($nodeNames[$id])) {
+            $door->nameEn = $nodeNames[$id];
         }
     }
 }

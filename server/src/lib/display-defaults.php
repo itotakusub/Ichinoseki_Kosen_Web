@@ -133,7 +133,8 @@ function km_display_defaults_reset(PDO $pdo, ?string $updatedBy): void
  * 利用者の指示「表示調整が Website に配られているか、それが既定になっているか」)。**純粋関数**。
  *
  * それまで配った既定はアプリだけが読み、Web の地図は自分の既定のままだった。Web と対応の付く項目だけを移す:
- *   文字と地点の大きさ・名前の出し方・部屋名と Wi-Fi の層・道の網・距離・種類ごとの形/大きさ/文字/出始める倍率/出す種類。
+ *   文字と地点の大きさ・名前の出し方・部屋名の層・距離・種類ごとの形/大きさ/文字/出始める倍率/出す種類。
+ *   Wi-Fi の層と道の網は点検用なので移さない(2026-11-23、段 8-6。下の注記)。
  *   色・色分け・初めの倍率・詳細の出し方は Web に同じ設定が無いので移さない。
  * Web は閲覧者が自分で変えた値を優先し、変えていない項目にこの既定が効く(「既定に戻す」もこの既定に戻す)。
  *
@@ -155,12 +156,13 @@ function km_display_defaults_for_web(array $values): array
     if (isset($labelModes[$values['map_node_label_mode'] ?? ''])) {
         $web['labelMode'] = $labelModes[$values['map_node_label_mode']];
     }
+    /*
+     * 「Wi-Fi ルーターの位置」(accessPoints)と「通路の点と線」(roadGraph)は**移さない**(2026-11-23、段 8-6。再検証 N1:
+     * 管理アプリで点検のために ON にしたまま既定として配ったので、Web の地図は来た人みんなに点線と黄色い点が最初から出ていた)。
+     * どちらも点検用の層で、Web の既定は OFF(map-style.js の DEFAULTS)。閲覧者が表示調整で ON にするのは今までどおり
+     */
     if (is_array($values['map_display_layers'] ?? null)) {
         $web['roomNames'] = in_array('layer_room_names', $values['map_display_layers'], true);
-        $web['accessPoints'] = in_array('layer_ap_icons', $values['map_display_layers'], true);
-    }
-    if (is_bool($values['map_show_road_graph'] ?? null)) {
-        $web['roadGraph'] = $values['map_show_road_graph'];
     }
     if (is_bool($values['map_show_distance_labels'] ?? null)) {
         $web['distances'] = $values['map_show_distance_labels'];

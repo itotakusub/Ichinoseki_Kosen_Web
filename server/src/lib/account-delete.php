@@ -71,6 +71,8 @@ const KM_ACCOUNT_DELETE_TABLES = [
     'km_staff_node_consents',
     // 地図の履歴とブックマークの同期(lib/user-map-data.php。2026-10-23)。開いた場所・検索の言葉・経路を持つ
     'km_user_map_data',
+    // Web 中継を使える人(lib/relay.php。段 17。2026-11-19)。退会した人の許可を残さない(記録はドメインと ID の頭だけで、表には無い)
+    'km_relay_users',
 ];
 
 /**

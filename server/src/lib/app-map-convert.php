@@ -398,6 +398,9 @@ function km_app_map_to_web(stdClass $map): array
  * アプリは `require(stored.version in 1..MAP_DATA_VERSION)` で弾く
  * (`MapDataRepository.kt`)。**ここを大きくしすぎると、古い端末が地図を読めなくなる** ——
  * しかも「読めない」としか出ないので、原因が版だと気づけない。
+ *
+ * 段 33-5(2026-12-06)でアプリは 11(扉 `doors`)にしたが、**ここは 10 のまま**。
+ * アプリは版に関係なく `doors` を読み、10 のアプリは知らないキーとして捨てる。上げると 10 の端末が地図を読めなくなる。
  */
 const KM_APP_MAP_DATA_VERSION = 10;
 
@@ -654,6 +657,16 @@ function km_app_map_from_web(PDO $pdo): array
     km_map_area_apply($result['map'], km_map_node_area_all($pdo));
     // 企画の番号(2026-10-23。別の表。無ければ足さない)
     km_map_projects_apply($result['map'], km_map_node_projects_all($pdo));
+    /*
+     * 扉の線(2026-12-06、段 33-2。lib/map-doors.php。色分けの画像から作り、Web が正本の別の表。無ければ足さない)。
+     * 地点としては合成しない(アプリが自分で合成する。管理アプリが取り込んで地点にすると二重になる)。
+     * **表示の設定より先に載せる**(建物の出入口を扉の uuid でも引くため。段 33-7)
+     */
+    require_once __DIR__ . '/map-doors.php';
+    km_map_doors_apply_app($result['map'], km_map_doors_all($pdo));
+    // 地点ごとの表示の設定(2026-11-23、段 7-3。lib/map-node-display.php。Web が正本の別の表。無ければ足さない)
+    require_once __DIR__ . '/map-node-display.php';
+    km_map_node_display_apply_app($result['map'], km_map_node_display_all($pdo));
 
     return $result;
 }
@@ -716,7 +729,8 @@ function km_app_map_same_value(mixed $a, mixed $b): bool
  * @param array $converted km_app_map_to_web() の戻り
  * @param array<string, array<string, mixed>> $existing 現在の DB の中身(id => 行)
  * @return array{added:int, updated:int, unchanged:int, removed:int, occupantKept:int,
- *               occupantLost:array<int,string>, occupantCleared:array<int,string>}
+ *               occupantLost:array<int,string>, occupantCleared:array<int,string>,
+ *               breakdown:list<array{kind:string, floor:string, type:string, count:int}>, removedNonRoad:int}
  */
 function km_app_map_diff(array $converted, array $existing): array
 {
@@ -726,6 +740,15 @@ function km_app_map_diff(array $converted, array $existing): array
     $added = 0;
     $updated = 0;
     $unchanged = 0;
+    /*
+     * 内訳(2026-11-28、段 28-3)。足す・変わる・消える地点を**階と種類ごと**に数える。
+     * 道ノードを消す取り込みで「消えるのは 1〜5F の road だけか」を、適用の前に確かめられるように
+     */
+    $breakdown = ['added' => [], 'updated' => [], 'removed' => []];
+    $count = static function (string $kind, array $row) use (&$breakdown): void {
+        $key = (string) ($row['floor_id'] ?? '') . "\t" . (string) ($row['type'] ?? '');
+        $breakdown[$kind][$key] = ($breakdown[$kind][$key] ?? 0) + 1;
+    };
 
     /*
      * **「変わらない」を数える。**
@@ -738,6 +761,7 @@ function km_app_map_diff(array $converted, array $existing): array
         $before = $existing[$node['id']] ?? null;
         if ($before === null) {
             $added++;
+            $count('added', $node);
             continue;
         }
 
@@ -756,13 +780,31 @@ function km_app_map_diff(array $converted, array $existing): array
             $unchanged++;
         } else {
             $updated++;
+            $count('updated', $node);
         }
     }
 
     $removed = 0;
-    foreach ($existing as $id => $_row) {
+    foreach ($existing as $id => $row) {
         if (!isset($newIdSet[$id])) {
             $removed++;
+            $count('removed', $row);
+        }
+    }
+    // 表に出す形: [{kind, floor, type, count}]。階・種類の順
+    $breakdownRows = [];
+    foreach ($breakdown as $kind => $keys) {
+        ksort($keys, SORT_NATURAL);
+        foreach ($keys as $key => $n) {
+            [$floorId, $type] = explode("\t", (string) $key, 2);
+            $breakdownRows[] = ['kind' => $kind, 'floor' => $floorId, 'type' => $type, 'count' => $n];
+        }
+    }
+    // 消える地点のうち、道(road)でないもの。道ノードを消すだけのつもりなら 0 のはず(管理画面で赤く出す)
+    $removedNonRoad = 0;
+    foreach ($breakdown['removed'] as $key => $n) {
+        if (explode("\t", (string) $key, 2)[1] !== 'road') {
+            $removedNonRoad += $n;
         }
     }
 
@@ -816,14 +858,336 @@ function km_app_map_diff(array $converted, array $existing): array
         'occupantKept' => $occupantKept,
         'occupantLost' => $occupantLost,
         'occupantCleared' => $occupantCleared,
+        'breakdown' => $breakdownRows,
+        'removedNonRoad' => $removedNonRoad,
     ];
+}
+
+// ------------------------------------------------- 取り込みの下見を 1 件ずつ(2026-12-04、段 29-3)
+//
+// 利用者「ノードの書き出したファイルを上げるときに何が変わるのか具体的に表示されるように」。
+// km_app_map_diff() は数だけ。ここは**どの地点の何が、どう変わるか**を 1 行ずつ返す(管理画面「変わるところ(1 件ずつ)」)。
+// 取り込みで丸ごと入れ替わる区画・扉(km_map_node_area)・階段の向き(km_map_node_stairs)・企画の番号(km_map_node_projects)も出す
+// (それまでは下見に出ず、「変わらない地点」に数えられていた)。**氏名は値を出さない**(「変わる」「消える」とだけ書く)。
+
+/** 下見の項目の名前(km_map_nodes の列) */
+const KM_APP_MAP_DETAIL_LABELS = [
+    'floor_id' => '階', 'name' => '表示名', 'title' => '名前', 'subtitle' => '副題', 'occupant_name' => '氏名',
+    'note' => 'メモ', 'use_wifi' => 'Wi-Fi 測位', 'type' => '種類', 'type2' => '種類 2', 'bssid' => 'BSSID',
+    'tx_power_at_one_meter' => '1 m の電波の強さ', 'path_loss_exponent' => '電波の減り方', 'transfer_group_id' => '乗り換えの組',
+    'x' => '位置', 'y' => '位置', 'z' => '高さ',
+];
+
+/** 下見の行の上限(ブラウザが重くならないように。超えた分は数だけ出す) */
+const KM_APP_MAP_DETAILS_LIMIT = 3000;
+
+/** 区画の種類の言葉(km_map_node_area.area_kind) */
+const KM_APP_MAP_AREA_KIND_LABELS = ['room' => '部屋', 'corridor' => '廊下', 'stairs' => '階段', 'building' => '建物', 'road' => '外の道', 'none' => '空白(灰・外は緑)'];   // none は段 30-2 から空白の色で塗る(アプリの AreaStyleEditor と同じ札)
+
+/** 下見に出す階の名前(Web の階の id)。**純粋関数** */
+function km_app_map_floor_label(string $floorId): string
+{
+    if ($floorId === 'outside') {
+        return '外';
+    }
+    if (preg_match('/\A\d+\z/', $floorId) === 1) {
+        return $floorId . 'F';
+    }
+    if (defined('KM_BUILDING_FLOORS')) {
+        foreach (KM_BUILDING_FLOORS as $floor) {
+            if (($floor['id'] ?? null) === $floorId) {
+                return (string) $floor['label'];
+            }
+        }
+    }
+    return $floorId;
+}
+
+/** 下見の数(小数 2 桁まで・余計な 0 を付けない)。**純粋関数** */
+function km_app_map_detail_number(mixed $value): string
+{
+    $text = number_format(round((float) $value, 2), 2, '.', '');
+    return rtrim(rtrim($text, '0'), '.');
+}
+
+/** 下見の値の文字(km_map_nodes の列)。氏名は呼ぶ側で扱う。**純粋関数** */
+function km_app_map_detail_value(string $column, mixed $value): string
+{
+    if ($value === null || $value === '') {
+        return '(なし)';
+    }
+    switch ($column) {
+        case 'floor_id':
+            return km_app_map_floor_label((string) $value);
+        case 'use_wifi':
+            return ((int) $value) === 1 ? '使う' : '使わない';
+        case 'bssid':
+            return count(array_filter(array_map('trim', preg_split('/[,\s]+/', (string) $value) ?: []), static fn ($b) => $b !== '')) . ' 個';
+        case 'tx_power_at_one_meter':
+        case 'path_loss_exponent':
+        case 'z':
+            return km_app_map_detail_number($value);
+        case 'note':
+            $text = preg_replace('/\s+/u', ' ', trim((string) $value)) ?? '';
+            return mb_strlen($text) > 40 ? mb_substr($text, 0, 40) . '…' : $text;
+        default:
+            return (string) $value;
+    }
+}
+
+/** 区画の扉の文字(例「2 か所: (120, 40) 90°・(130, 80) 向きなし」)。**純粋関数** */
+function km_app_map_detail_doors(?array $doors): string
+{
+    if ($doors === null || $doors === []) {
+        return '(なし = 自動)';
+    }
+    $parts = array_map(static fn (array $d): string => '(' . km_app_map_detail_number($d[0]) . ', ' . km_app_map_detail_number($d[1]) . ') '
+        . (isset($d[2]) ? (int) $d[2] . '°' : '向きなし'), $doors);
+    return count($doors) . ' か所: ' . implode('・', $parts);
+}
+
+/** 区画の印の文字(位置・種類・色)。**純粋関数** */
+function km_app_map_detail_marker(array $marker): string
+{
+    return '(' . km_app_map_detail_number($marker['x']) . ', ' . km_app_map_detail_number($marker['y']) . ')・'
+        . (KM_APP_MAP_AREA_KIND_LABELS[$marker['kind'] ?? ''] ?? '種類は自動') . '・' . ($marker['color'] ?? '種類の色');
+}
+
+/**
+ * 取り込むと**何が・どう**変わるかを 1 行ずつ。**純粋関数**(DB は呼ぶ側が読む)。
+ *
+ * @param array $converted km_app_map_to_web() の戻り
+ * @param array<string, array<string, mixed>> $existing km_app_map_sync_existing() の戻り(id => 行)
+ * @param array{edges?: list<array{0:string,1:string}>, area?: array, stairs?: array<string, array{up:?int, down:?int}>,
+ *              projects?: array<string, list<string>>} $before 今の経路(両端の id)・区画(km_map_node_area_all)・階段の向き・企画の番号
+ * @return array{rows: list<array{section:string, kind:string, id:string, floor:string, name:string, type:string, what:string, before:string, after:string}>,
+ *               counts: list<array{section:string, what:string, count:int}>, truncated:int, extraOnly:int}
+ *         kind は added(増える・入る)・updated(変わる)・removed(消える)。経路と地点の removed は「無いものを消す」を選んだときだけ
+ */
+function km_app_map_diff_details(array $converted, array $existing, array $before): array
+{
+    $rows = [];
+    // id → 階・名前・種類(上げた地図を先に)
+    $info = [];
+    foreach ($existing as $id => $row) {
+        $info[(string) $id] = ['floor' => km_app_map_floor_label((string) ($row['floor_id'] ?? '')), 'name' => (string) ($row['name'] ?? $id), 'type' => (string) ($row['type'] ?? '')];
+    }
+    $convertedById = [];
+    foreach ($converted['nodes'] as $node) {
+        $convertedById[$node['id']] = $node;
+        $info[$node['id']] = ['floor' => km_app_map_floor_label((string) $node['floor_id']), 'name' => (string) $node['name'], 'type' => (string) $node['type']];
+    }
+    $infoForUuid = static function (string $uuid) use ($info): array {
+        $id = km_app_map_node_id($uuid);
+        return ['id' => $id] + ($info[$id] ?? ['floor' => '', 'name' => '(地図に無い地点 ' . substr($uuid, 0, 8) . ')', 'type' => '']);
+    };
+    $add = static function (string $section, string $kind, array $who, string $what, string $from, string $to) use (&$rows): void {
+        $rows[] = ['section' => $section, 'kind' => $kind, 'id' => (string) ($who['id'] ?? ''), 'floor' => (string) ($who['floor'] ?? ''),
+            'name' => (string) ($who['name'] ?? ''), 'type' => (string) ($who['type'] ?? ''), 'what' => $what, 'before' => $from, 'after' => $to];
+    };
+    $fieldKind = static fn (bool $hadBefore, bool $hasAfter): string => !$hadBefore ? 'added' : (!$hasAfter ? 'removed' : 'updated');
+    $nodeIds = [];
+
+    // ---- 地点
+    foreach ($converted['nodes'] as $node) {
+        $id = $node['id'];
+        $who = ['id' => $id] + $info[$id];
+        $old = $existing[$id] ?? null;
+        if ($old === null) {
+            $add('node', 'added', $who, '地点', '', $node['type'] . '・(' . km_app_map_detail_number($node['x']) . ', ' . km_app_map_detail_number($node['y']) . ')');
+            $nodeIds[$id] = true;
+            continue;
+        }
+        $differs = static fn (string $column): bool => array_key_exists($column, $old) && !km_app_map_same_value($old[$column], $node[$column] ?? null);
+        $changed = false;
+        if ($differs('x') || $differs('y')) {
+            $ox = (float) ($old['x'] ?? 0);
+            $oy = (float) ($old['y'] ?? 0);
+            $moved = sqrt(($node['x'] - $ox) ** 2 + ($node['y'] - $oy) ** 2);
+            $add('node', 'updated', $who, '位置', '(' . km_app_map_detail_number($ox) . ', ' . km_app_map_detail_number($oy) . ')',
+                '(' . km_app_map_detail_number($node['x']) . ', ' . km_app_map_detail_number($node['y']) . ')・' . km_app_map_detail_number(round($moved, 1)) . ' 画素動く');
+            $changed = true;
+        }
+        $nameParts = $differs('title') || $differs('subtitle');
+        foreach (KM_APP_MAP_COMPARED_COLUMNS as $column) {
+            if ($column === 'x' || $column === 'y' || !$differs($column) || ($column === 'name' && $nameParts)) {
+                continue;
+            }
+            $changed = true;
+            if ($column === 'occupant_name') {
+                // **値は出さない**(公開しない名前。管理画面の下見でも、画面の写しから広がらないように)
+                $after = $node['occupant_name'] ?? null;
+                $add('node', 'updated', $who, '氏名', ($old['occupant_name'] ?? null) === null ? '(なし)' : '(あり)',
+                    $after === null ? '(消える。既定では今の氏名を残す)' : (($old['occupant_name'] ?? null) === null ? '(入る)' : '(変わる)'));
+                continue;
+            }
+            $add('node', 'updated', $who, KM_APP_MAP_DETAIL_LABELS[$column] ?? $column, km_app_map_detail_value($column, $old[$column]), km_app_map_detail_value($column, $node[$column] ?? null));
+        }
+        if ($changed) {
+            $nodeIds[$id] = true;
+        }
+    }
+    foreach ($existing as $id => $row) {
+        if (!isset($convertedById[$id])) {
+            $add('node', 'removed', ['id' => (string) $id] + $info[(string) $id], '地点', (string) ($row['type'] ?? ''), '(「無いものを消す」を選んだときだけ消える)');
+            $nodeIds[(string) $id] = true;
+        }
+    }
+
+    // ---- 経路(足りない分を足す。消すのは「無いものを消す」のときだけ)
+    $edgeKey = static fn (string $a, string $b): string => $a < $b ? $a . '|' . $b : $b . '|' . $a;
+    $edgeWho = static function (string $a, string $b) use ($info): array {
+        $fa = $info[$a]['floor'] ?? '';
+        $fb = $info[$b]['floor'] ?? '';
+        return ['id' => $a, 'floor' => $fa === $fb ? $fa : $fa . '・' . $fb, 'name' => ($info[$a]['name'] ?? $a) . ' — ' . ($info[$b]['name'] ?? $b), 'type' => ''];
+    };
+    $oldEdges = [];
+    foreach ($before['edges'] ?? [] as $edge) {
+        $oldEdges[$edgeKey((string) $edge[0], (string) $edge[1])] = [(string) $edge[0], (string) $edge[1]];
+    }
+    $newEdges = [];
+    foreach ($converted['edges'] as $edge) {
+        $key = $edgeKey($edge['from'], $edge['to']);
+        $newEdges[$key] = true;
+        if (!isset($oldEdges[$key])) {
+            $add('edge', 'added', $edgeWho($edge['from'], $edge['to']), '経路', '', 'つなぐ');
+        }
+    }
+    foreach ($oldEdges as $key => [$a, $b]) {
+        if (!isset($newEdges[$key])) {
+            $add('edge', 'removed', $edgeWho($a, $b), '経路', 'つながっている', '(「無いものを消す」を選んだときだけ消える)');
+        }
+    }
+
+    // ---- 区画・扉(表を丸ごと入れ替える。上げた地図に無い地点の指定も消える)
+    $extraIds = [];
+    $oldArea = $before['area']['overrides'] ?? [];
+    $newArea = $converted['area']['overrides'] ?? [];
+    $uuids = array_unique(array_merge(array_map('strval', array_keys($oldArea)), array_map('strval', array_keys($newArea))));
+    sort($uuids);
+    foreach ($uuids as $uuid) {
+        $o = $oldArea[$uuid] ?? [];
+        $n = $newArea[$uuid] ?? [];
+        $who = $infoForUuid($uuid);
+        $fields = [
+            '区画の種類' => [$o['kind'] ?? null, $n['kind'] ?? null, static fn ($v) => KM_APP_MAP_AREA_KIND_LABELS[$v] ?? (string) $v],
+            '区画の色' => [$o['color'] ?? null, $n['color'] ?? null, static fn ($v) => (string) $v],
+            '区画の矢印の先' => [isset($o['pointX']) ? [$o['pointX'], $o['pointY']] : null, isset($n['pointX']) ? [$n['pointX'], $n['pointY']] : null,
+                static fn ($v) => '(' . km_app_map_detail_number($v[0]) . ', ' . km_app_map_detail_number($v[1]) . ')'],
+        ];
+        foreach ($fields as $what => [$ov, $nv, $format]) {
+            if ($ov == $nv) {
+                continue;
+            }
+            $add('area', $fieldKind($ov !== null, $nv !== null), $who, $what, $ov === null ? '(なし = 自動)' : $format($ov), $nv === null ? '(なし = 自動)' : $format($nv));
+            $extraIds[$who['id']] = true;
+        }
+        $od = $o['doors'] ?? null;
+        $nd = $n['doors'] ?? null;
+        if (km_app_map_detail_doors($od) !== km_app_map_detail_doors($nd)) {
+            $add('area', $fieldKind($od !== null, $nd !== null), $who, '扉', km_app_map_detail_doors($od), km_app_map_detail_doors($nd));
+            $extraIds[$who['id']] = true;
+        }
+        // 部屋の通り抜け(段 32-4)。false と null(自動)を取り違えないよう、上の == ではなく厳密に比べる
+        $op = $o['passThrough'] ?? null;
+        $np = $n['passThrough'] ?? null;
+        if ($op !== $np) {
+            $passText = static fn (?bool $v): string => $v === null ? '(なし = 自動)' : ($v ? '通れる' : '通れない');
+            $add('area', $fieldKind($op !== null, $np !== null), $who, '通り抜け', $passText($op), $passText($np));
+            $extraIds[$who['id']] = true;
+        }
+    }
+    $markersBy = static function (array $markers): array {
+        $by = [];
+        foreach ($markers as $marker) {
+            $by[(string) $marker['uuid']] = $marker;
+        }
+        return $by;
+    };
+    $oldMarkers = $markersBy($before['area']['markers'] ?? []);
+    $newMarkers = $markersBy($converted['area']['markers'] ?? []);
+    $markerWho = static fn (array $m, string $uuid): array => ['id' => '', 'floor' => km_app_map_floor_label(km_app_map_floor_id((string) $m['floor']) ?? (string) $m['floor']),
+        'name' => '区画の印 ' . substr($uuid, 0, 8), 'type' => KM_MAP_AREA_MARKER_TYPE];
+    $markerUuids = array_unique(array_merge(array_map('strval', array_keys($oldMarkers)), array_map('strval', array_keys($newMarkers))));
+    sort($markerUuids);
+    foreach ($markerUuids as $uuid) {
+        $o = $oldMarkers[$uuid] ?? null;
+        $n = $newMarkers[$uuid] ?? null;
+        $ot = $o === null ? null : km_app_map_detail_marker($o) . '・' . ($o['floor'] ?? '');
+        $nt = $n === null ? null : km_app_map_detail_marker($n) . '・' . ($n['floor'] ?? '');
+        if ($ot === $nt) {
+            continue;
+        }
+        $add('area', $fieldKind($o !== null, $n !== null), $markerWho($n ?? $o, $uuid), '区画の印', $o === null ? '' : km_app_map_detail_marker($o), $n === null ? '' : km_app_map_detail_marker($n));
+    }
+
+    // ---- 階段の向き(上げた地図の地点ごとに置き換える。階段でなければ消える)
+    $heading = static fn (?int $v): string => $v === null ? '(なし)' : $v . '°';
+    foreach ($converted['nodes'] as $node) {
+        $uuid = (string) ($node['uuid'] ?? '');
+        if ($uuid === '') {
+            continue;
+        }
+        $isStairs = ($node['type'] ?? '') === 'stairs';
+        $new = ['up' => $isStairs ? km_map_heading($node['stair_up_heading'] ?? null) : null, 'down' => $isStairs ? km_map_heading($node['stair_down_heading'] ?? null) : null];
+        $old = $before['stairs'][$uuid] ?? ['up' => null, 'down' => null];
+        foreach (['up' => '上り口の向き', 'down' => '下り口の向き'] as $key => $what) {
+            if (($old[$key] ?? null) === $new[$key]) {
+                continue;
+            }
+            $who = $infoForUuid($uuid);
+            $add('stairs', $fieldKind(($old[$key] ?? null) !== null, $new[$key] !== null), $who, $what, $heading($old[$key] ?? null), $heading($new[$key]));
+            $extraIds[$who['id']] = true;
+        }
+    }
+
+    // ---- 企画の番号(表を丸ごと入れ替える)
+    $oldProjects = $before['projects'] ?? [];
+    $newProjects = $converted['projects'] ?? [];
+    $projectUuids = array_unique(array_merge(array_map('strval', array_keys($oldProjects)), array_map('strval', array_keys($newProjects))));
+    sort($projectUuids);
+    foreach ($projectUuids as $uuid) {
+        $o = array_values($oldProjects[$uuid] ?? []);
+        $n = array_values($newProjects[$uuid] ?? []);
+        if ($o === $n) {
+            continue;
+        }
+        $who = $infoForUuid($uuid);
+        $add('project', $fieldKind($o !== [], $n !== []), $who, '企画の番号', $o === [] ? '(なし)' : implode('・', $o), $n === [] ? '(なし)' : implode('・', $n));
+        $extraIds[$who['id']] = true;
+    }
+
+    // 区画・扉・階段・企画だけが変わる地点(地点の列は変わらない。km_app_map_diff では「変わらない」に数えられる)
+    $extraOnly = 0;
+    foreach (array_keys($extraIds) as $id) {
+        if (!isset($nodeIds[(string) $id]) && isset($existing[(string) $id], $convertedById[(string) $id])) {
+            $extraOnly++;
+        }
+    }
+
+    $order = ['node' => 0, 'edge' => 1, 'area' => 2, 'stairs' => 3, 'project' => 4];
+    usort($rows, static fn (array $a, array $b): int => [$order[$a['section']], $a['floor'], $a['name'], $a['what']] <=> [$order[$b['section']], $b['floor'], $b['name'], $b['what']]);
+    $counts = [];
+    foreach ($rows as $row) {
+        $key = $row['section'] . "\t" . $row['what'];
+        $counts[$key] = ($counts[$key] ?? 0) + 1;
+    }
+    $countRows = [];
+    foreach ($counts as $key => $n) {
+        [$section, $what] = explode("\t", (string) $key, 2);
+        $countRows[] = ['section' => $section, 'what' => $what, 'count' => $n];
+    }
+    $truncated = max(0, count($rows) - KM_APP_MAP_DETAILS_LIMIT);
+
+    return ['rows' => array_slice($rows, 0, KM_APP_MAP_DETAILS_LIMIT), 'counts' => $countRows, 'truncated' => $truncated, 'extraOnly' => $extraOnly];
 }
 
 // ------------------------------------------------- Web のイベント → アプリの地図
 //
-// **ここだけ向きが逆になる。** 地図(ノード・線・指紋)はアプリが正本だが、
-// イベント(会期・通行止め・臨時の地点)は **Website の管理画面が正本**
-// (2026-09-02 に利用者が決めた分担)。
+// 地図(ノード・線)も イベント(会期・通行止め・臨時の地点)も **Website の DB が正本**。
+// 2026-09-02 の分担では「地図はアプリが正本・イベントだけ Web」だったが、2026-09-03 から地図も Web の DB に移した
+// (lib/app-map-publish.php・admin/map-editor.php。アプリは配信で受け取る)。2026-11-23 に古い注記を直した(地図の検証・段 6)。
+// ここは配信の形(アプリの地図)へイベントを差し込む所。
 //
 // 配信のたびに Web のイベントを地図へ差し込む。**配信時に1回だけ**なので、
 // 配信の経路(api/app-map.php)に DB がぶら下がらない ——

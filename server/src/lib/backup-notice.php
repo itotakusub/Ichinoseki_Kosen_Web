@@ -34,7 +34,7 @@ const KM_BACKUP_NOTICE_ATTACH_LIMIT = 20 * 1024 * 1024;
  * @return array{host:string, ok:bool, archive:string, bytes:int, seconds:int, kept:int,
  *               parts:array<int,array{name:string,bytes:int,note:string}>,
  *               problems:array<int,string>, attached:array<int,string>,
- *               attachNote:string, heartbeat:bool}
+ *               attachNote:string, heartbeat:bool, integrity:?array}
  * @throws InvalidArgumentException 形が違うとき
  */
 function km_backup_notice_parse(string $json): array
@@ -85,7 +85,96 @@ function km_backup_notice_parse(string $json): array
         'attached' => $strings($decoded['attached'] ?? []),
         'attachNote' => trim((string) ($decoded['attachNote'] ?? '')),
         'heartbeat' => ($decoded['heartbeat'] ?? false) === true,
+        'integrity' => km_backup_notice_integrity($decoded['integrity'] ?? null),
     ];
+}
+
+/**
+ * 改ざんの見張り(scripts/host-integrity.sh --check --json)の結果を整える。日曜の便りだけに入る。
+ * 無い・形が違うときは null(節を出さない。見張りが動かなかったことは host-backup.sh が「気になる点」に書く)。
+ *
+ * @return array{atText:string, total:int, urgent:int, hostChanged:int,
+ *               counts:array{deployed:int,host:int,vendor:int},
+ *               items:array<int,array{level:string,kind:string,path:string,what:string}>,
+ *               notes:array<int,string>}|null
+ */
+function km_backup_notice_integrity($value): ?array
+{
+    if (!is_array($value) || !isset($value['atText'])) {
+        return null;
+    }
+    $items = [];
+    foreach (is_array($value['items'] ?? null) ? $value['items'] : [] as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $items[] = [
+            'level' => (string) ($item['level'] ?? ''),
+            'kind' => (string) ($item['kind'] ?? ''),
+            'path' => (string) ($item['path'] ?? ''),
+            'what' => (string) ($item['what'] ?? ''),
+        ];
+    }
+    $notes = [];
+    foreach (is_array($value['notes'] ?? null) ? $value['notes'] : [] as $note) {
+        $note = trim((string) $note);
+        if ($note !== '') {
+            $notes[] = $note;
+        }
+    }
+    $counts = is_array($value['counts'] ?? null) ? $value['counts'] : [];
+
+    return [
+        'atText' => trim((string) $value['atText']),
+        'total' => (int) ($value['total'] ?? count($items)),
+        'urgent' => (int) ($value['urgent'] ?? 0),
+        'hostChanged' => (int) ($value['hostChanged'] ?? 0),
+        'counts' => [
+            'deployed' => (int) ($counts['deployed'] ?? 0),
+            'host' => (int) ($counts['host'] ?? 0),
+            'vendor' => (int) ($counts['vendor'] ?? 0),
+        ],
+        'items' => $items,
+        'notes' => $notes,
+    ];
+}
+
+/**
+ * 週の便りの「ファイルの確かめ(改ざん)」の節。**大丈夫なときも必ず 1 行言う**(利用者の指示)。
+ *
+ * @return array<int,string>
+ */
+function km_backup_notice_integrity_lines(array $integrity): array
+{
+    $lines = [];
+    $lines[] = '--- ファイルの確かめ(改ざん) ---';
+    $counts = $integrity['counts'];
+    $scope = sprintf(
+        '配備 %d・ホストだけ %d・vendor %d ファイルを %s に確かめました',
+        $counts['deployed'],
+        $counts['host'],
+        $counts['vendor'],
+        $integrity['atText']
+    );
+    if ($integrity['total'] === 0) {
+        $lines[] = '大丈夫です。本番のファイルは配備したときのままです(' . $scope . ')。';
+    } else {
+        $lines[] = sprintf('★ %d 件・☆ %d 件(%s)。', $integrity['urgent'], $integrity['hostChanged'], $scope);
+        foreach ($integrity['items'] as $item) {
+            $lines[] = '- ' . $item['level'] . ' [' . $item['kind'] . '] ' . ($item['path'] !== '' ? $item['path'] . '  ' : '') . $item['what'];
+        }
+        $lines[] = '';
+        $lines[] = '★ 配備のファイルの違いは、手元から配備し直すと戻ります。覚えが無ければ侵入を疑う(docs/06-emergency)。';
+        $lines[] = '☆ ホストだけの設定を手で直したのなら、km の鍵で入って受け入れる:';
+        $lines[] = '    sudo sh /opt/kosenmap/scripts/host-integrity.sh --accept <パス>';
+        $lines[] = 'PC に残した配備の控えと本番を突き合わせる: pwsh -File scripts\check-integrity.ps1';
+    }
+    foreach ($integrity['notes'] as $note) {
+        $lines[] = '・' . $note;
+    }
+    $lines[] = '';
+
+    return $lines;
 }
 
 /** 人が読める大きさ。**バイト数をそのまま出さない**(桁を数えることになる)。 */
@@ -157,6 +246,10 @@ function km_backup_notice_body(array $report, ?DateTimeImmutable $ranAt = null):
             $lines[] = '- ' . $problem;
         }
         $lines[] = '';
+    }
+
+    if ($report['integrity'] !== null) {
+        array_push($lines, ...km_backup_notice_integrity_lines($report['integrity']));
     }
 
     if ($report['parts'] !== []) {

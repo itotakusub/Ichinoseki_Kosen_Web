@@ -45,6 +45,39 @@ check('上限で切る', 1, rank.rank(items, '室', { limit: 1 }).length);
 check('点数: 完全 1000 > 前方 800 > 語の頭 600 > 途中 400', [1000, 800, 600, 400],
     [rank.fieldScore('トイレ', 'といれ'), rank.fieldScore('トイレ前', 'といれ'), rank.fieldScore('1F トイレ', 'といれ'), rank.fieldScore('女子トイレ', 'といれ')]);
 
+console.log('== search-rank: 言い換えと階の順(2026-11-22、検証 #5・#16・#36) ==');
+const toilets = [
+    { name: '男WC 萩友会館', floor: 'bldg_hagitomo_1f' },
+    { name: 'トイレ', floor: '1' },
+    { name: '女子WC 専攻科・教育棟', floor: '5' },
+    { name: '女子WC 専攻科・教育棟', floor: '3' },
+    { name: '女子WC 専攻科・教育棟', floor: '4' },
+    { name: '多目的室', floor: '2' },
+];
+check('「トイレ」で WC の名前も当たる・打ったとおりの名前が先', ['トイレ', '男WC 萩友会館', '女子WC 専攻科・教育棟', '女子WC 専攻科・教育棟', '女子WC 専攻科・教育棟'], names(rank.rank(toilets, 'トイレ')));
+check('「お手洗い」「restroom」でも当たる', [5, 5], [rank.rank(toilets, 'お手洗い').length, rank.rank(toilets, 'restroom').length]);
+check('同じ名前は階の順(3F → 4F → 5F)', ['3', '4', '5'], rank.rank(toilets, '女子WC').map((i) => i.floor));
+check('階の並びの数(外・数・建物の階・分からない)', [0, 2, 3, 999], [rank.floorOrder('outside'), rank.floorOrder('2'), rank.floorOrder('bldg_hagitomo_3f'), rank.floorOrder('roof')]);
+
+console.log('== search-rank: 同じ名前はまとめて階の順(2026-11-23、段 8-3。再検証 #16・#36・N5) ==');
+const fl = (list) => list.map((i) => i.floor);
+// 上の検索欄で「1号棟」が 2F・外・1F・3F の順だった(いまの階 2F だけ先に出ていた)
+const bldg1 = [{ name: '1号棟', floor: '2' }, { name: '1号棟', floor: 'outside' }, { name: '1号棟', floor: '1' }, { name: '1号棟', floor: '3' }];
+check('同じ名前はいまの階に関わらず 1F → 2F → 3F → 外', ['1', '2', '3', 'outside'], fl(rank.rank(bldg1, '1号棟', { floor: '2' })));
+// 経路の欄で「1号棟」を探すと「1号棟 階段 2F」→「1号棟 中央階段 2F」→「1号棟 階段 1F」だった
+const stairs1 = [
+    { name: '1号棟 階段', floor: '2' }, { name: '1号棟 中央階段', floor: '2' }, { name: '1号棟 階段', floor: '1' }, { name: '1号棟 中央階段', floor: '1' },
+];
+check('同じ名前の組は離れない(階段 1F・2F → 中央階段 1F・2F)', ['1号棟 階段@1', '1号棟 階段@2', '1号棟 中央階段@1', '1号棟 中央階段@2'],
+    rank.rank(stairs1, '1号棟', { floor: '2' }).map((i) => i.name + '@' + i.floor));
+// 「男WC 管理・教育棟」が 3F・1F・2F の順だった(いまの階 3F)
+const wc = [{ name: '男WC 管理・教育棟', floor: '3' }, { name: '男WC 管理・教育棟', floor: '1' }, { name: '男WC 管理・教育棟', floor: '2' }];
+check('いまの階が 3F でも 1F → 2F → 3F', ['1', '2', '3'], fl(rank.rank(wc, '男WC', { floor: '3' })));
+// 組どうしでは、いまの階を含む組が先(同じ点のとき)
+const groupsHere = [{ name: '女WC 1号棟', floor: '1' }, { name: '女WC 2号棟', floor: '3' }, { name: '女WC 2号棟', floor: '1' }];
+check('組どうしは いまの階を含む組が先', ['女WC 2号棟', '女WC 2号棟', '女WC 1号棟'], names(rank.rank(groupsHere, '女WC', { floor: '3' })));
+check('検索の階の順は外が後ろ(ジャンルの一覧の floorOrder は外が先頭のまま)', [1, 3, 900, 999], [rank.searchFloorOrder('1'), rank.searchFloorOrder('bldg_x_3f'), rank.searchFloorOrder('outside'), rank.searchFloorOrder('roof')]);
+
 console.log('== search-rank: 番号で探す(2026-10-30) ==');
 const numbered = [
     { name: '講義室8', floor: '1' },

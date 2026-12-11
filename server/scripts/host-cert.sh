@@ -231,6 +231,22 @@ do_status() {
         *",DNS:${_webview},"*) echo "   エディタの枠の名前(${_webview})も入っています。" ;;
         *) echo "   注意: エディタの枠の名前(${_webview})が証明書にありません(/code/ を出すとき。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} --also ${_webview})" ;;
       esac
+      # 人狼ゲーム(段 16-4。2026-11-16。nginx の jinro の server)。.env に無ければ jinro.<ドメイン>。
+      # **開く(段 16-10)までは注意だけ**(失敗にしない。DNS もまだ無い)
+      _jinro="$(env_value KM_JINRO_DOMAIN)"
+      _jinro="${_jinro:-jinro.${_domain}}"
+      case ",${_san}," in
+        *",DNS:${_jinro},"*) echo "   人狼ゲームの名前(${_jinro})も入っています。" ;;
+        *) echo "   注意: 人狼ゲームの名前(${_jinro})が証明書にありません(開くとき。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} --also ${_webview} --also ${_jinro})" ;;
+      esac
+      # Web 中継(段 17。2026-11-19。nginx の acsess の server)。.env に無ければ acsess.<ドメイン>(綴りは指示書のまま)。
+      # **使い始めるまでは注意だけ**(失敗にしない)。Cloudflare(橙・Full strict)は名前の無い証明書を 526 で断る
+      _acsess="$(env_value KM_ACSESS_DOMAIN)"
+      _acsess="${_acsess:-acsess.${_domain}}"
+      case ",${_san}," in
+        *",DNS:${_acsess},"*) echo "   Web 中継の名前(${_acsess})も入っています。" ;;
+        *) echo "   注意: Web 中継の名前(${_acsess})が証明書にありません(使うとき。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} --also ${_webview} --also ${_jinro} --also ${_acsess})" ;;
+      esac
       _served="$(served_fingerprint "$_domain" || true)"
       if [ -z "$_served" ]; then
         echo "★ 443 番から証明書を受け取れません(nginx が動いているか確かめてください)"
@@ -372,7 +388,7 @@ do_issue() {
     elif [ "$_hit" -eq 1 ]; then
       echo "  $_name → $_ips(このホスト)"
     elif [ "$_cf" -eq 1 ]; then
-      # 段 8(2026-11-08)から ito4・auth・share・html・webview は Cloudflare を通る(橙)。HTTP-01 の確認も
+      # 段 8(2026-11-08)から ito4・auth・share・html・webview は Cloudflare を通る(橙。段 17 の acsess も橙にする)。HTTP-01 の確認も
       # Cloudflare 経由で 80 番に届く(docs/17: Always Use HTTPS は切・WAF は acme-challenge を除く)。届くかは次の 2 で確かめる
       echo "  $_name → $_ips(Cloudflare 経由。届くかは次の 2 で確かめます)"
     else

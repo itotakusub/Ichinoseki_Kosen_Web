@@ -1,0 +1,424 @@
+/*
+ * Beta「検索・経路案内の画面をアプリと同じにする」(2026-12-10、段 36-3。利用者の指示「検索や、ルート案内など全ての UI を Android 側に統一してください。Beta で」。
+ * 決め: Web だけ)。鍵 betaAppUi(map-style.js の DEFAULTS・表示調整の Beta の欄)。ON の間 <html data-km-app-ui>(index.php の head と app.js の syncAppUi)。
+ *
+ * 写す元はアプリの MapScreen.kt・MapChrome.kt・NodeSearchDialog.kt・NodeInfoBottomSheet.kt。見た目は styles.css の [data-km-app-ui] の節。
+ *   - 上の検索の窓・ジャンルのチップ・経路の欄・案内の帯は出さない
+ *   - 左下は丸いボタンの帯「はじめ / 表示調整 / 検索 / 履歴 / (予定) / 不具合」。検索はここで足す(NodeSearchDialog と同じ窓)
+ *   - 右の真ん中に縦の階の列(畳まない)。上の真ん中に「使う階」
+ *   - 地点の詳細(左の引き出し)の下に、アプリと同じ「経路を解除」・経路の一行・経由地の一覧・道順。経路を描いたときに詳細が開いていなければ「経路」の引き出しを開く
+ *
+ * 動きは今の仕組みを使う: 候補と「もしかして」は window.kmEntryApi(app.js。上の検索の窓と同じ一致率)、目的地・出発地・経由地・共有のボタンは今の詳細のまま、
+ * 経路の様子・解除・道順の場所へ移るは window.kmAppUiApi(app.js)、経由地の入れ替えは隠した経路の欄の一覧のボタンを押す。OFF に戻せば今の画面のまま
+ */
+(function () {
+    'use strict';
+
+    const root = document.documentElement;
+    const on = () => root.hasAttribute('data-km-app-ui');
+    const api = () => window.kmAppUiApi || null;
+
+    let searchButton = null;
+    let dialog = null;
+    let hintText = '';
+    let hintError = false;
+    let missing = null;
+    let lastRouteKey = '';
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+    }
+
+    function button(text, onClick, className) {
+        const b = el('button', className || 'km-appui-btn', text);
+        b.type = 'button';
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
+    /* ---------- 左下の「検索」(アプリの MapPillButton「検索」) ---------- */
+
+    function ensureSearchButton() {
+        const bar = document.getElementById('km-action-bar');
+        if (!bar || searchButton) return;
+        searchButton = el('button', 'km-action-btn km-appui-search');
+        searchButton.type = 'button';
+        searchButton.title = '地点を探す';
+        searchButton.setAttribute('aria-label', '地点を探す');
+        searchButton.setAttribute('aria-haspopup', 'dialog');
+        const icon = el('span', 'km-action-icon', '🔍');
+        icon.setAttribute('aria-hidden', 'true');
+        searchButton.appendChild(icon);
+        searchButton.appendChild(el('span', 'km-action-label', '検索'));
+        searchButton.addEventListener('click', () => openSearch());
+        bar.appendChild(searchButton);
+    }
+
+    /* ---------- 検索の窓(アプリの NodeSearchDialog) ---------- */
+
+    function closeSearch() {
+        if (!dialog) return;
+        dialog.remove();
+        dialog = null;
+        document.removeEventListener('keydown', onDialogKey, true);
+        if (searchButton && on()) searchButton.focus();
+    }
+
+    function onDialogKey(event) {
+        if (!dialog) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeSearch();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        // 窓の外へフォーカスを出さない
+        const focusables = Array.from(dialog.querySelectorAll('input, button')).filter((n) => !n.disabled && n.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+
+    function resultButton(item, query, entry) {
+        const b = el('button', 'km-appui-result');
+        b.type = 'button';
+        if (typeof entry.icon === 'function') b.appendChild(entry.icon(item));
+        const text = el('span', 'km-appui-result-text');
+        text.appendChild(el('span', 'km-appui-result-name', item.name));
+        if (typeof entry.sub === 'function') text.appendChild(el('span', 'km-appui-result-sub', entry.sub(item)));
+        b.appendChild(text);
+        b.addEventListener('click', () => {
+            closeSearch();
+            // 確定した言葉だけを「検索した言葉」に残す(アプリと同じ。打つたびには残さない)
+            window.dispatchEvent(new CustomEvent('km:search', { detail: { text: query } }));
+            entry.open(item);
+        });
+        return b;
+    }
+
+    function renderResults(input, body) {
+        const entry = window.kmEntryApi;
+        body.replaceChildren();
+        const query = input.value.trim();
+        if (!entry) return;
+        if (query === '') {
+            const history = window.KmUserHistory && typeof window.KmUserHistory.recentSearches === 'function' ? window.KmUserHistory.recentSearches(8) : [];
+            if (history.length > 0) {
+                body.appendChild(el('p', 'km-appui-label', '前に探した言葉'));
+                history.forEach((word) => {
+                    const b = button('🕘 ' + word, () => { input.value = word; renderResults(input, body); input.focus(); }, 'km-appui-recent');
+                    body.appendChild(b);
+                });
+            } else {
+                body.appendChild(el('p', 'km-appui-hint', 'ひらがな・カタカナ・英数字のどれでも探せます。'));
+            }
+            return;
+        }
+        const results = entry.search(query, { limit: 30 });
+        if (results.length === 0) {
+            const guess = typeof entry.suggest === 'function' ? entry.suggest(query) : null;
+            if (!guess) {
+                body.appendChild(el('p', 'km-appui-hint', '見つかりませんでした。'));
+                return;
+            }
+            body.appendChild(el('p', 'km-appui-hint', '見つかりませんでした。もしかして、こちらですか？'));
+            body.appendChild(resultButton(guess, query, entry));
+            return;
+        }
+        const list = el('div', 'km-appui-results');
+        list.setAttribute('role', 'list');
+        results.forEach((item) => {
+            const row = el('div', 'km-appui-result-row');
+            row.setAttribute('role', 'listitem');
+            row.appendChild(resultButton(item, query, entry));
+            list.appendChild(row);
+        });
+        body.appendChild(list);
+    }
+
+    function openSearch() {
+        if (dialog) return;
+        dialog = el('div', 'km-appui-modal');
+        const scrim = el('div', 'km-appui-scrim');
+        scrim.addEventListener('click', closeSearch);
+        const box = el('div', 'km-appui-dialog');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.setAttribute('aria-labelledby', 'km-appui-search-title');
+        const title = el('h2', 'km-appui-title', '地点を探す');
+        title.id = 'km-appui-search-title';
+        box.appendChild(title);
+        const field = el('label', 'km-appui-field');
+        field.appendChild(el('span', 'km-appui-field-label', '教室名・施設名・企画の番号'));
+        const input = el('input', 'km-appui-input');
+        input.type = 'search';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        field.appendChild(input);
+        box.appendChild(field);
+        const body = el('div', 'km-appui-body');
+        body.setAttribute('aria-live', 'polite');
+        box.appendChild(body);
+        const actions = el('div', 'km-appui-actions');
+        actions.appendChild(button('閉じる', closeSearch, 'km-appui-text-btn'));
+        box.appendChild(actions);
+        dialog.appendChild(scrim);
+        dialog.appendChild(box);
+        document.body.appendChild(dialog);
+        let timer = 0;
+        input.addEventListener('input', () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => renderResults(input, body), 80);
+        });
+        input.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter') return;
+            const first = body.querySelector('.km-appui-result');
+            if (first) { event.preventDefault(); first.click(); }
+        });
+        document.addEventListener('keydown', onDialogKey, true);
+        renderResults(input, body);
+        // 開いたらすぐ打てるように(アプリの FocusRequester と同じ)
+        window.setTimeout(() => input.focus(), 0);
+    }
+
+    /* ---------- 地点の詳細の下: 経路を解除・経路の一行・経由地・道順(アプリの NodeInfoBottomSheet) ---------- */
+
+    function clickHidden(selector) {
+        const target = document.querySelector(selector);
+        if (target && !target.disabled) target.click();
+    }
+
+    function routeLine(info) {
+        const line = el('p', 'km-appui-route-line');
+        const pair = (from, to) => {
+            line.appendChild(el('b', null, from || '出発地'));
+            line.appendChild(el('span', null, ' → '));
+            info.vias.forEach((via) => {
+                line.appendChild(el('b', null, via.label));
+                line.appendChild(el('span', null, ' → '));
+            });
+            line.appendChild(el('b', null, to || '目的地'));
+        };
+        if (!info.startName && !info.endName) {
+            line.textContent = 'ルート未指定';
+        } else if (info.startName && !info.endName) {
+            line.appendChild(el('span', null, '出発地: '));
+            line.appendChild(el('b', null, info.startName));
+        } else if (!info.startName && info.endName) {
+            line.appendChild(el('span', null, '目的地: '));
+            line.appendChild(el('b', null, info.endName));
+        } else if (info.active) {
+            pair(info.startName, info.endName);
+            const facts = [];
+            facts.push('約 ' + (Math.round(info.meters * 10) / 10).toFixed(1) + ' m');
+            if (info.floorChanges > 0) facts.push('階移動 ' + info.floorChanges + '回');
+            if (info.inOut > 0) facts.push('屋内外移動 ' + info.inOut + '回');
+            const factBox = el('span', 'km-appui-route-facts');
+            facts.forEach((fact) => factBox.appendChild(el('span', 'km-appui-route-fact', fact)));
+            line.appendChild(factBox);
+        } else {
+            pair(info.startName, info.endName);
+            line.appendChild(el('span', 'km-appui-route-fact', hintText && hintError ? '' : '接続なし'));
+        }
+        return line;
+    }
+
+    /*
+     * 「経路の設定」(階を移るとき・階の移動を減らす・雨の日・経由地を使う)は隠した経路の欄の中にある。アプリでは設定の画面にあるもの。
+     * アプリと同じ画面の間は、その要素ごと詳細の下の経路の節へ移して出す(動きはそのまま)。OFF に戻したら元の場所へ戻す
+     */
+    // 引き出しの中身ごと外されても見失わないよう、要素そのものと元の場所を覚えておく
+    let optionsEl = null;
+    let optionsHome = null;
+    function routeOptionsElement() {
+        if (!optionsEl) {
+            optionsEl = document.querySelector('details.km-route-options');
+            if (optionsEl) optionsHome = { parent: optionsEl.parentNode, next: optionsEl.nextSibling };
+        }
+        return optionsEl;
+    }
+    function restoreRouteOptions() {
+        if (optionsEl && optionsHome && optionsEl.parentNode !== optionsHome.parent) optionsHome.parent.insertBefore(optionsEl, optionsHome.next);
+    }
+
+    function resetButton(ui) {
+        const b = button('経路を解除', () => { missing = null; hintText = ''; ui.resetRoute(); }, 'popup-btn secondary km-appui-reset');
+        return b;
+    }
+
+    /** withReset: 「経路を解除」を節の頭に置く(地点の詳細では、アプリと同じく「共有」と同じ並びに置くので false) */
+    function routeSection(withReset) {
+        const ui = api();
+        if (!ui) return null;
+        const info = ui.routeInfo();
+        const box = el('section', 'km-appui-route');
+        box.setAttribute('aria-label', '経路');
+        if (withReset && (info.startId || info.endId || info.active)) {
+            const row = el('div', 'km-appui-row');
+            row.appendChild(resetButton(ui));
+            box.appendChild(row);
+        }
+        box.appendChild(routeLine(info));
+        // 片方だけのとき・引けなかったときの一言(経路の欄の一言と同じもの)
+        let note = '';
+        if (!info.active && hintText) note = hintText;
+        else if (!info.active && missing && (info.startId || info.endId)) {
+            note = missing === 'start'
+                ? '出発地を選んでください(地図の場所を押して「ここから出発」、または「検索」)'
+                : '目的地を選んでください(地図の場所を押して「目的地にする」、または「検索」)';
+        }
+        if (note) {
+            const p = el('p', 'km-appui-route-note' + (hintError ? ' is-error' : ''), note);
+            p.setAttribute('role', 'status');
+            box.appendChild(p);
+        }
+        if (info.active && info.note) box.appendChild(el('p', 'km-appui-route-note', info.note));
+
+        if (info.vias.length > 0) {
+            box.appendChild(el('h4', 'km-appui-subhead', '経由地(通る順)'));
+            const list = el('ol', 'km-appui-vias');
+            info.vias.forEach((via, i) => {
+                const li = el('li', 'km-appui-via');
+                li.appendChild(el('span', 'km-appui-via-name', (i + 1) + '. ' + via.label));
+                if (info.viaMulti) {
+                    const up = button('↑', () => clickHidden('#km-via-list [data-km-via="up"][data-km-via-at="' + i + '"]'), 'km-appui-mini');
+                    up.disabled = i === 0;
+                    up.setAttribute('aria-label', '前へ');
+                    const down = button('↓', () => clickHidden('#km-via-list [data-km-via="down"][data-km-via-at="' + i + '"]'), 'km-appui-mini');
+                    down.disabled = i === info.vias.length - 1;
+                    down.setAttribute('aria-label', '後ろへ');
+                    const remove = button('×', () => clickHidden('#km-via-list [data-km-via="remove"][data-km-via-at="' + i + '"]'), 'km-appui-mini');
+                    remove.setAttribute('aria-label', '外す');
+                    li.append(up, down, remove);
+                } else {
+                    const remove = button('×', () => ui.removeSingleVia(), 'km-appui-mini');
+                    remove.setAttribute('aria-label', '外す');
+                    li.appendChild(remove);
+                }
+                list.appendChild(li);
+            });
+            box.appendChild(list);
+            const tools = el('div', 'km-appui-row km-appui-row-between');
+            tools.appendChild(el('span', 'km-appui-small', '経由地 ' + info.vias.length + ' か所'));
+            if (info.viaMulti && info.vias.length >= 2) tools.appendChild(button('近い順に並べ直す', () => clickHidden('#km-via-optimize'), 'km-appui-outline'));
+            box.appendChild(tools);
+        }
+
+        if (info.directions.length > 0) {
+            box.appendChild(el('h4', 'km-appui-subhead km-appui-divided', '道順'));
+            const list = el('ol', 'km-appui-steps');
+            info.directions.forEach((step, i) => {
+                const li = el('li');
+                const b = button('', () => ui.focusPathIndex(step.index), 'km-appui-step');
+                b.appendChild(el('span', 'km-appui-step-text', (i + 1) + '. ' + step.text));
+                b.appendChild(el('span', 'km-appui-step-floor', step.floor));
+                li.appendChild(b);
+                list.appendChild(li);
+            });
+            box.appendChild(list);
+        }
+        const options = routeOptionsElement();
+        if (options) box.appendChild(options);
+        return box;
+    }
+
+    /** 開いている引き出し(地点の詳細か「経路」)の経路の節を書き直す。無ければ何もしない */
+    function refreshOpenSheet() {
+        const sheet = window.KmSheet;
+        if (!sheet || !sheet.isOpen()) return false;
+        const key = sheet.currentKey();
+        if (key !== 'place' && key !== 'app-route') return false;
+        const host = sheet.element && sheet.element();
+        const place = host ? (host.querySelector('.km-place') || host.querySelector('.km-appui-route-host')) : null;
+        if (!place) return false;
+        const actions = place.querySelector('.km-detail-actions');
+        const old = place.querySelector(':scope > .km-appui-route');
+        const next = routeSection(!actions);
+        if (!next) return false;
+        if (old) old.replaceWith(next);
+        else place.appendChild(next);
+        // 地点の詳細では「経路を解除」を「共有」の隣に(アプリの NodeInfoBottomSheet と同じ並び)
+        if (actions) {
+            const ui = api();
+            const info = ui.routeInfo();
+            const current = actions.querySelector('.km-appui-reset');
+            if (current) current.remove();
+            if (info.startId || info.endId || info.active) actions.appendChild(resetButton(ui));
+        }
+        return true;
+    }
+
+    function openRouteSheet() {
+        if (!window.KmSheet) return;
+        const host = el('div', 'km-appui-route-host');
+        const section = routeSection(true);
+        if (!section) return;
+        host.appendChild(section);
+        window.KmSheet.open({ key: 'app-route', title: '経路', content: host, focus: false });
+    }
+
+    function onRouteRender(event) {
+        if (!on()) return;
+        const ui = api();
+        if (!ui) return;
+        const info = ui.routeInfo();
+        if (info.active) {
+            missing = null;
+            hintText = '';
+        }
+        const key = info.active ? [info.startId, info.endId, info.vias.length, info.directions.length, Math.round(info.meters)].join('|') : '';
+        const isNew = info.active && key !== lastRouteKey;
+        lastRouteKey = key;
+        if (refreshOpenSheet()) return;
+        // 経路を描いたのに詳細が開いていない(検索の窓や履歴から引いた)ときは「経路」の引き出しを開く。階を移っただけでは開き直さない
+        if (isNew && event && event.detail && event.detail.active) openRouteSheet();
+    }
+
+    /* ---------- 入口 ---------- */
+
+    function boot() {
+        ensureSearchButton();
+        window.addEventListener('km:node-opened', () => { if (on()) refreshOpenSheet(); });
+        window.addEventListener('km:route-render', onRouteRender);
+        window.addEventListener('km:app-ui-route', (event) => {
+            missing = event.detail && event.detail.missing === 'start' ? 'start' : 'end';
+            hintText = '';
+            hintError = false;
+            if (!refreshOpenSheet() && on()) openRouteSheet();
+        });
+        window.addEventListener('km:route-hint', (event) => {
+            const d = event.detail || {};
+            hintText = String(d.text || '');
+            hintError = !!d.error;
+            if (on()) refreshOpenSheet();
+        });
+        window.addEventListener('km:beta-change', (event) => {
+            if (!(event.detail && Array.isArray(event.detail.keys) && event.detail.keys.includes('betaAppUi'))) return;
+            // この知らせは app.js の syncAppUi より先に届くことがある(<html> の印がまだ前のまま)。Beta の値そのものを見る
+            const enabled = typeof window.kmBeta === 'function' ? window.kmBeta('betaAppUi') : on();
+            if (!enabled) {
+                closeSearch();
+                restoreRouteOptions();
+                // 詳細に足した経路の節を外す(OFF に戻せば今の画面のまま)
+                document.querySelectorAll('.km-place > .km-appui-route, .km-place .km-appui-reset').forEach((n) => n.remove());
+                if (window.KmSheet && window.KmSheet.isOpen('app-route')) window.KmSheet.close('app-route');
+            } else {
+                refreshOpenSheet();
+            }
+        });
+        // 経由地の一覧(隠した経路の欄)を入れ替えたら、詳細の一覧も書き直す
+        const viaList = document.getElementById('km-via-list');
+        if (viaList && typeof MutationObserver === 'function') {
+            new MutationObserver(() => { if (on()) refreshOpenSheet(); }).observe(viaList, { childList: true });
+        }
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+}());

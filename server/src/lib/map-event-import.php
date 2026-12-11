@@ -81,6 +81,10 @@ function km_map_event_import_store(string $tmpPath, int $size): ?string
     if (!is_string($raw)) {
         return 'ファイルを読めませんでした。';
     }
+    $locked = km_app_map_locked_upload_message($raw);
+    if ($locked !== null) {
+        return $locked;
+    }
     $map = km_app_map_decode_snapshot($raw);
     if ($map === null) {
         return '管理アプリの書き出し(kosenmap-map)として読めませんでした。';

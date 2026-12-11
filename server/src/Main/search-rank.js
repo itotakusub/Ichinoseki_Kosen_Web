@@ -12,7 +12,8 @@
  *   名前の完全一致 1000 > 前方一致 800 > 語の頭の一致 600 > 途中の一致 400
  *   別名(イベント中の名前・ポスターの見出し・部屋番号・分類・企画の番号)は、それぞれ 150 低い
  * 空白で区切った言葉は**全部**どこかに当たること(AND)。点はいちばん低い言葉の点。
- * 同じ点なら いまの階 → 名前の短い方 → 50 音順。
+ * 同じ名前は 1 つの組にまとめ、組の中は階の順(1F → 2F → …→ 外。段 8-3)。
+ * 組どうしは いちばん高い点 → いまの階を含む組 → 名前の短い方 → 50 音順。
  *
  * ## 番号で探す(2026-10-30、振り返りのフェーズ 4 の 3)
  * 言葉が 1 つで、企画の番号(item.numbers)とそっくり同じなら 1100(名前の完全一致より上)。
@@ -55,6 +56,25 @@
         return 0;
     }
 
+    /*
+     * 同じものを指す言い方(2026-11-22、検証 #5。「トイレ」で探すと、名前が「男WC」「女子WC」の所が当たらなかった)。
+     * 打った言葉がこの組のどれかなら、組のほかの言葉でも当てる(点は 50 低い。打ったとおりの名前を先に)
+     */
+    const SYNONYM_GROUPS = [
+        ['トイレ', 'WC', 'お手洗い', '便所', 'restroom', 'toilet', 'lavatory'],
+        ['エレベーター', 'EV', 'elevator', 'lift'],
+    ].map(function (group) { return group.map(normalize); });
+
+    /** 言葉と、その言い換え(先頭が打った言葉) */
+    function synonymsOf(q) {
+        const out = [q];
+        SYNONYM_GROUPS.forEach(function (group) {
+            if (group.indexOf(q) < 0) return;
+            group.forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
+        });
+        return out;
+    }
+
     /**
      * 1 件の点。item = { name, extras?: string[], numbers?: string[] }。当たらなければ 0
      * @param {string[]} queryWords normalize 済みの言葉
@@ -64,16 +84,42 @@
         if (queryWords.length === 1 && (item.numbers || []).some(function (n) { return normalize(n) === queryWords[0]; })) return 1100;
         let lowest = Infinity;
         for (let i = 0; i < queryWords.length; i++) {
-            const q = queryWords[i];
-            let best = fieldScore(item.name, q);
-            (item.extras || []).forEach(function (extra) {
-                const s = fieldScore(extra, q);
-                if (s > 0) best = Math.max(best, s - 150);
+            let best = 0;
+            synonymsOf(queryWords[i]).forEach(function (q, k) {
+                const penalty = k === 0 ? 0 : 50;
+                const own = fieldScore(item.name, q);
+                if (own > 0) best = Math.max(best, own - penalty);
+                (item.extras || []).forEach(function (extra) {
+                    const s = fieldScore(extra, q);
+                    if (s > 0) best = Math.max(best, s - 150 - penalty);
+                });
             });
             if (best <= 0) return 0;
             lowest = Math.min(lowest, best);
         }
         return lowest;
+    }
+
+    /**
+     * 階の並びの数(2026-11-22、検証 #16・#36。同じ名前の候補が 4F・5F・3F と並んでいた)。
+     * 外 → 1F → 2F …。建物の階(bldg_…_2f)は末尾の数。分からない階は後ろ
+     */
+    function floorOrder(floor) {
+        const key = String(floor == null ? '' : floor).toLowerCase();
+        if (key === 'outside') return 0;
+        if (/^\d+$/.test(key)) return Number(key);
+        const m = key.match(/(\d+)f$/);
+        return m ? Number(m[1]) : 999;
+    }
+
+    /**
+     * 検索の候補の階の順(段 8-3)。1F → 2F → …→ 建物の階 → 外 → 分からない階。
+     * floorOrder(外が先頭)は、ジャンルの一覧の階のボタン(外 → 1F → 2F)が使うので変えない
+     */
+    function searchFloorOrder(floor) {
+        const n = floorOrder(floor);
+        if (n === 0) return 900;
+        return n;
     }
 
     /** 打った言葉を、空白で区切ってそろえる */
@@ -100,16 +146,37 @@
             if (score > 0) scored.push({ item: item, score: score, index: index });
         });
         const floor = opts.floor === undefined || opts.floor === null ? null : String(opts.floor);
+        /*
+         * **同じ名前はまとめて階の順**(2026-11-23、段 8-3。再検証 #16・#36・N5)。
+         * それまでは「いまの階」と「名前の短さ」を先に比べていたので、同じ名前の地点が「1号棟」2F・外・1F・3F、
+         * 「男WC 管理・教育棟」3F・1F・2F のように、いまの階のものだけ先に出て、残りが離れていた。
+         * 名前ごとの組にして、組どうしは「いちばん高い点 → いまの階を含むか → 名前の短さ → 50 音」で比べ、
+         * 組の中は 1F → 2F → …→ 建物の階 → 外 の順にする(外は建物そのものなので、階の並びの後ろ)
+         */
+        const groups = new Map();
+        scored.forEach(function (entry) {
+            const key = normalize(entry.item.name);
+            const g = groups.get(key) || { score: 0, here: false };
+            g.score = Math.max(g.score, entry.score);
+            if (floor !== null && String(entry.item.floor) === floor) g.here = true;
+            groups.set(key, g);
+        });
         scored.sort(function (a, b) {
+            const ak = normalize(a.item.name);
+            const bk = normalize(b.item.name);
+            if (ak !== bk) {
+                const ag = groups.get(ak);
+                const bg = groups.get(bk);
+                if (bg.score !== ag.score) return bg.score - ag.score;
+                if (ag.here !== bg.here) return ag.here ? -1 : 1;
+                if (ak.length !== bk.length) return ak.length - bk.length;
+                const byName = String(a.item.name).localeCompare(String(b.item.name), 'ja');
+                if (byName !== 0) return byName;
+            }
+            const byFloor = searchFloorOrder(a.item.floor) - searchFloorOrder(b.item.floor);
+            if (byFloor !== 0) return byFloor;
             if (b.score !== a.score) return b.score - a.score;
-            const af = floor !== null && String(a.item.floor) === floor ? 0 : 1;
-            const bf = floor !== null && String(b.item.floor) === floor ? 0 : 1;
-            if (af !== bf) return af - bf;
-            const al = normalize(a.item.name).length;
-            const bl = normalize(b.item.name).length;
-            if (al !== bl) return al - bl;
-            const byName = String(a.item.name).localeCompare(String(b.item.name), 'ja');
-            return byName !== 0 ? byName : a.index - b.index;
+            return a.index - b.index;
         });
         const limit = opts.limit === undefined ? scored.length : opts.limit;
         return scored.slice(0, limit).map(function (entry) { return entry.item; });
@@ -231,7 +298,7 @@
         return best;
     }
 
-    const api = { normalize: normalize, words: words, fieldScore: fieldScore, itemScore: itemScore, rank: rank, romaji: romaji, similarity: similarity, suggest: suggest };
+    const api = { normalize: normalize, words: words, fieldScore: fieldScore, itemScore: itemScore, rank: rank, romaji: romaji, similarity: similarity, suggest: suggest, floorOrder: floorOrder, searchFloorOrder: searchFloorOrder, synonymsOf: synonymsOf };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.KmSearchRank = api;
 }(typeof window !== 'undefined' ? window : globalThis));

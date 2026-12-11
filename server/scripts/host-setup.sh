@@ -353,7 +353,7 @@ head_ 'ホスト側スクリプト'
 
 # cron から呼ぶもの・事故のときに叩くもの・証明書とドメインを扱うもの。deploy-to-host.ps1 の $include と対
 # (host-cert.sh は cron が send-log.sh 越しに呼ぶ。実行ビットが無いと毎日「失敗」のメールになる)
-HOST_SCRIPTS='check-updates.sh host-security-check.sh host-updates-setup.sh host-emergency.sh host-backup.sh send-log.sh host-cert.sh host-domain.sh host-local.sh ssh-backup-gate.sh host-ops-user.sh host-stats.sh host-resource-alert.sh host-geoblock.sh host-apk-inbox.sh host-image-scan.sh host-docker-prune.sh host-pma-window.sh host-cloudflare-import.sh'
+HOST_SCRIPTS='check-updates.sh host-security-check.sh host-updates-setup.sh host-emergency.sh host-backup.sh send-log.sh host-cert.sh host-domain.sh host-local.sh ssh-backup-gate.sh host-ops-user.sh host-stats.sh host-resource-alert.sh host-geoblock.sh host-apk-inbox.sh host-image-scan.sh host-docker-prune.sh host-pma-window.sh host-cloudflare-import.sh host-jinro-db.sh host-integrity.sh'
 
 for _hs in $HOST_SCRIPTS; do
     if [ ! -f "$PROJECT/scripts/$_hs" ]; then
@@ -384,7 +384,9 @@ done
 # **一覧に書いたものだけを消す。** パターンで消さない ——
 # 書き間違えたときに、生きているファイルまで巻き添えにする。
 # 消した経緯は docs/plan.md に残っているものだけを並べること。
-RETIRED="src/Main/zoom.js"
+# jinro/ の 5 つは人狼ゲームの独自ログインとゲスト ID(段 16-6、2026-11-16。Old/jinro-2026-11-16/removed-16-6/。残すとゲスト ID の画面が開ける)
+# nginx/km/jinro-closed.conf は人狼ゲームを開くまでの錠(段 16-10 で外した。Old/jinro-2026-11-16/。残ると開かない。すぐ閉じるときは別の名前 jinro-closed-now.conf)
+RETIRED="src/Main/zoom.js jinro/public/guest_login.php jinro/public/guest_setup.php jinro/public/api/release_guest.php jinro/public/admin/generate_guests.php jinro/bin/create_admin.php nginx/km/jinro-closed.conf"
 
 head_ '退役したファイル'
 

@@ -30,7 +30,7 @@ $fmt ??= static fn (?string $value): string => $value === null || $value === ''
                   <?= km_csrf_field() ?>
                   <input type="hidden" name="form_action" value="import_upload">
                   <div class="col-12 col-md">
-                    <input class="form-control" type="file" name="event_file" accept=".json,application/json" required>
+                    <input class="form-control" type="file" name="event_file" accept=".json,application/json" required data-km-unlock>
                   </div>
                   <div class="col-12 col-md-auto">
                     <button type="submit" class="btn btn-outline-primary">上げて中身を見る</button>

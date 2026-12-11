@@ -1,0 +1,94 @@
+# この PC の Docker Desktop(Hyper-V)で、本番と同じ一式を「検証するときだけ」起こす(段 21。2026-11-24)。
+#
+#   COMPOSE_FILE=compose.yaml;compose.vps.yaml;compose.local.yaml;compose.desktop.yaml(区切りは ; 。.env に COMPOSE_PATH_SEPARATOR=;)
+#
+# 起こす・止めるは scripts/desktop-local.ps1(置き場は C:\KosenMapLocal。リポジトリの外・git の外)。
+# 本番の 3 枚(compose.yaml + compose.vps.yaml + 検証機の compose.local.yaml)に**重ねるだけ**。変えるのは 4 つ(4 つ目は下の web-loopback-443 の注記):
+#
+#   1. 公開は 127.0.0.1 だけ(この PC の外へ見せない)。Console(3002)・phpMyAdmin(8281)は compose.yaml で既に 127.0.0.1
+#   2. どのサービスも restart: "no"(利用者「PC は常時起動しない」「Docker は検証するときだけ」。Docker を起こしても勝手に起きない)
+#   3. コンテナの中からも、ブラウザと同じ名前(auth.・admin.・html. …)で nginx に届くように網の別名を足す
+#
+# 秘密は書かない(値は C:\KosenMapLocal\app\.env。desktop-local.ps1 setup が新しく作る)。本番の名前も書かない。
+
+services:
+  reverse-proxy:
+    restart: "no"
+    # 80 番は出さない: この PC は Windows が 80 を予約していて(netsh int ipv4 show excludedportrange。System が待ち受け)
+    # bind が断られた(2026-11-24)。手元では 80 は HTTPS への転送だけなので要らない。https:// で開く
+    ports: !override
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:8025:8025"
+    networks:
+      edge:
+        aliases:
+          - ${KM_DOMAIN:?KM_DOMAIN を .env に書くこと(desktop-local.ps1 setup)}
+          - auth.${KM_DOMAIN:?}
+          - ${KM_ADMIN_DOMAIN:-${KM_DOMAIN:?}}
+          - html.${KM_DOMAIN:?}
+          - share.${KM_DOMAIN:?}
+          - webview.${KM_DOMAIN:?}
+          - jinro.${KM_DOMAIN:?}
+          - acsess.${KM_DOMAIN:?}
+  postgres:
+    restart: "no"
+  logto:
+    restart: "no"
+  mariadb:
+    restart: "no"
+  phpmyadmin:
+    restart: "no"
+  web:
+    restart: "no"
+    # Windows のフォルダを差し込むと、中ではファイルの持ち主と権限が本物どおりにならない(持ち主は root・権限は 777)。
+    # lib/logto-management.php は「自分の持ち物で他人に権限の無いファイル」だけを信用するので、Management API の
+    # トークンを毎回捨てて取り直し、nginx の回数の制限(429)に当たった(2026-11-24)。守りは緩めず、
+    # cache だけを Linux 側の名前付きの置き場にする(持ち主は desktop-local.ps1 が www-data に直す。中のファイルは PHP が 0600 で作る)
+    volumes:
+      - type: volume
+        source: km-web-cache
+        target: /var/www/html/cache
+  mailpit:
+    restart: "no"
+  glances:
+    restart: "no"
+  jinro:
+    restart: "no"
+  jinro-cpu:
+    restart: "no"
+  web-relay:
+    restart: "no"
+  certbot:
+    restart: "no"
+  mailserver:
+    restart: "no"
+
+  # 4. PHP の curl は *.localhost を DNS に聞かず、必ず自分の 127.0.0.1 へつなぐ(RFC 6761。網の別名が効かない)。
+  #    2026-11-24 に local-logto-seed.php が auth.kosenmap.localhost:443 へ 0 ms で断られた。
+  #    そこで web と jinro の網の空間(network_mode: service:…)に中継を置き、127.0.0.1:443 を nginx の 443 へ流す。
+  #    TLS は解かずに通す(SNI も証明書も本物と同じ)。本番のコードと設定は変えない。手元だけ
+  web-loopback-443:
+    image: alpine/socat:1.8.0.3
+    restart: "no"
+    network_mode: "service:web"
+    depends_on: [web, reverse-proxy]
+    command: ["-d", "TCP-LISTEN:443,bind=127.0.0.1,fork,reuseaddr", "TCP:reverse-proxy:443"]
+    mem_limit: 32m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+  jinro-loopback-443:
+    image: alpine/socat:1.8.0.3
+    restart: "no"
+    network_mode: "service:jinro"
+    depends_on: [jinro, reverse-proxy]
+    command: ["-d", "TCP-LISTEN:443,bind=127.0.0.1,fork,reuseaddr", "TCP:reverse-proxy:443"]
+    mem_limit: 32m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+
+volumes:
+  km-web-cache: {}

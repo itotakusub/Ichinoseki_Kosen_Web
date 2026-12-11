@@ -1254,7 +1254,7 @@ function km_guide_plan(array $catalog, array $classification, ?callable $resolve
         $found = km_guide_rank_by_relevance($relevanceItems, $scores, KM_GUIDE_RELEVANCE_MIN, $wide ? 50 : KM_GUIDE_CARD_MAX);
         if ($found !== []) {
             $situation = '登録されている店・場所の中から、質問と関係のあるものを、関係の率(データの「質問との関係」)の高い順に選びました。'
-                . '率が 80% 未満のものは「関係がありそうなもの」として控えめに紹介してください。カードの「地図で見る」で場所を、「経路」で行き方を出せます(まだ経路は出していません)';
+                . '率が 80% 未満のものは「関係がありそうなもの」として控えめに紹介してください。カードの「地図で見る」で場所を、「目的地にする」で行き方を出せます(まだ経路は出していません)';
         } else {
             $situation = $intent === 'other'
                 ? '店・場所・経路の質問ではないか、登録されている中に関係のあるものがありませんでした。地図の案内でできること(店・場所・行き方を聞ける)を短く伝えてください'
@@ -1280,7 +1280,7 @@ function km_guide_plan(array $catalog, array $classification, ?callable $resolve
         if ($found === [] && $classification['keywords'] !== []) {
             $found = array_values(array_filter([$guess($catalog['places'], $joined($classification['keywords']))]));
         }
-        $situation = $found === [] ? '登録されている場所の中に見つかりませんでした' : '登録されている場所から探しました。カードの「地図で見る」で場所を、「経路」で行き方を出せます(まだ経路は出していません)';
+        $situation = $found === [] ? '登録されている場所の中に見つかりませんでした' : '登録されている場所から探しました。カードの「地図で見る」で場所を、「目的地にする」で行き方を出せます(まだ経路は出していません)';
     } else {
         // 関係の無い話(2026-10-30、振り返りのフェーズ 4 の 4「関係ない話には、案内の話へ戻す」)
         $situation = '店・場所・経路の質問ではありませんでした。雑談や会場と関係の無い質問には答えず、地図の案内でできること(店・場所・行き方を聞ける)を短く伝えて、案内の話へ戻してください';

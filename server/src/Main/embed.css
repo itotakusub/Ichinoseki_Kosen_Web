@@ -133,6 +133,39 @@ html, body.km-embed {
     }
 }
 
+/* イベントモードの間(2026-11-14。公開ページ styles.css の .km-node-event / .km-node-unrelated・.km-closure-mark と同じ見た目) */
+.km-embed-node-event svg path {
+    stroke: #dc2626;
+    stroke-width: 3.5px;
+    paint-order: stroke;
+}
+.km-embed-node-event svg {
+    filter: drop-shadow(0 0 1px #ffffff) drop-shadow(0 1px 2px rgba(15, 23, 42, 0.35));
+}
+.leaflet-tooltip.km-embed-label-event {
+    border: 3px solid #dc2626;
+    box-shadow: 0 0 0 1.5px #ffffff, 0 1px 2px rgba(15, 23, 42, 0.18);
+}
+/* 関係ない地点は 55% 透かす。Leaflet は札に opacity: 0.9 を要素へ直接書くので !important */
+.km-embed-node-unrelated {
+    opacity: 0.45;
+}
+.leaflet-tooltip.km-embed-label-unrelated {
+    opacity: 0.45 !important;
+}
+.leaflet-tooltip.km-embed-closure-mark {
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #dc2626;
+    font-weight: 900;
+    font-size: 14px;
+}
+.leaflet-tooltip.km-embed-closure-mark::before {
+    display: none;
+}
+
 .km-embed-popup {
     display: flex;
     flex-direction: column;
@@ -142,6 +175,11 @@ html, body.km-embed {
 .km-embed-popup-kind {
     color: #4b5563;
     font-size: 12px;
+}
+.km-embed-popup-closed {
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 700;
 }
 
 /* 使えないとき・非公開のとき */

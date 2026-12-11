@@ -306,6 +306,42 @@ function km_staff_request_latest(PDO $pdo, string $userId): ?array
     return ['id' => (int) $row['id'], 'status' => (string) $row['status'], 'note' => (string) $row['note'], 'createdAtEpoch' => (int) $row['c']];
 }
 
+/**
+ * その人のいちばん新しい申請の状態(行が無ければ null)。**公開ページの経路用なので表を作らない。**
+ * 読めなければ例外のまま投げる —— 呼ぶ側は「教職員にしない」に倒す(2026-11-19)。
+ *
+ * 教職員の印は、これが 'approved' **かつ** ID トークンにロールがあるときだけ立てる。
+ * 表だけでは教職員にしない。表は「取り直すきっかけ」と「取り消しをすぐ効かせる条件」にだけ使う。
+ */
+function km_staff_request_latest_status(PDO $pdo, string $userId): ?string
+{
+    $stmt = $pdo->prepare('SELECT status FROM km_staff_requests WHERE user_id = ? ORDER BY id DESC LIMIT 1');
+    $stmt->execute([$userId]);
+    $status = $stmt->fetchColumn();
+
+    return is_string($status) ? $status : null;
+}
+
+/** 無理な取り直しの間隔(秒)。承認済みなのに Logto にロールが無いときも、問い合わせ続けない */
+const KM_STAFF_REFRESH_INTERVAL = 60;
+
+/**
+ * ID トークンを無理に取り直してよいか(1 セッションにつき $interval 秒に 1 回)。true なら時刻を書き換える。
+ * **DB を使わない**(scripts/check.php が試す)。
+ *
+ * @param array<string, mixed> $session $_SESSION
+ */
+function km_staff_refresh_due(array &$session, int $now, int $interval = KM_STAFF_REFRESH_INTERVAL): bool
+{
+    $last = $session['km_staff_refresh_at'] ?? 0;
+    if (is_int($last) && $last > 0 && $now - $last < $interval) {
+        return false;
+    }
+    $session['km_staff_refresh_at'] = $now;
+
+    return true;
+}
+
 /** 未処理の件数(管理画面のサイドバーに出す)。表が無ければ 0。 */
 function km_staff_requests_pending_count(PDO $pdo): int
 {

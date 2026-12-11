@@ -13,6 +13,7 @@ declare(strict_types=1);
  *   /s/<番号>/[v<版>/]…  サーバーに保存したもの(持ち主だけ)
  *   /t/<番号>/…          一時フォルダのもの(上げたブラウザだけ)
  *   /l/<番号>/…          ローカル(Service Worker が答える。ここへ来たら「このブラウザにありません」)
+ *   /md/<slug>/…・/_md/… Markdown の記事(段 22。lib/md-view.php。管理画面から上げたもの・記事ごとの公開範囲)
  *   /bridge.html・/bridge.js・/sw.js  ローカルの仕組み(src/html-host/)
  *   /robots.txt          検索に載せない
  *   /                    道具のページへ
@@ -201,6 +202,12 @@ if ($uriPath === '/auth') {
     km_html_viewer_cookie_set($token);
     header('Location: ' . $ticket['to'], true, 303);
     exit;
+}
+
+// Markdown の記事(段 22。2026-11-25)。中身は lib/md-view.php(見せる側と同じく、本体のセッションは読まない)
+if (str_starts_with($uriPath, '/md/') || str_starts_with($uriPath, '/_md/')) {
+    require_once __DIR__ . '/lib/md-view.php';
+    km_md_view_main($uriPath, $query, $appOrigin);
 }
 
 $route = km_html_parse_view_path($uriPath);

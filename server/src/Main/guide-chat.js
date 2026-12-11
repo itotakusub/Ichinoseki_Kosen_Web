@@ -3,7 +3,7 @@
  *
  * 左下の「💬 案内」で左の引き出し(Main/km-sheet.js)にチャットを開く。質問は api/guide-chat.php へ送り、
  * 返ってきた答えの文と、**サーバーが登録から作ったカード**を出す(カードは LLM の文からは作らない)。
- * カードの「地図で見る」は今の地図の詳細(kmOpenNode / kmOpenPoi)、「経路」は今の経路の案内(setAsLocation)。
+ * カードの「地図で見る」は今の地図の詳細(kmOpenNode / kmOpenPoi)、「目的地にする」は今の経路の案内(setAsLocation)。
  * 経路そのものはブラウザの dijkstra.js が引く(地図の案内と同じ)。
  *
  * 出すのは、管理画面「案内チャット」で選んだテスト用アカウントで開いたときだけ(index.php が読み込みを決める)。
@@ -156,7 +156,8 @@
         });
         actions.appendChild(look);
         if (card.nodeId && typeof window.setAsLocation === 'function') {
-            const route = el('button', 'primary-btn', '経路');
+            // 地図の詳しい情報のボタンと同じ名前(段 9-2。11-23 まで「経路」)
+            const route = el('button', 'primary-btn', '目的地にする');
             route.type = 'button';
             route.addEventListener('click', () => {
                 if (typeof window.kmClearRouteEnds === 'function') window.kmClearRouteEnds();
@@ -339,7 +340,7 @@
             if (history.length > 2) history.shift();
             (Array.isArray(data.cards) ? data.cards : []).forEach((card) => log.appendChild(cardFor(card)));
             if (data.route) {
-                const go = el('button', 'primary-btn km-guide-route', data.route.from ? '地図に経路を出す' : '目的地にして出発地を選ぶ');
+                const go = el('button', 'primary-btn km-guide-route', data.route.from ? '地図に経路を出す' : '目的地にする');
                 go.type = 'button';
                 go.addEventListener('click', () => showRoute(data.route));
                 log.appendChild(go);

@@ -52,8 +52,13 @@ $origin = km_site_url(null, '');
 /*
  * ---- 印刷のページ(?print=1)----
  * 管理画面の枠(横の一覧・上の帯)を付けない 1 枚のページ。A4 に 3 列 × 4 段
+ *
+ * 2026-11-23(地図の検証 #49): 用紙を A4 に決めた(@page)。選んだのが 1〜2 個なら A4 いっぱいの大きなカードにする
+ * (1 個は QR 160mm・2 個は 1 枚に 2 つで 110mm)。左上に小さなカードが 1 枚あるだけで、少し離れると 640×480 のカメラでは読めなかった
  */
 if (($_GET['print'] ?? '') === '1' && $selected !== []) {
+    $kmBig = count($selected) <= 2;
+    $kmSheetClass = 'sheet' . ($kmBig ? ' big' : '') . (count($selected) === 1 ? ' one' : '');
     $byId = [];
     foreach ($candidates as $floor => $list) {
         foreach ($list as $node) {
@@ -77,6 +82,16 @@ if (($_GET['print'] ?? '') === '1' && $selected !== []) {
         .floor { font-size: 10pt; margin: 0; }
         .hint { font-size: 8pt; color: #475569; margin: 2mm 0 0; }
         .url { font: 8pt ui-monospace, monospace; color: #475569; margin: 2mm 0 0; overflow-wrap: anywhere; user-select: all; }
+        @page { size: A4; margin: 10mm; }
+        /* 1〜2 個のときの大きなカード(検証 #49)。2 個は A4 の上下に 1 つずつ */
+        .sheet.big { grid-template-columns: 1fr; gap: 6mm; }
+        .sheet.big .card { padding: 6mm; }
+        .sheet.big .card svg { width: 110mm; height: 110mm; }
+        .sheet.big.one .card svg { width: 160mm; height: 160mm; }
+        .sheet.big .title { font-size: 16pt; }
+        .sheet.big .name { font-size: 24pt; }
+        .sheet.big .floor { font-size: 15pt; }
+        .sheet.big .hint { font-size: 11pt; }
         @media print { .bar, .url { display: none; } .sheet { padding: 0; } }
     </style>
 </head>
@@ -86,7 +101,7 @@ if (($_GET['print'] ?? '') === '1' && $selected !== []) {
         <a href="./map-here-qr.php">選び直す</a>
         <span><?= count($selected) ?> 個</span>
     </div>
-    <div class="sheet">
+    <div class="<?= km_e($kmSheetClass) ?>">
         <?php foreach ($selected as $id): ?>
             <?php $node = $byId[$id]; $url = km_here_qr_url($origin, $id); if ($url === null) { continue; } ?>
             <div class="card">
@@ -125,7 +140,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div>
                 校内の壁や柱に貼る QR を印刷します。来場者がスマホのカメラで読むと、その場所を「今いる場所」にした地図が開き、
                 そこから行き先までの道順を出せます(Website は現在地を測れないため)。案内チャットの「現在地から」にも使います。<br>
-                貼る場所の地点を選んで「印刷用に並べる」を押してください(1 回に <?= KM_HERE_QR_MAX ?> 個まで。A4 に 12 個)。
+                貼る場所の地点を選んで「印刷用に並べる」を押してください(1 回に <?= KM_HERE_QR_MAX ?> 個まで。A4 に 12 個。1〜2 個だけ選ぶと A4 いっぱいの大きな QR になり、離れた所からでも読めます)。
                 QR の中身は <code><?= km_e($origin) ?>/?here=…</code> です。同じ URL を NFC のシールに書けば、かざすだけでも開きます
                 (印刷のページの画面に URL を出します。印刷には出ません)。
               </div>

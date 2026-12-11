@@ -229,6 +229,26 @@ function logto_require_principal(): array
 
 function logto_principal(bool $required): ?array
 {
+    /*
+     * **ログイン API キーの札**(2026-11-28、段 27-2b。lib/login-keys.php)。`kmt_` で始まる Bearer は Logto の JWT ではないので、
+     * JWT を確かめる前に分ける。札は端末の生体認証の署名と引き換えに 1 時間だけ出したもの。OFF・止めたキー・期限切れは通さない。
+     * Logto の停止の確かめ(km_logto_user_is_suspended)は通さない(Logto の利用者ではない)
+     */
+    $earlyToken = logto_bearer_token_or_null();
+    if ($earlyToken !== null && str_starts_with($earlyToken, 'kmt_')) {
+        require_once __DIR__ . '/lib/login-keys.php';
+        $keyPrincipal = null;
+        try {
+            $keyPrincipal = km_login_key_token_principal(km_db(), $earlyToken);
+        } catch (Throwable $exception) {
+            error_log('KosenMap login key: token check failed: ' . $exception->getMessage());
+        }
+        if ($keyPrincipal === null && $required) {
+            respond(['success' => false, 'message' => 'API キーのログインの期限が切れたか、止められています。アプリを開き直してください。'], 401);
+        }
+        return $keyPrincipal;
+    }
+
     $autoload = __DIR__ . '/vendor/autoload.php';
     if (!is_file($autoload)) {
         error_log('KosenMap Logto JWT dependency is not installed. Run composer install in php/.');

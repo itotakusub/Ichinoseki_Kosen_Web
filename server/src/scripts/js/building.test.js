@@ -26,10 +26,11 @@ function extract(name) {
 }
 
 // floorImages は app.js の中の変数(階 → 画像の URL)。**在る階だけ「中へ」を出す**
-const sandbox = { graphData: { nodes: {} }, floorImages: {} };
+// window.KmI18n は英語の画面の目印(段 8-6 の englishBuildingFloorLabel)。ふだんは日本語
+const sandbox = { graphData: { nodes: {} }, floorImages: {}, window: {} };
 vm.createContext(sandbox);
 vm.runInContext(
-    extract('normalizeBuildingText') + '\n' + extract('plainFloorLabel') + '\n' + extract('buildingFloorLinksFor')
+    extract('normalizeBuildingText') + '\n' + extract('plainFloorLabel') + '\n' + extract('englishBuildingFloorLabel') + '\n' + extract('buildingFloorLinksFor')
         + '\n' + extract('facilityFloorLinks') + '\n;0;',
     sandbox,
     { filename: 'app.js (building)' }
@@ -133,6 +134,20 @@ check('建物の階の押す文字は名前', ['萩友会館 1F', '萩友会館 
 sandbox.graphData.nodes.dormHall = { floor: 'outside', type: 'facility', name: '寮食堂' };
 check('寮食堂に萩友会館の階は出さない', [], sandbox.facilityFloorLinks(sandbox.graphData.nodes.dormHall));
 check('階の呼び名: 外・数字・建物の階', ['外', '3F', '萩友会館 2F'], ['outside', '3', 'bldg_hagitomo_2f'].map(sandbox.plainFloorLabel));
+// 段 8-6(再検証 #25): 英語の画面では建物の地点の英語の名前 + 階。当たる建物が無ければ元の名前
+sandbox.window.KmI18n = { lang: 'en' };
+sandbox.graphData.nodes.hallEn = { floor: 'outside', type: 'facility', name: 'Shuyu Hall', nameJa: '萩友会館（食堂・保健室）' };
+check('英語の画面の建物の階の呼び名', ['Shuyu Hall 2F', '3F'], ['bldg_hagitomo_2f', '3'].map(sandbox.plainFloorLabel));
+// 本番で確かめて足した: 名前の頭(「化学工学実習工場 idemitsu ミライチ」)・括弧の中(「メディアセンター（図書館）」)でも当てる
+sandbox.graphData.buildingFloors.push({ id: 'bldg_chem_shop', label: '化学工学実習工場' }, { id: 'bldg_library_1f', label: '図書館 1F' });
+sandbox.graphData.nodes.chemEn = { floor: 'outside', type: 'facility', name: 'Chemical Engineering Practice Factory', nameJa: '化学工学実習工場 idemitsu ミライチ' };
+sandbox.graphData.nodes.libEn = { floor: 'outside', type: 'facility', name: 'Media Center (Library)', nameJa: 'メディアセンター（図書館）' };
+check('英語の画面の建物の階の呼び名(名前の頭・括弧の中)', ['Chemical Engineering Practice Factory', 'Media Center (Library) 1F'], ['bldg_chem_shop', 'bldg_library_1f'].map(sandbox.plainFloorLabel));
+// 本番で確かめて直した: 英語の画面(name が英語・nameJa が日本語)でも建物の階に結ぶ。押す文字も英語
+const hallEnLinks = sandbox.facilityFloorLinks(Object.assign({}, sandbox.graphData.nodes.hall, { name: 'Shuyu Hall', nameJa: sandbox.graphData.nodes.hall.name }));
+check('英語の画面でも建物の階に結ぶ(日本語の名前で当てる)', ['bldg_hagitomo_1f', 'bldg_hagitomo_2f'], hallEnLinks.map((l) => l.floor));
+check('英語の画面の押す文字は英語の建物名 + 階', ['Shuyu Hall 1F', 'Shuyu Hall 2F'], hallEnLinks.map((l) => l.label));
+sandbox.window.KmI18n = { lang: 'ja' };
 heading('building: ラベルの重なり');
 /*
  * ずらす・隠すの判定。**2px の余白**を持たせてある —— ちょうど接している程度は

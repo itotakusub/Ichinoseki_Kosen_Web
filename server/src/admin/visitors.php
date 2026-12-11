@@ -261,9 +261,42 @@ require __DIR__ . '/_inc/partials/page-header.php';
               ], 'col-12', false, static function (): void {
                   ?>
                   <span class="text-body-secondary fs-7" data-km-vs="cfWafListSub"></span>
-                  <button type="button" class="btn btn-sm btn-outline-success" id="km-visitors-export-waf" title="いま読んでいる期間の止めた記録(5000 件まで)を CSV に書き出す">
+                  <button type="button" class="btn btn-sm btn-outline-success" id="km-visitors-export-waf" title="いま読んでいる期間の止めた記録を全部 CSV に書き出す(5000 件ずつ続きを読む)">
                     <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>
                     <span data-i18n="page.visitors.exportWaf">止めた記録を CSV に</span>
+                  </button>
+                  <?php
+              }, true);
+              ?>
+            </div>
+
+            <?php
+            // 攻撃文の入った要求(2026-12-05、利用者「${jndi: などを入れる UA を Website で抽出できるように」)。
+            // 中身は assets/js/visitors-attacks.js(攻撃文の記録・訪問の記録・Cloudflare で止めた記録から拾う)
+            ?>
+            <p class="fs-7 text-body-secondary mb-2"><i class="bi bi-bug me-1" aria-hidden="true"></i><span data-i18n="page.visitors.attacksNote">${(Log4Shell など)・() {(Shellshock)・&lt;script・union select・../・/etc/passwd・cmd.exe・wget/curl の URL が、端末の名乗り(UA)か URL に入った要求です。攻撃文の記録(全部のページ・クエリつき。2026-12-05 の配備から)・訪問の記録(公開のページ)・Cloudflare で止めた記録から拾います。お試し・共有・サインインの戻り・中継のページはクエリに秘密が乗るので、攻撃文の記録には書きません。</span></p>
+            <div class="row">
+              <?php
+              $table('attacks', 'page.visitors.attacks', '攻撃文の入った要求(UA・URL。新しい順・200 件まで)', [
+                  ['page.visitors.colTime', '時刻'],
+                  ['page.visitors.colSource', '出どころ'],
+                  ['page.visitors.colAttackKind', '種類'],
+                  ['page.visitors.colIp', 'IP'],
+                  ['page.visitors.colPlace', '場所'],
+                  ['page.visitors.colAttackUrl', 'ホスト・URL'],
+                  ['page.visitors.colAttackStatus', '状態・処置'],
+                  ['page.visitors.colUa', '端末'],
+              ], 'col-12', false, static function (): void {
+                  ?>
+                  <span class="text-body-secondary fs-7" data-km-vs="attacksSub"></span>
+                  <select class="form-select form-select-sm w-auto" id="km-visitors-attack-where" aria-label="当たった所">
+                    <option value="all" selected data-i18n="page.visitors.attackWhereAll">UA と URL</option>
+                    <option value="ua" data-i18n="page.visitors.attackWhereUa">UA だけ</option>
+                    <option value="url" data-i18n="page.visitors.attackWhereUrl">URL だけ</option>
+                  </select>
+                  <button type="button" class="btn btn-sm btn-outline-success" id="km-visitors-export-attacks" title="いま読んでいる期間の攻撃文の入った要求を全部 CSV に書き出す(上の選び方のとおり)">
+                    <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>
+                    <span data-i18n="page.visitors.exportAttacks">攻撃文を CSV に</span>
                   </button>
                   <?php
               }, true);
@@ -334,5 +367,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <script src="<?= km_e(km_asset('./assets/js/visitors-world.js')) ?>"></script>
         <script src="<?= km_e(km_asset('./assets/js/visitors-threats.js')) ?>"></script>
         <script src="<?= km_e(km_asset('./assets/js/visitors-cloudflare.js')) ?>"></script>
+        <script src="<?= km_e(km_asset('./assets/js/visitors-attacks.js')) ?>"></script>
         <script src="<?= km_e(km_asset('./assets/js/visitors.js')) ?>"></script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

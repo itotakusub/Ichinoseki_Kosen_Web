@@ -17,6 +17,12 @@
        **同じ版(タグ)のまま中身だけ新しくする。** 一覧から番号で選ぶ
     3. Logto を次の版へ上げる(控え → 新しい像 → 移行の一覧 → 移行 → 立て直す)
     4. いまの様子を見る(読むだけ)
+    5. Trivy の修正版を当てる —— 週 1 回の検査(host-image-scan.sh)で「直る版のある HIGH・CRITICAL」が残った
+       イメージを並べ、同じ版の新しい中身(★)・本番だけ古いもの(☆)を当てる。web はキャッシュなしで作り直す
+       (2026-11-15、利用者の指示)。当て方は 2 と同じ(控え → 配備 → 取る・作る → up -d → 見届ける)
+
+  phpMyAdmin は**ふだん止まっている**(host-pma-window.sh。トンネルの合図の間だけ動く)。入れ替えの up -d で一度起きるが、
+  見届けている間に見張りが止めるので、止まっていても失敗と数えない(Wait-Healthy の $OnDemandServices。2026-11-15)。
 
   守っている約束(docs/05):
     - **本番を変える前に必ず `yes` を打たせる。** 控えは deploy-to-host.ps1 -Backup が**配備の前に**取る。
@@ -29,7 +35,7 @@
   接続は deploy-to-host.ps1 と同じ(kmops@ito4.jp、鍵 ~\.ssh\km_ops。km-ssh.ps1)。
 
 .PARAMETER Choice
-  メニューを出さずに 1 つだけ行う: check / refresh / logto / status
+  メニューを出さずに 1 つだけ行う: check / refresh / logto / status / trivy
 
 .PARAMETER DryRun
   **繋がない・書き換えない・配備しない。** 新しい digest は仮の値にして、流れと書き換えの差分だけを見せる。
@@ -42,7 +48,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('', 'check', 'refresh', 'logto', 'status')]
+    [ValidateSet('', 'check', 'refresh', 'logto', 'status', 'trivy')]
     [string]$Choice = '',
     [switch]$DryRun,
     # 繋ぐホスト(本番)
@@ -77,10 +83,69 @@ $PinFiles = @(
     @{ Path = 'compose.yaml'; Kind = 'compose' }
     @{ Path = 'compose.vps.yaml'; Kind = 'compose' }
     @{ Path = 'docker/php/Dockerfile'; Kind = 'build'; Service = 'web' }
+    # 人狼ゲーム(段 16、2026-11-16)。土台は web と同じ digest
+    @{ Path = 'docker/jinro/Dockerfile'; Kind = 'build'; Service = 'jinro' }
+    # Web 中継(段 17、2026-11-19)。土台は python:3.13-slim(依存は requirements.txt のハッシュで固定)
+    @{ Path = 'docker/web-relay/Dockerfile'; Kind = 'build'; Service = 'web-relay' }
 )
 
 $LogtoRepo = 'ghcr.io/logto-io/logto'
+<#
+  **呼ばれたときだけ動くサービス**(2026-11-15、利用者の指摘「phpMyAdmin を停止している影響で最後の監査に失敗することがある」)。
+  phpMyAdmin はふだん止めておき、トンネルの合図の間だけ動かす(host-pma-window.sh を cron が 1 分ごと。2026-11-07)。
+  入れ替えの `up -d` は一度起こすが、見届けている間に見張りが止める —— 止める途中・止めたあとの exited は
+  (終わりの番号が 0 でなくても)故障ではない。**動いているのに unhealthy・再起動の繰り返し・dead だけを駄目と数え、待ちにも数えない**
+#>
+$OnDemandServices = @('phpmyadmin')
 $FakeDigest = 'sha256:' + ('0' * 63) + '1'
+
+<#
+  **版のタグで固定していて、系列のタグが無い像**(2026-12-06)。像の名前 → 版を出している GitHub のリポジトリ。
+  12-05 に glances の latest が Glances 5 になり、「修正版を当てる」が latest の新しい中身(= 5.0.0.1)を当てて、
+  起動しなくなった(引数と API が変わった)。動くタグ(latest・latest-debian)は**メジャー版ごと入れ替わる**ので、
+  版のタグ(4.5.10・v5.10.0・5.2.1-debian)に替えた(check.php が動くタグを断る)。
+  版のタグは中身が動かないので、ここで**同じメジャー版の新しい公開版**を探し、タグの版の部分だけ差し替えて当てる
+  (メジャー版は上げない。上げるときは手で計画する)
+#>
+$ReleaseWatch = @{
+    'nicolargo/glances' = 'nicolargo/glances'
+    'certbot/certbot'   = 'certbot/certbot'
+    'boky/postfix'      = 'bokysan/docker-postfix'
+}
+
+# 同じメジャー版のいちばん新しい正式版(draft・prerelease・rc などは外す)。聞けなければ $null
+function Get-SameMajorRelease([string]$GitHubRepo, [int]$Major) {
+    if ($DryRun) { return $null }
+    try {
+        $list = Invoke-RestMethod -Uri "https://api.github.com/repos/$GitHubRepo/releases?per_page=100" `
+            -Headers @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'kosenmap-update-containers' } -TimeoutSec 20
+    } catch {
+        return $null
+    }
+    $versions = foreach ($r in $list) {
+        if ($r.draft -or $r.prerelease) { continue }
+        if ("$($r.tag_name)" -match '^v?(\d+(?:\.\d+){2,3})$') {
+            $v = [version]$Matches[1]
+            if ($v.Major -eq $Major) { $v }
+        }
+    }
+    return @($versions | Sort-Object) | Select-Object -Last 1
+}
+
+<#
+  固定 1 つの「次の版」を返す(無ければ $null)。タグの形は `[v]版[-なにか]`。版の部分だけを差し替える:
+    nicolargo/glances:4.5.10 → 4.5.11 / certbot/certbot:v5.10.0 → v5.11.0 / boky/postfix:5.2.1-debian → 5.2.2-debian
+#>
+function Get-ReleaseBump($Pin) {
+    $name = $Pin.Ref.Substring(0, $Pin.Ref.LastIndexOf(':'))
+    $tag = $Pin.Ref.Substring($Pin.Ref.LastIndexOf(':') + 1)
+    if (-not $ReleaseWatch.ContainsKey($name)) { return $null }
+    if ($tag -notmatch '^(v?)(\d+(?:\.\d+){2,3})(-[A-Za-z0-9._-]+)?$') { return $null }
+    $prefix = $Matches[1]; $current = [version]$Matches[2]; $suffix = $Matches[3]
+    $latest = Get-SameMajorRelease $ReleaseWatch[$name] $current.Major
+    if ($null -eq $latest -or $latest -le $current) { return $null }
+    return [pscustomobject]@{ From = "$current"; To = "$latest"; NewRef = "${name}:$prefix$latest$suffix" }
+}
 
 # ---------------------------------------------------------------- 表示
 
@@ -223,7 +288,7 @@ for c in $(docker compose ps -a -q 2>/dev/null); do
   epoch=$(date -d "$created" +%s 2>/dev/null || echo 0)
   echo "KMRUN|${line%|*}|$epoch"
 done
-for f in docker/php/Dockerfile; do
+for f in docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile; do
   echo "KMMTIME|$f|$(stat -c %Y "$f" 2>/dev/null || echo 0)"
   grep -E '^(FROM|COPY .*--from=)' "$f" 2>/dev/null | sed "s#^#KMFILE|$f|#"
 done
@@ -567,14 +632,21 @@ done
     while ($true) {
         $rows = @(Invoke-WithRetry '様子の取得' { Invoke-KmSshStdin -Script $probe -TimeoutSec 60 }) |
             Where-Object { $_ -match '^[^|]+\|[^|]*\|[^|]*\|-?\d+$' }
-        $bad = @(); $waiting = @()
+        $bad = @(); $waiting = @(); $resting = @()
         foreach ($r in $rows) {
             $f = $r.Split('|')
+            if ($OnDemandServices -contains $f[0]) {
+                # 呼ばれたときだけ動くもの: 止まっていてよい。動いているのに壊れているときだけ駄目
+                if ($f[1] -eq 'restarting' -or $f[1] -eq 'dead' -or ($f[1] -eq 'running' -and $f[2] -eq 'unhealthy')) { $bad += $f[0] }
+                elseif ($f[1] -ne 'running') { $resting += $f[0] }
+                continue
+            }
             if ($f[1] -eq 'restarting' -or $f[2] -eq 'unhealthy' -or ($f[1] -eq 'exited' -and $f[3] -ne '0') -or $f[1] -eq 'dead') { $bad += $f[0] }
             elseif ($f[2] -eq 'starting' -or $f[1] -eq 'created') { $waiting += $f[0] }
         }
         if ($bad.Count -eq 0 -and $waiting.Count -eq 0) {
-            Write-Host "  全部起動しました($($rows.Count) 個)。" -ForegroundColor Green
+            $note = if ($resting.Count) { "。$($resting -join ' ') はふだん止めているもので、止まっていてよい" } else { '' }
+            Write-Host "  全部起動しました($($rows.Count) 個$note)。" -ForegroundColor Green
             return @()
         }
         if ((Get-Date) -ge $deadline) {
@@ -650,7 +722,13 @@ function Invoke-Refresh {
     $pins = @($all | Where-Object { -not $_.Untagged -and -not $_.IsLogto })
     if ($pins.Count -eq 0) { Write-Warn '  固定が見つかりません。'; return }
 
-    $digests = Get-RemoteDigests @($pins | ForEach-Object { $_.Ref } | Select-Object -Unique)
+    # 版のタグで固定したもの($ReleaseWatch)は、同じメジャー版の新しい公開版も探す(2026-12-06)
+    $bumps = @{}
+    foreach ($p in $pins) {
+        $b = Get-ReleaseBump $p
+        if ($b) { $bumps[$p.Ref] = $b }
+    }
+    $digests = Get-RemoteDigests @(@($pins | ForEach-Object { $_.Ref }) + @($bumps.Values | ForEach-Object { $_.NewRef }) | Select-Object -Unique)
     # 手元だけでなく**本番**とも比べる(手元を書き換えたまま止めた回のあとでも、未反映を見落とさない)
     $hostState = Get-HostState
 
@@ -658,19 +736,26 @@ function Invoke-Refresh {
     $n = 0
     foreach ($p in $pins) {
         $n++
+        $bump = $bumps[$p.Ref]
+        $bumpDigest = if ($bump) { "$($digests[$bump.NewRef])" } else { '' }
         $new = "$($digests[$p.Ref])"
         $onHost = Get-HostPinState $p $hostState
+        if ($bumpDigest -ne '') {
+            # 新しい版のタグがレジストリにある: タグごと書き換える(中身が同じタグのままの修正版より優先)
+            $rows += [pscustomobject]@{ No = $n; Pin = $p; NewRef = $bump.NewRef; NewDigest = $bumpDigest; State = 'new'; Bump = $bump }
+            continue
+        }
         $state = if ($new -ne '' -and $new -ne $p.Digest) { 'new' }
             elseif ($onHost.State -eq 'no') { 'pending' }
             elseif ($new -eq '') { 'unknown' }
             else { 'same' }
-        $rows += [pscustomobject]@{ No = $n; Pin = $p; NewDigest = $(if ($state -eq 'new') { $new } else { $p.Digest }); State = $state }
+        $rows += [pscustomobject]@{ No = $n; Pin = $p; NewRef = $p.Ref; NewDigest = $(if ($state -eq 'new') { $new } else { $p.Digest }); State = $state; Bump = $null }
     }
 
     Write-Host ''
     foreach ($r in $rows) {
         $mark = switch ($r.State) {
-            'new' { '★ 新しい中身あり' }
+            'new' { if ($r.Bump) { "★ 新しい版 $($r.Bump.From) → $($r.Bump.To)(同じメジャー版)" } else { '★ 新しい中身あり' } }
             'pending' { '☆ 手元は新しい・本番は古いまま' }
             'same' { '  変化なし(本番も同じ)' }
             default { '  聞けませんでした' }
@@ -691,6 +776,7 @@ function Invoke-Refresh {
 
     Write-Host ''
     $answer = Read-Host "  当てる番号をカンマで(Enter = ★☆ の全部 $(($candidates | ForEach-Object { $_.No }) -join ','), q = やめる)"
+    if ($null -eq $answer) { Write-Warn '  入力が読めないので、やめます。'; return }
     if ($answer.Trim() -eq 'q') { return }
     $chosen = @(if ($answer.Trim() -eq '') { $candidates } else {
         $nums = $answer -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ }
@@ -704,18 +790,33 @@ function Invoke-Refresh {
 
     # ☆(手元はもう新しい)は書き換えない。配備と入れ替えだけ行う
     $changes = @($chosen | Where-Object { $_.State -eq 'new' } |
-        ForEach-Object { [pscustomobject]@{ Pin = $_.Pin; NewRef = $_.Pin.Ref; NewDigest = $_.NewDigest } })
+        ForEach-Object { [pscustomobject]@{ Pin = $_.Pin; NewRef = $_.NewRef; NewDigest = $_.NewDigest } })
+    $pulls = @($chosen | Where-Object { $_.Pin.Kind -eq 'image' } | ForEach-Object { $_.Pin.Service } | Select-Object -Unique)
+    $builds = @($chosen | Where-Object { $_.Pin.Kind -eq 'build' } | ForEach-Object { $_.Pin.Service } | Select-Object -Unique)
+    Invoke-ApplyPins -Changes $changes -PullServices $pulls -BuildServices $builds
+}
+
+<#
+  選んだ固定を当てる(2 の「修正版」と 5 の「Trivy」で共通。2026-11-15 に Invoke-Refresh から切り出した)。
+  手元を書き換える → 検査と本番での確かめ → yes → 控えを取って配備 → 取る・作る → 全体の up -d → 見届ける。
+  $NoCache: 作り直すときにキャッシュを使わない(apt で入れるパッケージも新しくする。Trivy の OS のパッケージ向け)
+#>
+function Invoke-ApplyPins($Changes, [string[]]$PullServices = @(), [string[]]$BuildServices = @(), [switch]$NoCache, [switch]$AfterTrivy) {
+    $changes = @($Changes)
     Write-Step '手元のファイルを書き換える'
     if ($changes.Count -gt 0) { Show-Changes $changes } else { Write-Host '  書き換えるものはありません(手元はもう新しい)。' }
     $backup = Set-PinLines $changes
 
     if (-not (Confirm-ReadyToDeploy $backup)) { return }
 
-    $pullServices = @($chosen | Where-Object { $_.Pin.Kind -eq 'image' } | ForEach-Object { $_.Pin.Service } | Select-Object -Unique)
-    $buildServices = @($chosen | Where-Object { $_.Pin.Kind -eq 'build' } | ForEach-Object { $_.Pin.Service } | Select-Object -Unique)
+    $pullServices = @($PullServices | Where-Object { $_ })
+    $buildServices = @($BuildServices | Where-Object { $_ })
+    # 人狼の CPU(jinro-cpu。段 16-8)は jinro と同じ Dockerfile。jinro を作り直すときは一緒に作り直す(古い土台のまま残さない)
+    if ($buildServices -contains 'jinro' -and $buildServices -notcontains 'jinro-cpu') { $buildServices += 'jinro-cpu' }
+    $buildFlags = if ($NoCache) { '--pull --no-cache' } else { '--pull' }
     $what = @()
     if ($pullServices.Count) { $what += "取り直す: $($pullServices -join ' ')" }
-    if ($buildServices.Count) { $what += "作り直す: $($buildServices -join ' ')" }
+    if ($buildServices.Count) { $what += "作り直す: $($buildServices -join ' ')$(if ($NoCache) { '(キャッシュなし)' })" }
 
     if (-not (Confirm-Yes "本番で控えを取ってから配備し、入れ替えます($($what -join ' / '))。数十秒止まるサービスがあります")) {
         $keep = Read-Host '  やめました。手元の書き換えを元に戻しますか? (Enter = 戻す / n = 残す)'
@@ -734,7 +835,7 @@ function Invoke-Refresh {
     if ($pullServices.Count -and -not (Invoke-HostWithRetry "docker compose pull $($pullServices -join ' ')")) {
         Invoke-Recover $backup; return
     }
-    if ($buildServices.Count -and -not (Invoke-HostWithRetry "docker compose build --pull $($buildServices -join ' ')")) {
+    if ($buildServices.Count -and -not (Invoke-HostWithRetry "docker compose build $buildFlags $($buildServices -join ' ')")) {
         Invoke-Recover $backup; return
     }
     # **1 つだけの up -d にしない**(depends_on が評価されない)
@@ -743,6 +844,147 @@ function Invoke-Refresh {
     if ($bad.Count -gt 0) { Invoke-Recover $backup -AfterUp -BuildServices $buildServices; return }
     [void](Invoke-Host 'docker compose ps' -AllowFailure)
     Show-AfterChecklist
+    if ($AfterTrivy) {
+        Write-Host ''
+        Write-Host '  検査の結果は次の検査まで古いままです(cron が毎週日曜 4:47)。すぐ確かめるなら、km で:' -ForegroundColor Cyan
+        Write-Host "    sudo sh $RemotePath/scripts/host-image-scan.sh --path $RemotePath"
+        Write-Host '  (--notify を付けなければメールは送らない)。結果は管理画面のタスクマネージャー「イメージの検査」にも出ます。'
+    }
+}
+
+# ---------------------------------------------------------------- 5. Trivy の修正版
+
+<#
+  本番の検査の結果(host-image-scan.sh が置く run/hoststats/image-scan.json。kmops でも読める)。無ければ $null。
+  試し(-DryRun)では、手元の固定ごとに仮の結果を作る。
+#>
+function Get-ImageScan {
+    if ($DryRun) {
+        $fake = { param($img) [pscustomobject]@{ image = $img; status = 'ok'; critical = 1; high = 2; criticalFixable = 1; highFixable = 1; osVulns = 1
+                top = @([pscustomobject]@{ id = 'CVE-0000-0000'; severity = 'CRITICAL'; pkg = 'example'; installed = '1.0'; fixed = '1.1' }) } }
+        $images = @(Get-Pins | Where-Object { $_.Kind -eq 'image' } | ForEach-Object { & $fake "$($_.Ref)@$($_.Digest)" }) + @(& $fake 'kosenmap-web')
+        return [pscustomobject]@{ generatedAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); trivy = '(試し)'; dbUpdatedAt = ''; failed = 0; images = $images }
+    }
+    Connect-Host
+    $out = Invoke-WithRetry '検査の結果の取得' { Invoke-KmSshStdin -Script "cat $RemotePath/run/hoststats/image-scan.json 2>/dev/null || echo KMNOSCAN" -TimeoutSec 60 }
+    $text = (@($out) -join "`n").Trim()
+    if ($text -eq '' -or $text -eq 'KMNOSCAN') { return $null }
+    try { return ($text | ConvertFrom-Json) } catch { throw '本番の検査の結果(run/hoststats/image-scan.json)を読めませんでした。' }
+}
+
+function Invoke-TrivyFix {
+    Write-Step 'Trivy の修正版を当てる(直る版のある HIGH・CRITICAL が残ったイメージ)'
+    $scan = Get-ImageScan
+    if ($null -eq $scan) {
+        Write-Warn '  本番に検査の結果がありません(run/hoststats/image-scan.json)。'
+        Write-Host "  km で sudo sh $RemotePath/scripts/host-image-scan.sh --path $RemotePath を走らせてから、もう一度選んでください。"
+        return
+    }
+    $when = [DateTimeOffset]::FromUnixTimeSeconds([long]$scan.generatedAt).ToLocalTime()
+    Write-Host "  検査: $($when.ToString('yyyy-MM-dd HH:mm'))(Trivy $($scan.trivy)・DB $($scan.dbUpdatedAt))"
+    if (((Get-Date) - $when.LocalDateTime).TotalDays -gt 8) {
+        Write-Warn '  検査が 8 日より古いです(cron が止まっていないか、上の km のコマンドで調べ直してから選ぶのが確か)。'
+    }
+    $fixable = @($scan.images | Where-Object { ([int]$_.criticalFixable + [int]$_.highFixable) -gt 0 })
+    if ($fixable.Count -eq 0) { Write-Host ''; Write-Host '  直る版のある HIGH・CRITICAL はありません。' -ForegroundColor Green; return }
+
+    $pins = @(Get-Pins)
+    $buildPins = @($pins | Where-Object { $_.Kind -eq 'build' -and -not $_.Untagged })
+    # 聞く相手: 検査に出たイメージの固定と、ビルドの土台(タグの無い固定と Logto は聞かない)
+    $askRefs = @()
+    foreach ($img in $fixable) {
+        $ref = "$($img.image)" -replace '@.*$', ''
+        $askRefs += @($pins | Where-Object { $_.Kind -eq 'image' -and $_.Ref -eq $ref -and -not $_.Untagged -and -not $_.IsLogto } | ForEach-Object { $_.Ref })
+    }
+    $askRefs += @($buildPins | ForEach-Object { $_.Ref })
+    $digests = Get-RemoteDigests @($askRefs | Select-Object -Unique)
+    $hostState = Get-HostState
+
+    $rows = @()
+    $n = 0
+    foreach ($img in $fixable) {
+        $n++
+        $image = "$($img.image)"
+        $row = [pscustomobject]@{ No = $n; Image = $image; Scan = $img; Name = $image; State = 'unknown'; Changes = @(); Pull = @(); Build = @(); Note = '' }
+        if ($image -match '^(.+)@(sha256:[0-9a-f]{64})$') {
+            $ref = $Matches[1]; $scanned = $Matches[2]
+            $pin = @($pins | Where-Object { $_.Kind -eq 'image' -and $_.Ref -eq $ref }) | Select-Object -First 1
+            if (-not $pin) {
+                $row.State = 'info'; $row.Note = '手元の compose に同じ名前:タグが無い(版を変えた?)。次の検査で確かめる'
+            } else {
+                $row.Name = $pin.Name
+                if ($pin.Untagged) { $row.State = 'info'; $row.Note = 'タグの無い固定(上げ先が分からないので、ここでは上げない)' }
+                elseif ($pin.IsLogto) { $row.State = 'info'; $row.Note = '版を上げて直す(メニューの 3)。同じ版の中身は変わらない' }
+                else {
+                    $new = "$($digests[$pin.Ref])"
+                    $onHost = Get-HostPinState $pin $hostState
+                    if ($new -ne '' -and $new -ne $pin.Digest) {
+                        $row.State = 'new'; $row.Changes = @([pscustomobject]@{ Pin = $pin; NewRef = $pin.Ref; NewDigest = $new }); $row.Pull = @($pin.Service)
+                    } elseif ($onHost.State -eq 'no') {
+                        $row.State = 'pending'; $row.Pull = @($pin.Service)
+                    } elseif ($scanned -ne $pin.Digest) {
+                        $row.State = 'info'; $row.Note = '検査のあとに入れ替え済み。次の検査で確かめる'
+                    } elseif ($new -eq '') {
+                        $row.State = 'info'; $row.Note = 'レジストリに聞けませんでした'
+                    } else {
+                        $row.State = 'info'; $row.Note = '同じ版の新しい中身はまだ無い(上流待ち。版を上げるなら compose を手で)'
+                    }
+                }
+            }
+        } elseif ($image -match '-([A-Za-z0-9_]+)$' -and @($buildPins | Where-Object { $_.Service -eq $Matches[1] }).Count -gt 0) {
+            # ビルドするもの(web): 土台の digest を上げ、キャッシュなしで作り直す(apt で入れるパッケージも新しくなる)
+            $service = $Matches[1]
+            $row.Name = "$service(作り直す)"
+            foreach ($bp in @($buildPins | Where-Object { $_.Service -eq $service })) {
+                $new = "$($digests[$bp.Ref])"
+                if ($new -ne '' -and $new -ne $bp.Digest) { $row.Changes += [pscustomobject]@{ Pin = $bp; NewRef = $bp.Ref; NewDigest = $new } }
+            }
+            $row.Build = @($service)
+            $row.State = if ($row.Changes.Count -gt 0) { 'new' } else { 'rebuild' }
+        } else {
+            $row.State = 'info'; $row.Note = '手元の固定と結び付けられません'
+        }
+        $rows += $row
+    }
+
+    Write-Host ''
+    foreach ($r in $rows) {
+        $mark = switch ($r.State) {
+            'new' { '★ 新しい中身あり' }
+            'pending' { '☆ 手元は新しい・本番は古いまま' }
+            'rebuild' { '◇ 土台は同じ。キャッシュなしで作り直す' }
+            default { "  $($r.Note)" }
+        }
+        $color = if ($r.State -eq 'info') { 'Gray' } else { 'Yellow' }
+        $counts = 'CRITICAL {0}/{1}・HIGH {2}/{3}' -f $r.Scan.criticalFixable, $r.Scan.critical, $r.Scan.highFixable, $r.Scan.high
+        Write-Host ("  [{0,2}] {1,-26} {2,-26} {3}" -f $r.No, $r.Name, $counts, $mark) -ForegroundColor $color
+        # 同じパッケージは 1 つにまとめる(CVE ごとに行があるので重なる)
+        $top = @($r.Scan.top | Group-Object pkg | Select-Object -First 3 | ForEach-Object { $x = $_.Group[0]; "$($x.pkg) $($x.installed) → $($x.fixed)" })
+        if ($top.Count) { Write-Host "       例: $($top -join ' / ')" -ForegroundColor DarkGray }
+    }
+    Write-Host '  (数は「直る版あり/全部」。直る版は Trivy の DB が知っている版で、同じタグの新しい中身に入っているとは限らない)' -ForegroundColor DarkGray
+
+    $candidates = @($rows | Where-Object { $_.State -in 'new', 'pending', 'rebuild' })
+    if ($candidates.Count -eq 0) { Write-Host ''; Write-Host '  ここで当てられるものはありません(上の理由)。' -ForegroundColor Green; return }
+
+    Write-Host ''
+    # 入力が閉じていて null が返っても落ちないよう文字列にする。空は「全部」なので、閉じた入力では何もしない
+    $answer = Read-Host "  当てる番号をカンマで(Enter = ★☆◇ の全部 $(($candidates | ForEach-Object { $_.No }) -join ','), q = やめる)"
+    if ($null -eq $answer) { Write-Warn '  入力が読めないので、やめます。'; return }
+    if ($answer.Trim() -eq 'q') { return }
+    $chosen = @(if ($answer.Trim() -eq '') { $candidates } else {
+        $nums = $answer -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ }
+        $candidates | Where-Object { $_.No -in $nums }
+    })
+    if ($chosen.Count -eq 0) { Write-Warn '  選んだ番号に、当てられるもの(★☆◇)がありません。'; return }
+    if (@($chosen | Where-Object { $_.Name -match 'DB' }).Count -gt 0) {
+        Write-Warn '  DB(MariaDB / PostgreSQL)を含みます。壊れたら控えからの復元になります(docs/03 §8)。'
+    }
+
+    $changes = @($chosen | ForEach-Object { $_.Changes } | Where-Object { $_ })
+    $pulls = @($chosen | ForEach-Object { $_.Pull } | Where-Object { $_ } | Select-Object -Unique)
+    $builds = @($chosen | ForEach-Object { $_.Build } | Where-Object { $_ } | Select-Object -Unique)
+    Invoke-ApplyPins -Changes $changes -PullServices $pulls -BuildServices $builds -NoCache:($builds.Count -gt 0) -AfterTrivy
 }
 
 # ---------------------------------------------------------------- 3. Logto
@@ -936,6 +1178,7 @@ function Invoke-Choice([string]$Name) {
         'refresh' { Invoke-Refresh }
         'logto' { Invoke-LogtoUpgrade }
         'status' { Invoke-Status }
+        'trivy' { Invoke-TrivyFix }
     }
 }
 
@@ -953,6 +1196,7 @@ while ($true) {
     Write-Host '  2. 修正版を当てる(Node・PHP・MariaDB・PostgreSQL など。版はそのまま)'
     Write-Host '  3. Logto を次の版へ上げる'
     Write-Host '  4. いまの様子を見る(読むだけ)'
+    Write-Host '  5. Trivy の修正版を当てる(週 1 回の検査で直る版のあるものが残ったイメージ)'
     Write-Host '  0. 終わる'
     $pick = (Read-Host '番号').Trim()
     try {
@@ -961,9 +1205,10 @@ while ($true) {
             '2' { Invoke-Choice 'refresh' }
             '3' { Invoke-Choice 'logto' }
             '4' { Invoke-Choice 'status' }
+            '5' { Invoke-Choice 'trivy' }
             '0' { exit 0 }
             '' { exit 0 }
-            default { Write-Warn '  0〜4 の番号を選んでください。' }
+            default { Write-Warn '  0〜5 の番号を選んでください。' }
         }
     } catch {
         Write-Host ''

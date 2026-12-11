@@ -107,6 +107,46 @@ try {
             km_admin_log_record('content', 'map.node_occupant', $str('id'));
             km_map_edit_respond(['success' => true, 'node' => km_map_node_find($pdo, $str('id'))]);
 
+        case 'node.display': {
+            /*
+             * 地点ごとの表示の設定(2026-11-23、段 7。lib/map-node-display.php)。名前・種類とは別の操作にする
+             * (node.update と同じく「触る値だけを書く」)。鍵は uuid。出入口は id で受けて uuid に直す(在る出入口だけ)
+             */
+            require_once dirname(__DIR__, 2) . '/lib/map-node-display.php';
+            $displayNode = km_map_node_require($pdo, $str('id'));
+            $displayUuid = (string) ($displayNode['uuid'] ?? '');
+            if ($displayUuid === '') {
+                km_map_edit_respond(['error' => 'この地点には uuid がありません(移行前の地図)。'], 400);
+            }
+            $entranceUuids = [];
+            // 出入口ノードが無ければ、出入口として合成する扉(段 33-7。出入口ノードをやめたあと。uuid はハイフン付き = 合成した地点と同じ)
+            require_once dirname(__DIR__, 2) . '/lib/map-doors.php';
+            $entranceDoorsByFloor = null;
+            foreach (is_array($input['entrances'] ?? null) ? $input['entrances'] : [] as $entranceId) {
+                $entrance = km_map_node_find($pdo, (string) $entranceId);
+                if ($entrance !== null && (string) $entrance['type'] === 'entrance' && (string) ($entrance['uuid'] ?? '') !== '') {
+                    $entranceUuids[] = (string) $entrance['uuid'];
+                    continue;
+                }
+                $entranceDoorsByFloor ??= km_map_doors_all($pdo);
+                $door = km_map_doors_find_entrance($entranceDoorsByFloor, (string) $entranceId);
+                if ($door !== null) {
+                    $entranceUuids[] = km_map_door_dashed_uuid($door['uuid']);
+                }
+            }
+            $display = km_map_node_display_save($pdo, $displayUuid, [
+                'hidden' => $input['hidden'] ?? false,
+                'priority' => $input['priority'] ?? KM_MAP_DISPLAY_PRIORITY_NORMAL,
+                // 部屋の大きさで描くのは建物だけ
+                'drawAsRoom' => (string) $displayNode['type'] === 'facility' && ($input['drawAsRoom'] ?? false),
+                'skipRouteCheck' => $input['skipRouteCheck'] ?? false,
+                'skipReason' => $str('skipReason'),
+                'entrances' => (string) $displayNode['type'] === 'facility' ? $entranceUuids : [],
+            ]);
+            km_admin_log_record('content', 'map.node_display', $str('id'));
+            km_map_edit_respond(['success' => true, 'display' => $display]);
+        }
+
         case 'node.move':
             $moveId = $str('id');
             $moveX = $coord('x');

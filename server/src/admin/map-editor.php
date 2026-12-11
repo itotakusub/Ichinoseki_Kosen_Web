@@ -349,7 +349,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <label class="form-label" for="km-node-type" data-i18n="page.mapEditor.fieldType">種類</label>
                   <select class="form-select" id="km-node-type">
                     <?php foreach (KM_MAP_NODE_TYPES as $type): ?>
-                      <option value="<?= km_e($type) ?>"><?= km_e($type) ?></option>
+                      <?php /* 道ノードは非推奨(段 30-1。経路は通路の網で探す)。値は変えず札だけ */ ?>
+                      <?php if (in_array($type, KM_MAP_RETIRED_NODE_TYPES, true)): ?>
+                        <?php /* 出入口・壁は廃止(段 33-7)。選べないが、今その種類の地点を開けば出る(サーバーも新しくは断る) */ ?>
+                        <option value="<?= km_e($type) ?>" disabled><?= km_e($type . '(廃止)') ?></option>
+                      <?php else: ?>
+                      <option value="<?= km_e($type) ?>"><?= km_e($type === 'road' ? 'road(非推奨)' : $type) ?></option>
+                      <?php endif; ?>
                     <?php endforeach; ?>
                   </select>
                 </div>
@@ -382,6 +388,43 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     </div>
                   <?php endif; ?>
                 </div>
+                <?php
+                /*
+                 * 地図での見せ方(2026-11-23、段 7。lib/map-node-display.php)。名前・種類とは別の操作(node.display)で保存する。
+                 * 部屋の大きさ・出入口は建物だけ(map-editor.js が種類で出し入れする)
+                 */
+                ?>
+                <fieldset class="border rounded p-2 mt-3" id="km-node-display">
+                  <legend class="float-none w-auto px-1 fs-6 mb-1">地図での見せ方</legend>
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="km-node-hidden">
+                    <label class="form-check-label" for="km-node-hidden">地図に出さない(データは残す・経路は通れる)</label>
+                  </div>
+                  <div class="row g-2 align-items-center mt-1">
+                    <label class="col-auto col-form-label col-form-label-sm" for="km-node-priority">表示の優先度</label>
+                    <div class="col-auto">
+                      <select class="form-select form-select-sm" id="km-node-priority">
+                        <option value="1">高(引いても出す)</option>
+                        <option value="2" selected>中(今まで通り)</option>
+                        <option value="3">低(寄ったときだけ)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-check mt-1" id="km-node-draw-as-room-box">
+                    <input class="form-check-input" type="checkbox" id="km-node-draw-as-room">
+                    <label class="form-check-label" for="km-node-draw-as-room">部屋の大きさで描く(建物だけ。寄ったときに出し、薄くしない)</label>
+                  </div>
+                  <div class="form-check mt-1">
+                    <input class="form-check-input" type="checkbox" id="km-node-skip-route">
+                    <label class="form-check-label" for="km-node-skip-route">通路の点検を外す(わざと通路と結んでいない)</label>
+                  </div>
+                  <input type="text" class="form-control form-control-sm mt-1" id="km-node-skip-reason" maxlength="120" placeholder="理由(点検の画面に出ます)">
+                  <div class="mt-2" id="km-node-entrances-box">
+                    <label class="form-label form-label-sm mb-1" for="km-node-entrances">建物の出入口(行き先にしたとき案内する所)</label>
+                    <select class="form-select form-select-sm" id="km-node-entrances" multiple size="4"></select>
+                    <div class="form-text">選ばなければ、同じ階でいちばん近い出入口へ案内します。Ctrl を押しながらで複数選べます。</div>
+                  </div>
+                </fieldset>
               </div>
               <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-i18n="common.cancel">キャンセル</button>
@@ -409,6 +452,16 @@ require __DIR__ . '/_inc/partials/page-header.php';
               ? 'null'
               : json_encode(['id' => (int) $kmEditEvent['id'], 'name' => $kmEditEvent['name']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         </script>
+        <?php
+        /*
+         * ?node=<地点の id>(2026-11-23、地図データの点検 admin/map-check.php の各行から飛ぶ)。公開の地図の ?room= と同じ印で、
+         * app.js の focusRoomFromUrl がその階を開いて地点に寄せる。32 字の 16 進だけ通す
+         */
+        $kmFocusNode = is_string($_GET['node'] ?? null) && preg_match('/^[0-9a-f]{32}$/', $_GET['node']) === 1 ? $_GET['node'] : null;
+        ?>
+        <?php if ($kmFocusNode !== null): ?>
+          <meta name="km-focus-room" content="<?= km_e($kmFocusNode) ?>">
+        <?php endif; ?>
         <script src="/Main/dijkstra.js"></script>
         <?php /* app.js が起動時に読む。**app.js より先に置く** */ ?>
         <script src="/Main/map-style.js"></script>

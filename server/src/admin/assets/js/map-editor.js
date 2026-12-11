@@ -409,6 +409,7 @@
         document.getElementById('km-node-subtitle').value = node.subtitle ?? '';
         document.getElementById('km-node-type').value = node.type ?? 'room';
         document.getElementById('km-node-occupant').value = node.occupantName ?? '';
+        fillDisplayFields(id, node);
         showPanoramaButton(id, node);
         nodeModal ??= new bootstrap.Modal(document.getElementById('km-node-modal'));
         nodeModal.show();
@@ -502,9 +503,80 @@
     }
   };
 
+  /*
+   * 地図での見せ方(2026-11-23、段 7。lib/map-node-display.php)。値は地図データ(lib/map-data.php)が編集画面に付けたもの。
+   * 部屋の大きさ・出入口は建物だけ。出入口の候補は同じ階の出入口(地点の種類 entrance)
+   */
+  const DISPLAY_KEYS = ['displayHidden', 'priority', 'drawAsRoom', 'skipRouteCheck', 'skipReason', 'entrances', 'entranceUuids'];
+  function fillDisplayFields(id, node) {
+    const isFacility = (node.type ?? '') === 'facility';
+    document.getElementById('km-node-hidden').checked = !!node.displayHidden;
+    document.getElementById('km-node-priority').value = String(node.priority ?? 2);
+    document.getElementById('km-node-draw-as-room').checked = !!node.drawAsRoom;
+    document.getElementById('km-node-draw-as-room-box').hidden = !isFacility;
+    document.getElementById('km-node-skip-route').checked = !!node.skipRouteCheck;
+    document.getElementById('km-node-skip-reason').value = node.skipReason ?? '';
+    const box = document.getElementById('km-node-entrances-box');
+    const select = document.getElementById('km-node-entrances');
+    box.hidden = !isFacility;
+    select.innerHTML = '';
+    if (!isFacility) return;
+    // 扉は地図編集では地点にならないので、保存した uuid(ハイフンを抜くと扉の id)からも選んだものを引く(段 33-7)
+    const chosen = new Set((node.entrances || []).concat((node.entranceUuids || []).map((uuid) => String(uuid).replace(/-/g, '').toLowerCase())));
+    /*
+     * 候補は出入口の地点と、出入口になる扉(段 33-7。外へ出る扉と名前のある扉。lib/map-doors.php の km_map_doors_entrance_choices)。
+     * 出入口ノードから移した扉は同じ id なので、地点が残っている間は地点の方だけ出す
+     */
+    const candidates = Object.entries(window.graphData.nodes).filter(([, other]) => other.type === 'entrance');
+    const nodeIds = new Set(candidates.map(([entranceId]) => entranceId));
+    (window.graphData.entranceDoors || []).forEach((door) => {
+      if (!nodeIds.has(door.id)) candidates.push([door.id, door]);
+    });
+    candidates
+      .filter(([, other]) => String(other.floor) === String(node.floor))
+      // 建物に近い順(選びやすいように)
+      .sort(([, a], [, b]) => Math.hypot(a.x - node.x, a.y - node.y) - Math.hypot(b.x - node.x, b.y - node.y))
+      .forEach(([entranceId, entrance]) => {
+        const option = document.createElement('option');
+        option.value = entranceId;
+        // 名前が同じ「出入り口」が多いので、接続 ID があればそちらを出す(段 7-5。設定の案の CSV も接続 ID で書いた)
+        const label = entrance.transferGroupId || entrance.name || entranceId;
+        option.textContent = `${label}(${Math.round(Math.hypot(entrance.x - node.x, entrance.y - node.y))})`;
+        option.selected = chosen.has(entranceId);
+        select.appendChild(option);
+      });
+  }
+  async function saveDisplayFields(id) {
+    const body = await send({
+      action: 'node.display',
+      id,
+      hidden: document.getElementById('km-node-hidden').checked,
+      priority: Number(document.getElementById('km-node-priority').value),
+      drawAsRoom: document.getElementById('km-node-draw-as-room').checked,
+      skipRouteCheck: document.getElementById('km-node-skip-route').checked,
+      skipReason: document.getElementById('km-node-skip-reason').value,
+      entrances: Array.from(document.getElementById('km-node-entrances').selectedOptions).map((option) => option.value),
+    });
+    const node = window.graphData.nodes[id];
+    if (!node) return;
+    DISPLAY_KEYS.forEach((key) => { delete node[key]; });
+    const d = body.display;
+    if (d.hidden) node.displayHidden = true;
+    if (d.priority !== 2) node.priority = d.priority;
+    if (d.drawAsRoom) node.drawAsRoom = true;
+    if (d.skipRouteCheck) { node.skipRouteCheck = true; node.skipReason = d.skipReason; }
+    const entranceIds = Array.from(document.getElementById('km-node-entrances').selectedOptions).map((option) => option.value);
+    if (entranceIds.length > 0) node.entrances = entranceIds;
+  }
+
   // 編集の保存(モーダル)
   document.getElementById('km-node-save')?.addEventListener('click', async () => {
     const id = document.getElementById('km-node-id').value;
+    // 名前の保存で地点が置き換わっても、見せ方の値は持ち越す(下の saveDisplayFields で書き直す)
+    const keptDisplay = {};
+    DISPLAY_KEYS.forEach((key) => {
+      if (window.graphData.nodes[id] && key in window.graphData.nodes[id]) keptDisplay[key] = window.graphData.nodes[id][key];
+    });
     try {
       const body = await send({
         action: 'node.update',
@@ -521,7 +593,7 @@
          * 氏名は下の専用の呼び出しでだけ書く。
          */
       });
-      window.graphData.nodes[id] = body.node;
+      window.graphData.nodes[id] = Object.assign(body.node, keptDisplay);
 
       /*
        * 氏名は**別の操作**として送る。値が変わったときだけ。
@@ -536,9 +608,12 @@
             id,
             occupantName: occupantField.value,
           });
-          window.graphData.nodes[id] = updated.node;
+          window.graphData.nodes[id] = Object.assign(updated.node, keptDisplay);
         }
       }
+
+      // 地図での見せ方(段 7)。別の操作で送る
+      await saveDisplayFields(id);
 
       nodeModal?.hide();
       redraw();

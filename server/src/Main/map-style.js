@@ -42,6 +42,11 @@
     };
 
     /**
+     * 扉の線(2026-12-06、段 33-6)。壁の上の短い茶の線。白い縁で壁の黒と分ける。アプリの GeneralMapNodeRenderer.kt と同じ色
+     */
+    const DOOR = { color: '#8B4513', halo: '#FFFFFF', weight: 4, haloWeight: 7 };
+
+    /**
      * 種類ごとの大きさの既定(%)。`defaultNodeTypeSizePercent()` と同じ値。
      *
      * 建物名は引いているときに1つだけ見えるので大きく、
@@ -87,9 +92,63 @@
     const MEDIUM_SCALE = 1;
     const HIGH_SCALE = 2;
 
-    /** Leaflet の zoom を、アプリの倍率へ読み替える。 */
+    /*
+     * ## 端末の実の画素でアプリと同じにする(2026-11-23、段 8-1。利用者の指示「Android に揃えてください」「札の文字も Android に」)
+     *
+     * アプリは印・札・倍率を**端末の実の画素**で持つ(GeneralMapNodeRenderer.kt の NODE_RADIUS 14 など。dp ではない)。
+     * Website は CSS px で持っていたので、密度 2.625 のスマホでは印が 7 CSS px = 実の 18 画素(アプリは 14)、
+     * 札の字は実の 33 画素(アプリは 17)になり、PC では逆に小さかった。
+     * **ここから先の大きさは、アプリの数を実の画素のまま使い、px() で CSS px に直す。**
+     * 倍率も同じ: アプリの scale は「地図の 1 単位が実の何画素か」、Leaflet の zoom は「2^zoom CSS px」なので、
+     * scale = 2^zoom × devicePixelRatio。PC(密度 1)では今までの読み替え(2^zoom)と同じ。
+     */
+    function devicePixelRatio() {
+        const ratio = Number(window.devicePixelRatio);
+        return isFinite(ratio) && ratio > 0 ? ratio : 1;
+    }
+
+    /*
+     * Website はアプリより少し小さく描く(2026-11-23、段 8-1。端末で見比べたあとの利用者の指示「Website 側を若干小さく。
+     * Android が配った倍率 × 0.85 くらい」)。印・札・札の置き方の間のすべてに掛かる(拡大の範囲と出し入れの倍率は変えない)
+     */
+    const WEB_SIZE_RATIO = 0.85;
+
+    /** アプリの大きさ(端末の実の画素)を、Website で描く CSS px にする(× WEB_SIZE_RATIO) */
+    function px(devicePx) {
+        return devicePx * WEB_SIZE_RATIO / devicePixelRatio();
+    }
+
+    /** アプリの大きさ(端末の実の画素。GeneralMapNodeRenderer.kt・LabelLayout.kt と同じ数) */
+    const APP_PX = {
+        nodeRadius: 14,       // NODE_RADIUS
+        nodeCore: 5,          // NODE_CORE_RADIUS
+        eventBorder: 3.5,     // EVENT_BORDER_WIDTH(赤を印の外へ敷く)
+        eventHalo: 5,         // EVENT_BORDER_WIDTH + 1.5(その外の白)
+        labelText: 17,        // LABEL_TEXT_SIZE
+        labelMargin: 5,       // LABEL_MARGIN(印の上の縁から札の字まで)
+        labelPadX: 6,         // LABEL_HORIZONTAL_PADDING
+        labelPadY: 4,         // LABEL_VERTICAL_PADDING
+        labelRadius: 5,       // LABEL_CORNER_RADIUS
+        labelBorder: 1.5,
+        distanceText: 11,     // DISTANCE_TEXT_SIZE
+        nudges: [0, -14, 14, -30, 30],   // LABEL_NUDGE_STEPS
+        adjacentGap: 4,       // LABEL_ADJACENT_GAP
+        leaderGaps: [36, 68], // LABEL_LEADER_GAPS
+        overlapMargin: 2,     // LABEL_OVERLAP_MARGIN
+    };
+
+    /** アプリの拡大の範囲(MapTransformState.kt の MIN_SCALE・MAX_SCALE) */
+    const MIN_SCALE = 0.5;
+    const MAX_SCALE = 5;
+
+    /** Leaflet の zoom を、アプリの倍率へ読み替える(端末の実の画素で) */
     function scaleForZoom(zoom) {
-        return Math.pow(2, zoom);
+        return Math.pow(2, zoom) * devicePixelRatio();
+    }
+
+    /** アプリの倍率を Leaflet の zoom へ */
+    function zoomForScale(scale) {
+        return Math.log2(scale / devicePixelRatio());
     }
 
     /**
@@ -100,6 +159,7 @@
      */
     function defaultShowScale(type) {
         if (type === 'entrance' || type === 'facility') return 0;
+        // 段 33-8 の「外の図の部屋は縮小時から」は段 34(2026-12-07、利用者「Outside のノードの例外を全て撤廃」)で外した。部屋はどの階も同じ
         if (type === 'room') return HIGH_SCALE;
         return MEDIUM_SCALE;
     }
@@ -160,6 +220,34 @@
          *   on / off … いつも入れる / 入れない
          */
         liteMode: 'auto',
+        /*
+         * Beta(試験中の機能。2026-11-24、段 20。利用者の指示。**どれも既定は OFF**)。表示調整の「Beta」の欄で切り替える(map-tuning.js)。
+         * 配る既定(lib/display-defaults.php)には載せない —— 試すかどうかは閲覧者が自分で決める
+         *   betaArrows       … 出発・到着の印を出さず、矢印だけで経路を出す(app.js の drawPath)
+         *   betaRoadStart    … 通路の点を地図に出し、出発地にできる
+         *   betaRoadGoal     … 通路の点を地図に出し、目的地にできる(2026-11-25。app.js の isGoalableNode)
+         *   betaMemo        … 場所に自分のメモを書ける(端末の中だけ。Main/room-memo.js)
+         *   betaStreetView   … ストリートビューの写真を出す(管理画面で来場者に出していなくても)
+         *   betaCamera       … カメラの景色で今いる場所を判断する(Main/scene-locate.js)
+         *   betaHighContrast … ハイコントラスト(styles.css の data-km-contrast)
+         *   betaMultiVia     … 経由地を無制限に(2026-11-26、段 23-2。app.js の routeVias。「経由地を使う」が ON のときに効く)
+         *   (betaRoomCenter「場所の印を部屋の真ん中に」は 2026-11-27 に Release にして外した。段 26-2。app.js の displayPointOf は常に効く)
+         *   (betaAutoPaths「見取り図から経路を作る」は 2026-11-27 に Release にして外した。段 27-1。app.js の kmSyncAutoPaths はいつも網を読む)
+         *   betaFixedLabels  … 地図を上下左右に動かしても札を動かさない(2026-11-27、段 26-2b。app.js の scheduleDeclutter。拡大・縮小などでは並べ直す)
+         *   betaFacilityText … 建物は図形と札の白い地を出さず、名前の字だけ(2026-12-10、段 36-2。app.js の createNodeMarker)
+         *   betaAppUi        … 検索・経路案内などの画面をアプリと同じ並びと見た目に(2026-12-10、段 36-3。Main/app-ui.js・styles.css の [data-km-app-ui]。Web だけ)
+         */
+        betaArrows: false,
+        betaRoadStart: false,
+        betaRoadGoal: false,
+        betaMemo: false,
+        betaStreetView: false,
+        betaCamera: false,
+        betaHighContrast: false,
+        betaMultiVia: false,
+        betaFixedLabels: false,
+        betaFacilityText: false,
+        betaAppUi: false,
         types: {},          // { room: { shape, visible, label, showScale } }
     };
 
@@ -288,6 +376,7 @@
 
     window.KM_MAP_STYLE = {
         COLORS: COLORS,
+        DOOR: DOOR,
         LABELS: LABELS,
         SHAPES: SHAPES,
         SHAPE_LABELS: SHAPE_LABELS,
@@ -297,7 +386,14 @@
         defaultTypes: defaultTypes,
         MEDIUM_SCALE: MEDIUM_SCALE,
         HIGH_SCALE: HIGH_SCALE,
+        MIN_SCALE: MIN_SCALE,
+        MAX_SCALE: MAX_SCALE,
+        APP_PX: APP_PX,
+        WEB_SIZE_RATIO: WEB_SIZE_RATIO,
+        devicePixelRatio: devicePixelRatio,
+        px: px,
         scaleForZoom: scaleForZoom,
+        zoomForScale: zoomForScale,
         defaultShowScale: defaultShowScale,
         hideScale: hideScale,
         shapePath: shapePath,
@@ -348,6 +444,8 @@
             const root = document.documentElement;
             if (!root) return;
             root.style.setProperty('--km-label-scale', String(this.labelScale(tuning)));
+            // 端末の実の 1 画素(段 8-1。札の字・余白・縁はアプリの数 × この長さ。styles.css の .km-label)
+            root.style.setProperty('--km-dp', px(1).toFixed(4) + 'px');
         },
 
         /**
@@ -390,6 +488,20 @@
             // 通路の点・ルーターはイベントの地点にならない(層の設定どおり)
             if (type === 'road' || type === 'wifi_router') return false;
             return scaleForZoom(zoom) < hideScale(type);
+        },
+
+        /**
+         * 地点ごとの表示の優先度で出すか(2026-11-23、段 7。lib/map-node-display.php。アプリの GeneralMapNodeRenderer も同じ決まり)。
+         * priority: 1 = 高(種類の「表示を始める倍率」を無視して出す。いちばん引いても出る)・2 = 中(今まで通り)・
+         * 3 = 低(種類の開始の倍率の 2 倍、ただし 1 倍以上まで寄ったら出す)。層の設定・建物名が拡大で消える倍率は今までどおり効く
+         */
+        priorityVisible: function (tuning, type, zoom, floor, priority) {
+            if (priority === 1) return this.eventVisible(tuning, type, zoom, floor);
+            if (!this.isVisible(tuning, type, zoom, floor)) return false;
+            if (priority !== 3) return true;
+            const setting = this.typeSetting(tuning, type);
+            const start = setting.showScale === null ? defaultShowScale(type) : setting.showScale;
+            return scaleForZoom(zoom) >= Math.max(start * 2, MEDIUM_SCALE);
         },
 
         /**

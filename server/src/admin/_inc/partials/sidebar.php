@@ -37,9 +37,17 @@ $groups = [
     'map' => ['bi-map', 'side.groupMap', '地図', [
         ['mapEditor', './map-editor.php', 'bi-pin-map', 'side.mapEditor', '地図編集'],
         ['mapFloors', './map-floors.php', 'bi-layers', 'side.mapFloors', '階と平面図'],
-        ['mapAreas', './map-areas.php', 'bi-palette', 'side.mapAreas', '地図の色分け'],
+        // 見取り図から作る通路の網(2026-11-27、段 25-1)。2026-12-10(段 35)に「地図の色分け」と合体した(置くと塗りも作る)。
+        // 色分けだけの画面(./map-areas.php)は合体した画面から開く(nav は mapAutoPaths)
+        ['mapAutoPaths', './map-auto-paths.php', 'bi-bezier2', 'side.mapAutoPaths', '通路の網と色分け'],
+        // 地点とは別の「360° を見られる点」(2026-11-28、段 28-1)
+        ['streetView', './street-view.php', 'bi-camera', 'side.streetView', 'ストリートビューの点'],
         ['searchAliases', './search-aliases.php', 'bi-alphabet', 'side.searchAliases', '地点の読み・別名・URL'],
         ['mapHereQr', './map-here-qr.php', 'bi-qr-code', 'side.mapHereQr', '現在地の QR'],
+        // 地図データの点検(2026-11-23、地図の検証 52 件の直し・段 6。読むだけ)
+        ['mapCheck', './map-check.php', 'bi-clipboard-check', 'side.mapCheck', '地図データの点検'],
+        // おかしい経路の報告(2026-12-10、段 36-1。経路のデバッグから管理者が送る)
+        ['routeReports', './route-reports.php', 'bi-sign-turn-right', 'side.routeReports', '経路の報告'],
         ['mapSettings', './map-settings.php', 'bi-shield-lock', 'side.mapSettings', '地図の公開設定'],
     ]],
     'event' => ['bi-calendar-event', 'side.groupEvent', '会期', [
@@ -62,6 +70,8 @@ $groups = [
         ['qrLinks', './qr-links.php', 'bi-qr-code-scan', 'side.qrLinks', 'QR のリンク集'],
         ['editorSnippets', './editor-snippets.php', 'bi-braces', 'side.editorSnippets', 'エディタの雛形'],
         ['embedSites', './embed-sites.php', 'bi-window-stack', 'side.embedSites', '地図の埋め込み'],
+        // Markdown の記事(段 22。2026-11-25。html.<本体>/md/<slug>/)
+        ['mdArticles', './md-articles.php', 'bi-markdown', 'side.mdArticles', 'Markdown の記事'],
         ['faq', './faq.php', 'bi-question-circle', 'side.faq', 'FAQ'],
         ['legal', './legal.php', 'bi-file-earmark-text', 'side.legal', '規約とポリシー'],
     ]],
@@ -69,6 +79,9 @@ $groups = [
         ['users', './users.php', 'bi-people', 'side.users', 'ユーザー管理'],
         ['staffRequests', './staff-requests.php', 'bi-person-badge', 'side.staffRequests', '教職員の申請'],
         ['staffNodes', './staff-nodes.php', 'bi-geo-alt', 'side.staffNodes', '教職員の地点'],
+        // ログイン API キー(段 27-2b。2026-11-28。管理アプリに Logto なしで入る・生体認証必須)
+        ['loginKeys', './login-keys.php', 'bi-key', 'side.loginKeys', 'ログイン API キー'],
+        ['relay', './relay.php', 'bi-globe-americas', 'side.relay', 'Web 中継'],
         ['mailbox', './mailbox.php', 'bi-envelope-fill', 'side.mailbox', '受信箱'],
     ]],
     'records' => ['bi-bar-chart-fill', 'side.groupRecords', '記録と分析', [

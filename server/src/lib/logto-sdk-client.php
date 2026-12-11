@@ -63,16 +63,22 @@ final class KmLogtoClient extends LogtoClient
      * アクセストークンがまだ有効だと getAccessToken() は取り直さないので、ここで直接 refresh_token を使う。
      * 取り直した ID トークンは SDK と同じく検証してから保存する(handleTokenResponse)。
      *
+     * ## $force(2026-11-19)
+     *
+     * true なら**期限内でも**取り直す。教職員の申請が承認されたあと、承認の前に受け取った ID トークン
+     * (organization_roles にロールが無い)のままだと、サインインし直すまで地図に反映されなかったため。
+     * 呼ぶ側は申請の表が承認済みのときだけ、60 秒に 1 回まで使う(lib/staff-org.php の km_staff_refresh_due)。
+     *
      * @return IdTokenClaims|null 期限内の中身。サインインしていない・取り直せなかったときは null
      *                            (呼ぶ側は「教職員の特典を出さない」に倒す)
      */
-    function kmFreshIdTokenClaims(int $marginSeconds = 60): ?IdTokenClaims
+    function kmFreshIdTokenClaims(int $marginSeconds = 60, bool $force = false): ?IdTokenClaims
     {
         if (!$this->isAuthenticated()) {
             return null;
         }
         $claims = $this->getIdTokenClaims();
-        if ((int) $claims->exp > time() + $marginSeconds) {
+        if (!$force && (int) $claims->exp > time() + $marginSeconds) {
             return $claims;
         }
 

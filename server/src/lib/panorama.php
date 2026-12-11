@@ -16,8 +16,14 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/uploads.php';
 
-/** 1 枚の上限。nginx の client_max_body_size と揃える */
-const KM_PANORAMA_MAX_BYTES = 10 * 1024 * 1024;
+/**
+ * 1 枚の上限。nginx の client_max_body_size(6m)と、アプリの PANORAMA_MAX_BYTES と揃える。
+ * 2026-11-24 に 10MB → 5MB(利用者「8K では上げません」「上限を 5MB に」)。写真は縮めて(4K の 3840×1920 か
+ * FHD 相当の 1920×960。横:縦 = 2:1 のまま)から上げる。来場者の端末へもそのまま届くので、小さいほど軽い
+ */
+const KM_PANORAMA_MAX_BYTES = 5 * 1024 * 1024;
+/** 画面に出す上限の文(「5MB まで」) */
+const KM_PANORAMA_MAX_LABEL = '5MB';
 /** 1 地点に置ける枚数 */
 const KM_PANORAMA_MAX_PER_NODE = 8;
 /** 受け付ける形(getimagesize の IMAGETYPE)と拡張子 */
@@ -68,7 +74,7 @@ function km_panorama_valid_node_uuid(string $uuid): bool
 function km_panorama_inspect(string $bytes): array
 {
     if ($bytes === '' || strlen($bytes) > KM_PANORAMA_MAX_BYTES) {
-        throw new InvalidArgumentException('写真の大きさが範囲外です(10MB まで)。');
+        throw new InvalidArgumentException('写真の大きさが範囲外です(' . KM_PANORAMA_MAX_LABEL . ' まで)。');
     }
     $info = @getimagesizefromstring($bytes);
     if (!is_array($info) || !isset(KM_PANORAMA_TYPES[$info[2]])) {
@@ -230,10 +236,14 @@ function km_panorama_for_map(array $manifest): array
  *
  * @return array<string, list<array{sha256:string, heading:?float}>>
  */
-function km_panorama_map_index(PDO $pdo, bool $forAdmin): array
+function km_panorama_map_index(PDO $pdo, bool $forAdmin, bool $always = false): array
 {
     try {
-        if (!km_panorama_show($forAdmin, $forAdmin ? false : km_panorama_public_enabled($pdo)) || !km_panorama_any($pdo)) {
+        /*
+         * $always(2026-11-24、段 20。Beta「ストリートビューの写真を出す」)は api/map-data.php?panoramas=1 だけが渡す。
+         * 公開の設定が OFF でも付ける。**出している地点の分だけ**なのは同じ(km_map_data が地点を絞ったあとに付ける)
+         */
+        if (!km_panorama_show($forAdmin || $always, $forAdmin || $always ? false : km_panorama_public_enabled($pdo)) || !km_panorama_any($pdo)) {
             return [];
         }
         return km_panorama_for_map(km_panorama_manifest($pdo, null));
@@ -281,7 +291,13 @@ function km_panorama_find_file(PDO $pdo, string $sha256): ?array
         return null;
     }
     $path = km_panorama_dir() . '/' . $row['sha256'] . '.' . $row['ext'];
-    return is_file($path) ? ['path' => $path, 'ext' => (string) $row['ext'], 'bytes' => (int) $row['bytes']] : null;
+    if (!is_file($path)) {
+        return null;
+    }
+    // Content-Length は**ファイルの実際の大きさ**で返す。台帳の bytes と違うと(ファイルの差し替え・手元のダミー)
+    // 本文が宣言より短くなり、ブラウザが HTTP/2 の誤りで切って写真を出せない(2026-11-24、手元の Docker Desktop で踏んだ)
+    $size = @filesize($path);
+    return ['path' => $path, 'ext' => (string) $row['ext'], 'bytes' => $size !== false ? (int) $size : (int) $row['bytes']];
 }
 
 /** 1 枚外す。ほかの地点が同じ写真を使っていなければ、ファイルも消す。 */
@@ -299,6 +315,13 @@ function km_panorama_delete(PDO $pdo, int $id): ?array
     $left->execute([$row['sha256']]);
     if ((int) $left->fetchColumn() === 0 && in_array($row['ext'], KM_PANORAMA_TYPES, true)) {
         @unlink(km_panorama_dir() . '/' . $row['sha256'] . '.' . $row['ext']);
+    }
+    // どの地点も使わなくなった写真の埋め込み(段 20-C。lib/panorama-embed.php)も消す。消せなくても写真の削除は止めない
+    try {
+        require_once __DIR__ . '/panorama-embed.php';
+        km_panorama_embed_forget_unused($pdo, (string) $row['sha256']);
+    } catch (Throwable $exception) {
+        error_log('km_panorama_delete embed: ' . $exception->getMessage());
     }
     return ['id' => (int) $row['id'], 'nodeUuid' => (string) $row['node_uuid']];
 }

@@ -429,6 +429,65 @@ if [ "${DISK_USED:-0}" -ge "$DISK_WARN_PERCENT" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# ファイルの改ざん(2026-11-20)
+# ---------------------------------------------------------------------------
+# 本番のファイルを配備の控えと比べる(中身は host-integrity.sh)。**知らせるだけ**で止めない(利用者の選択)。
+# ★(配備のファイルが違う・知らないファイル・書ける場所の PHP・vendor)は integrity、
+# ☆(.env などホストだけのファイルが変わった)は hostfile。手で直したのなら受け入れのコマンドを本文に載せる。
+# 鍵は見つかったもの(種類・パス・ハッシュの頭)から作る —— 同じ違いは 7 日に 1 回、別の違いが増えればすぐ送る。
+section "ファイルの改ざん"
+INTEGRITY_SCRIPT="$PATH_ROOT/scripts/host-integrity.sh"
+if [ ! -f "$INTEGRITY_SCRIPT" ]; then
+  note "host-integrity.sh がまだ置かれていません(次の配備で置かれます)"
+else
+  _int_rc=0
+  _int_tsv="$(sh "$INTEGRITY_SCRIPT" --path "$PATH_ROOT" --check --tsv --stamp daily 2>/dev/null)" || _int_rc=$?
+  case "$_int_rc" in
+    0)
+      note "配備のときのままです(改ざんの疑いはありません)" ;;
+    1)
+      _tab="$(printf '\t')"
+      _int_urgent=""
+      _int_urgent_n=0
+      _int_host=""
+      _int_host_n=0
+      _int_host_paths=""
+      while IFS="$_tab" read -r _lv _kind _p _h _what; do
+        if [ "$_p" = "-" ]; then _p=""; fi
+        case "$_lv" in
+          ★)
+            _int_urgent_n=$((_int_urgent_n + 1))
+            _int_urgent="${_int_urgent}[$_kind] $_p $_what
+" ;;
+          ☆)
+            _int_host_n=$((_int_host_n + 1))
+            _int_host="${_int_host}[$_kind] $_p $_what
+"
+            _int_host_paths="$_int_host_paths $_p" ;;
+        esac
+      done <<KM_INTEGRITY_EOF
+$_int_tsv
+KM_INTEGRITY_EOF
+      if [ "$_int_urgent_n" -gt 0 ]; then
+        add_item integrity "配備したときと違うファイルが ${_int_urgent_n} 件あります" \
+          "$_int_urgent" \
+          "integrity|$(printf '%s' "$_int_urgent" | md5sum | cut -c1-32)"
+      fi
+      if [ "$_int_host_n" -gt 0 ]; then
+        add_item hostfile "ホストだけの設定が ${_int_host_n} 件変わりました" \
+          "${_int_host}手で直したのなら、km で入って受け入れる:
+  sudo sh $INTEGRITY_SCRIPT --accept${_int_host_paths}" \
+          "hostfile|$(printf '%s' "$_int_host" | md5sum | cut -c1-32)"
+      fi
+      ;;
+    *)
+      add_item integrity "改ざんの見張りが動きませんでした(終了コード ${_int_rc})" \
+        "sudo sh $INTEGRITY_SCRIPT --check で理由を確かめてください" \
+        "integrity|failed|${_int_rc}" ;;
+  esac
+fi
+
+# ---------------------------------------------------------------------------
 # 知らせる
 # ---------------------------------------------------------------------------
 HEARTBEAT_JSON=false

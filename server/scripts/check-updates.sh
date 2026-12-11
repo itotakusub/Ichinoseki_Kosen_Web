@@ -119,6 +119,22 @@ logto_latest_release() {
     | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
 }
 
+# 版のタグで固定した像も版番号で見る(2026-12-06)。glances の latest は 12-05 に Glances 5 になり、API(/api/4 → /api/5)と
+# 引数が変わった。動くタグで固定していたので、修正版の当て直しでメジャー版ごと入れ替わって起動しなくなった。
+# そこで glances・certbot・postfix は版のタグ(4.5.10・v5.10.0・5.2.1-debian)で固定した。どれも系列のタグ(4.5 など)が無いので、
+# digest の比較では次の版に気付けない。GitHub の公開版から**同じメジャー版**のいちばん新しい版を探す。
+# サービス=GitHub のリポジトリ(update-containers.ps1 の $ReleaseWatch と同じもの)
+RELEASE_WATCH="glances=nicolargo/glances certbot=certbot/certbot mailserver=bokysan/docker-postfix"
+
+# $1 = GitHub のリポジトリ / $2 = メジャー版の数字。rc などの付いた版は外す(数字と点だけの版)。取れなければ空
+same_major_release() {
+  curl -fsS --max-time 20 \
+    -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$1/releases?per_page=100" 2>/dev/null \
+    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([0-9][0-9.]*\)".*/\1/p' \
+    | grep -E "^$2\.[0-9]+\.[0-9]+(\.[0-9]+)?\$" | sort -t . -k1,1n -k2,2n -k3,3n -k4,4n | tail -n 1
+}
+
 is_floating_tag() {
   case "$1" in
     *:latest|*:alpine|*:stable|*:main|*:edge) return 0 ;;
@@ -156,8 +172,10 @@ pinned_tag() {
 # 動いている像(kosenmap-web など)はどのレジストリにも無いので、像そのものは比べられない。
 # 見るのは FROM と COPY --from= に書いた**ビルド元**。pull では変わらず、
 # `docker compose build --pull` し直すまで当たらない。
-# soketi(docker/soketi)は 2026-11-02 に外した
-BUILD_DOCKERFILES="web=docker/php/Dockerfile"
+# soketi(docker/soketi)は 2026-11-02 に外した。jinro(人狼ゲーム)は 2026-11-16 に足した
+# jinro-cpu(人狼の CPU。段 16-8)は jinro と同じ Dockerfile で作る(取り直すイメージではない)
+# web-relay(Web 中継。段 17)は 2026-11-19 に足した。土台は python:3.13-slim(digest で固定)
+BUILD_DOCKERFILES="web=docker/php/Dockerfile jinro=docker/jinro/Dockerfile jinro-cpu=docker/jinro/Dockerfile web-relay=docker/web-relay/Dockerfile"
 
 is_local_build() {
   for _pair in $BUILD_DOCKERFILES; do
@@ -414,6 +432,41 @@ if [ -n "$LOGTO_IMAGE" ]; then
     add_item "logto" "$LOGTO_CURRENT" "$LOGTO_LATEST" "release"
   fi
 fi
+
+for _pair in $RELEASE_WATCH; do
+  _service="${_pair%%=*}"
+  _repo="${_pair#*=}"
+  _image=""
+  for _line in $IMAGE_LIST; do
+    if [ "${_line%%|*}" = "$_service" ]; then
+      _image="${_line#*|}"
+    fi
+  done
+  if [ -z "$_image" ]; then
+    continue
+  fi
+  # `certbot/certbot:v5.10.0@sha256:…` → v5.10.0 → 5.10.0(先頭の v と、-debian のような後ろを落とす)
+  _ref="${_image%@*}"
+  _tag="${_ref##*:}"
+  _current="${_tag#v}"
+  _current="${_current%%-*}"
+  case "$_current" in
+    [0-9]*.[0-9]*.[0-9]*)
+      _latest="$(same_major_release "$_repo" "${_current%%.*}" || true)"
+      if [ -z "$_latest" ]; then
+        echo "  $_service  公開されている版を取れませんでした(判定を保留)"
+      elif [ "$_current" = "$_latest" ]; then
+        echo "  $_service  $_current (${_current%%.*} 系の最新)"
+      else
+        echo "  $_service  ★ 同じメジャー版の新しい版があります: $_current → $_latest(update-containers.ps1 の 2 で当てる)"
+        add_item "$_service" "$_current" "$_latest" "release"
+      fi
+      ;;
+    *)
+      echo "  $_service  版のタグで固定していません($_tag)。動くタグはメジャー版ごと入れ替わるので、版のタグにする"
+      ;;
+  esac
+done
 
 # ---------------------------------------------------------------------------
 # 脆弱性(2026-10-30、高専祭の振り返りのフェーズ 6 の 2。決まりは src/lib/security-audit.php)

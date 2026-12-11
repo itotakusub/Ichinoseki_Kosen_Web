@@ -20,6 +20,13 @@ server_tokens off;
 # 灰(DNS だけ)のうちは、Cloudflare の範囲から来る接続が無いので何も変わらない。
 include /etc/nginx/km/cloudflare-real-ip.conf;
 
+# 攻撃文(Log4Shell の jndi・Shellshock・<script・union select・../・/etc/passwd など)が UA か URL に入った要求だけを別に書く(2026-12-05)。
+# map と log_format は km/attack-map.conf、access_log は km/attack-log.conf。http の段の access_log は、
+# **自分の access_log を持たない server(80 番・auth・html・jinro など)が受け継ぐ**。443 の本体は server の中でも include する。
+# 自分の access_log を持つ location・server(guest・share・callback・acsess など。クエリに秘密が乗る)には書かない
+include /etc/nginx/km/attack-map.conf;
+include /etc/nginx/km/attack-log.conf;
+
 # ---------------------------------------------------------------------------
 # 待ち時間(2026-09-14 の診断で追加)。**遅い相手に接続を握らせない。**
 #
@@ -78,6 +85,17 @@ upstream km_web {
 upstream km_logto_core {
     zone km_up_logto_core 64k;
     server logto:3001 resolve;
+}
+# 人狼ゲーム(段 16-4、2026-11-16。jinro.<ドメイン>)。nginx は網 jinro で jinro に届く。
+# **居なくても nginx は起動する**(resolve。居ない間は 502 → メンテナンス中の画面)
+upstream km_jinro {
+    zone km_up_jinro 64k;
+    server jinro:80 resolve;
+}
+# Web 中継(段 17、2026-11-19。acsess.<ドメイン>)。nginx は網 relay で web-relay に届く。居なくても nginx は起動する
+upstream km_relay {
+    zone km_up_relay 64k;
+    server web-relay:8000 resolve;
 }
 # km_phpmyadmin・km_logto_console・km_soketi は 2026-11-02 に外した(phpMyAdmin は 11-03 に 127.0.0.1:8281 だけで戻した(nginx は通さない)。Soketi は撤去。
 # Logto Console は nginx を通さず、logto の 127.0.0.1:3002 を SSH のトンネルで開く。compose.yaml の logto)
@@ -140,6 +158,19 @@ map $upstream_http_content_security_policy $km_csp_fallback {
     ''      "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
     default "";
 }
+# 人狼ゲーム(段 16-4)の控えの CSP。**ゲームは段 16-7 から自分で nonce 付きの CSP を送る**(jinro/src/functions.php の
+# jinro_csp_policy。PHP の応答にはいつも付く)ので、ここが効くのは CSS・JS のファイルと Apache が自分で出す 404 などだけ。
+# そこには台本が要らないので、何も許さない形にする
+map $upstream_http_content_security_policy $km_jinro_csp_fallback {
+    ''      "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+    default "";
+}
+# Web 中継(段 17)の控えの CSP。**中継はどの応答にも自分の CSP を送る**(中継したページは sandbox・自分の画面は default-src 'none')。
+# 送らなかった応答(web-relay が居ないときの 502 など)にだけ、何も許さない sandbox を付ける
+map $upstream_http_content_security_policy $km_relay_csp_fallback {
+    ''      "sandbox; default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+    default "";
+}
 
 # 本体の URL を nginx の変数にしておく。**include されるファイルは envsubst を通らない**ので、
 # ${KM_APP_URL} をそのまま書いても展開されない。ここで変数に移してから共有する。
@@ -191,9 +222,12 @@ map "$km_admin_split$km_on_admin_host" $km_host_role {
 #   /api/release.php   いまの版の印(更新の帯が聞く。2026-11-02。lib/release.php)
 #   /api/map-data.php・floor-image.php … 地図エディタのデータと見取り図(管理者の印で錠を越える)
 #   /api/download.php  admin/downloads.php の「落とす」
+#   /api/panorama.php  ストリートビューの写真(?h=<ハッシュ>。2026-11-24、段 20-C)。地図編集の「360° 写真を見る」(Main/panorama-viewer.js)と
+#                      写真の特徴づくり(admin/panorama-embed.php)が読む。足すまでは公開側へ飛ばされ、connect-src・img-src の 'self' で止まっていた
+#                      (本番の写真が 0 枚だったので表に出ていなかった)。上げる・消すは Bearer の管理者だけ(api/panorama.php)のまま
 #   /__km_maintenance  メンテナンス中の画面(km/maintenance.conf。内部の移動なので、飛ばすと 404 になる)
 map "$km_host_role:$uri" $km_leave_admin_host {
-    "~^admin:/(admin/|Main/|vendor-web/|sign-in\.php$|sign-out\.php$|callback\.php$|favicon\.svg$|api/(map-data|floor-image|download|release)\.php$|__km_maintenance$)"  0;
+    "~^admin:/(admin/|Main/|vendor-web/|sign-in\.php$|sign-out\.php$|callback\.php$|favicon\.svg$|api/(map-data|floor-image|download|release|panorama)\.php$|__km_maintenance$)"  0;
     "~^admin:"   1;
     default      0;
 }
@@ -261,6 +295,22 @@ limit_req_zone $km_write_key zone=km_html:10m rate=20r/m;
 # Web Code Editor のプロジェクトの同期(/api/editor.php。2026-11-08。lib/editor-projects.php)。書き込み(POST)だけ数える。
 # 打つのを止めて 3 秒後に送るので km_html より広く取る。中身を取る GET(action=blob)は数えない
 limit_req_zone $km_write_key zone=km_editor:10m rate=30r/m;
+# /code/ から Markdown の記事を書く口(/api/md-publish.php。段 22-2・2026-11-25。管理者だけ)。書き込み(POST)だけ数える。
+# 打つのを止めて 1.5 秒後・最短 2 秒おきに送る(1 分 30 回まで)+ 画像。サインインした人の /code/ は開くたびに 1 回
+# 「書けるか」を聞く(管理者でなければ何も出さない)ので、教室でいっせいに開いても当たらないよう広く取る。本丸は PHP の管理者の判定
+limit_req_zone $km_write_key zone=km_md:10m rate=120r/m;
+# 開いている記事の画面が「変わったか」を聞く道(html.<ドメイン>/_md/rev/。lib/md-view.php・html-host/md-live.js)。
+# 1 画面 1 分 1〜20 回。学校の網は 1 つの IP に大勢が並ぶので、ページの読み込み(km_api)と分けて広く取る
+limit_req_zone $binary_remote_addr zone=km_md_rev:10m rate=600r/m;
+# 人狼ゲーム(段 16-4、2026-11-16。jinro.<ドメイン>)。**ポーリングの帯**: ゲームの画面は 3 秒ごと・ロビーは 2 秒ごとに状態を読む
+# (1 人 1 分 20〜30 回)。学校の Wi-Fi は 1 つの IP に大勢が並ぶので、IP ごとに広く取る(1 分 900 = 30 人がいっせいに遊べる分)。
+# 書き込み(投票・行動・定型文の発言・参加)は別に 1 分 240 で数える(km_write_key は GET を数えない)。
+# 本丸はゲーム側(1 晩 1 回・手番の確かめ・CSRF)
+limit_req_zone $binary_remote_addr zone=km_jinro:10m rate=900r/m;
+limit_req_zone $km_write_key zone=km_jinro_write:10m rate=240r/m;
+# Web 中継(段 17、2026-11-19。acsess.<ドメイン>)。1 ページで CSS・画像・JS を数十〜百件読むので、IP ごとに広く取る。
+# 本丸はアプリ側(利用者ごとにページ 1 分 60・読み込み 1 分 600・同時 5 件。web-relay/app/main.py)
+limit_req_zone $binary_remote_addr zone=km_relay:10m rate=900r/m;
 
 # 同時接続の上限(2026-09-14 の診断で追加)。1 つの送信元が同時に張れる本数。
 # **HTTP/2 では 1 本の中の同時リクエストが 1 つずつ数えられる**ので、443 は広めに取る(server ごとの値は各 server に)。
@@ -274,8 +324,16 @@ limit_conn_status 429;
 # 公開地図も管理画面も、位置情報・カメラ・マイク・センサーを使っていない
 # (src を grep して navigator.geolocation / getUserMedia は 0 件。位置を測るのは Android アプリで、ブラウザではない)。
 # **使うページを作ったら、その機能だけ `(self)` に変えること。** `()` のままだと、呼んでも黙って拒否される。
-map $host $km_permissions_policy {
+#
+# 2026-11-23(地図の検証 #46): 公開の地図のページ(${KM_DOMAIN} の / と /index.php)だけカメラを camera=(self) にした。
+# 最初の画面の「この画面のカメラで読む」が校内の「現在地の QR」を読む(Main/entry.js。押したときだけ起こし、閉じたら止める)。
+# ほかのページ・ほかのホスト(管理画面・auth・jinro・中継など)は今までどおり camera=()。鍵はホストと URI の組(クエリは入らない)
+map "$host|$uri" $km_permissions_policy {
     default "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+    "${KM_DOMAIN}|/" "accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+    "${KM_DOMAIN}|/index.php" "accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+    # 段 20-C(2026-11-24): Beta「カメラの景色で今いる場所」のページ。映像は端末の中で比べ、送らない(Main/camera-locate.js)
+    "${KM_DOMAIN}|/camera.php" "accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
 }
 
 # (2026-10-21〜22 にここへ置いていた「multipart を PHP へ渡さない」つなぎ($km_php_shield_multipart)は、
@@ -366,6 +424,7 @@ server {
     # **access_log を持つ location(verify・guest・share・callback)には効かない** —— そちらにも書くこと
     access_log /var/log/nginx/access.log main;
     access_log /var/log/km-visit/visit-$km_visit_day.jsonl km_visit if=$km_visit_page;
+    include /etc/nginx/km/attack-log.conf;
     open_log_file_cache max=4 inactive=60s valid=60s;
     # **書き先に変数を使うと、nginx は書く前に root のディレクトリがあるかを確かめる**(無ければ書かずに error.log へ)。
     # この server には root が無く、既定の /etc/nginx/html はイメージに無い(2026-10-06 に検証機で 1 行も書かれなかった)。
@@ -419,6 +478,14 @@ server {
     location = /.well-known/assetlinks.json {
         default_type application/json;
         return 200 '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.ito.kosenmap","sha256_cert_fingerprints":["D7:1F:BF:0A:0D:92:FA:EE:D8:67:CD:88:F0:E7:B3:3C:3D:D9:A7:49:66:90:0B:B0:2A:19:F1:E4:3C:2A:93:AF"]}}]';
+    }
+
+    # 脆弱性の連絡先(RFC 9116 の security.txt。2026-12-11、Cloudflare のセキュリティ インサイト「Security.txt が構成されていません」)。
+    # 連絡先は問い合わせのページ(個人のメールアドレスは載せない)。**Expires は 1 年以内で、切れる前に延ばす**
+    # (check.php が期限の 60 日前から落ちる)。リダイレクトさせず text/plain で返す
+    location = /.well-known/security.txt {
+        default_type "text/plain; charset=utf-8";
+        return 200 'Contact: $km_app_url/contact.php\nExpires: 2027-12-01T00:00:00.000Z\nPreferred-Languages: ja, en\nCanonical: $km_app_url/.well-known/security.txt\n';
     }
 
     # ---------------------------------------------------------------------
@@ -734,6 +801,15 @@ server {
         proxy_read_timeout 300s;
     }
 
+    # Markdown のワークスペース(段 22-3。2026-11-25)。ZIP・フォルダを丸ごと上げるので 45m
+    # (PHP 側は lib/md-articles.php の KM_MD_ZIP_MAX_BYTES 40MB で断る。memory_limit 128M に収まる量)
+    location = /admin/md-articles.php {
+        client_max_body_size 45m;
+        include /etc/nginx/km/proxy-web.conf;
+        proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
+        proxy_read_timeout 120s;
+    }
+
     # アプリの受け箱(2026-10-09、lib/apk-inbox.php)。メールの URL は ?t=<印> を持つので、**クエリをログに残さない**。
     # 本文の上限は /admin/ と同じ(公開・取り消しのボタンだけ。APK はここから上げない)。`=` なので /admin/ の設定は継承されない
     location = /admin/apk-inbox.php {
@@ -830,10 +906,11 @@ server {
 
     # ストリートビューの写真(2026-10-06、lib/panorama.php)。写真は ?h=<ハッシュ> で取る ——
     # **ハッシュが鍵**(地図の配信で一覧を受け取った人だけが知る)なので、クエリをログに書かない。
-    # 上げるのは管理者だけ(1 枚 10MB。multipart の分の余裕を足す)。回数は km_api で数える
+    # 上げるのは管理者だけ(1 枚 5MB = lib/panorama.php の KM_PANORAMA_MAX_BYTES。multipart の分の余裕を足す)。回数は km_api で数える。
+    # 2026-11-24 に 11m → 6m(利用者「上限を 5MB に」)。管理者かどうかは PHP が本文のあとで見るので、本文は小さく保つ
     location = /api/panorama.php {
         access_log /var/log/nginx/access.log km_no_query;
-        client_max_body_size 11m;
+        client_max_body_size 6m;
         limit_req zone=km_api burst=120 nodelay;
         include /etc/nginx/km/proxy-web.conf;
         proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
@@ -862,6 +939,24 @@ server {
     location = /api/editor.php {
         client_max_body_size 21m;
         limit_req zone=km_editor burst=20 nodelay;
+        include /etc/nginx/km/proxy-web.conf;
+        proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
+    }
+
+    # /code/ から Markdown の記事を書く口(段 22-2・2026-11-25。lib/md-articles.php)。本文は 1MB・画像は 1 枚 10MB まで。
+    # multipart の分の余裕を足す。回数は km_md(POST だけ)で数える
+    location = /api/md-publish.php {
+        client_max_body_size 11m;
+        limit_req zone=km_md burst=60 nodelay;
+        include /etc/nginx/km/proxy-web.conf;
+        proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
+    }
+
+    # おかしい経路の報告(2026-12-10、段 36-1。lib/route-reports.php)。送れるのは管理者だけ(PHP が確かめる)。
+    # 本文は経路の点 2000 個まで(PHP の km_api_json_body(256KB) と同じ)。回数は km_api で数える
+    location = /api/route-report.php {
+        client_max_body_size 256k;
+        limit_req zone=km_api burst=60 nodelay;
         include /etc/nginx/km/proxy-web.conf;
         proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
     }
@@ -1011,6 +1106,17 @@ server {
         access_log /var/log/nginx/access.log km_no_query;
         rewrite ^ /html-view.php? break;
     }
+
+    # Markdown の記事が変わったかの印(段 22-2・2026-11-25。lib/md-view.php の km_md_view_rev)。開いている画面が数秒〜1 分ごとに聞く。
+    # km_api(ページの読み込み)で数えると、学校の網で大勢が開いたときにページの CSS・画像まで 429 になるので、km_md_rev で別に数える
+    location ^~ /_md/rev/ {
+        limit_req zone=km_md_rev burst=200 nodelay;
+        include /etc/nginx/km/proxy-web.conf;
+        proxy_set_header X-Forwarded-Port 443;
+        proxy_set_header X-KM-Html-Uri $request_uri;
+        access_log /var/log/nginx/access.log km_no_query;
+        rewrite ^ /html-view.php? break;
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -1094,6 +1200,187 @@ server {
     }
     location / {
         return 404;
+    }
+}
+
+# ---------------------------------------------------------------------------
+# **人狼ゲーム: jinro.<ドメイン>**(段 16-4、2026-11-16。ゲームは compose の jinro、中身は server/jinro)
+#
+# 地図と**別のオリジン**にする(Cookie・管理の操作・CSP を分ける)。地図の web とも別のコンテナで、nginx は網 jinro だけで届く。
+# - 回数は人狼の帯(http の km_jinro・km_jinro_write)。ポーリングが多いので、地図の km_api とは分ける
+# - 開くまでの錠(km/jinro-closed.conf。管理用の送り元 allow-*.conf だけが通る)は**段 16-10(2026-11-16)で外した**。
+#   include は残す: **すぐ閉じたいとき**は km/jinro-closed-now.conf に `include /etc/nginx/km/allow-*.conf;` の 1 行を置いて
+#   reverse-proxy を restart する(開くときはそのファイルを消して restart。jinro-closed.conf の名前は RETIRED で消されるので使わない)
+# - 転送の設定は km/proxy-jinro.conf(地図の proxy-web.conf と同じ形。X-Forwarded-For は送信元だけ)
+# - サインインの道(/auth/。段 16-6 で作る)は認可コードがクエリに乗るので、ログにクエリを残さない
+#
+# 名前は**証明書に入っていること**(host-cert.sh issue --also jinro.<ドメイン>)と、**DNS が向いていること**(Cloudflare の橙)。
+# ---------------------------------------------------------------------------
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${KM_JINRO_DOMAIN};
+    keepalive_timeout 30s;
+
+    # Let's Encrypt の HTTP-01(上の 80 の server と同じ。**308 の前に置く**)
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+    }
+
+    # 既定の 80 の server へ落とすと本体(地図)へ飛ぶので、自分の https へ
+    location / {
+        return 308 https://${KM_JINRO_DOMAIN}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${KM_JINRO_DOMAIN};
+    # 学校の NAT から大勢が来るので 443 と同じ 100 本
+    keepalive_timeout 30s;
+    limit_conn km_conn 100;
+    # ゲームが受け取るのは投票・行動・定型文の番号だけ(アップロードは無い。php-jinro.ini も file_uploads = Off)
+    client_max_body_size 64k;
+
+    # 守りの頭書きは nginx の 1 本だけにする(ゲームが送る同じものは km/proxy-jinro.conf で隠す)。
+    # **CSP だけはゲームの方を通す**(nonce は PHP にしか分からない。段 16-7)。ゲームが送らない応答にだけ下の控えが付く
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+    add_header Permissions-Policy $km_permissions_policy always;
+    add_header Content-Security-Policy $km_jinro_csp_fallback always;
+    include /etc/nginx/km/hsts-*.conf;
+
+    # jinro が居ないときは、メンテナンス中の画面にする(km/maintenance.conf)
+    include /etc/nginx/km/maintenance.conf;
+
+    # PATH_INFO(`/index.php/x`)を通さない。Apache(apache-jinro-global.conf の AcceptPathInfo Off)との 2 枚
+    location ~ \.php/ {
+        return 404;
+    }
+    # compose の healthcheck の口は外に出さない
+    location = /healthz.php {
+        return 404;
+    }
+
+    # サインインの道(段 16-6)。認可コードと state がクエリに乗るので、ログにクエリを残さない
+    location ^~ /auth/ {
+        include /etc/nginx/km/jinro-closed*.conf;
+        limit_req zone=km_jinro burst=300 nodelay;
+        limit_req zone=km_jinro_write burst=60 nodelay;
+        access_log /var/log/nginx/access.log km_no_query;
+        include /etc/nginx/km/proxy-jinro.conf;
+    }
+
+    location / {
+        include /etc/nginx/km/jinro-closed*.conf;
+        # ポーリング(GET)も数える帯と、書き込みだけを数える帯の 2 つ
+        limit_req zone=km_jinro burst=300 nodelay;
+        limit_req zone=km_jinro_write burst=60 nodelay;
+        include /etc/nginx/km/proxy-jinro.conf;
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Web 中継(段 17、2026-11-19。acsess.<ドメイン>。docs/22-web-relay.ipynb)
+#
+# - 中身は web-relay(FastAPI)。入るには ito4.jp/relay.php で札をもらう(許可・IP は web が確かめる)
+# - **許可の無い要求にはページを見せず、接続を切る(444)**(2026-11-19、利用者の指示)。要求ごとに auth_request で
+#   web-relay の /gate に聞き(Cookie と IP、読み込みは識別子と IP)、だめなら 444。札の口 /auth は札が正しいときだけ通し、
+#   失敗(400・403・405・413)は 444。中継が居ないとき・回数を超えたときも画面を出さず 444(メンテナンスの画面も出さない)。
+#   80 番は ACME の道だけ残して 444。Cloudflare(橙)の向こうでは 520 に見える(利用者が橙のままを選んだ)
+# - **守りの頭書きは中継が応答ごとに送る**(中継したページは CSP の sandbox。ここで X-Frame-Options を足すと
+#   中継したページの中の iframe が開かなくなるので足さない)。中継が送らない応答にだけ控えの CSP を付ける
+# - **ログにクエリを残さない**(?url=… と識別子 = 中継先。利用者の選択「ドメインだけ」。ドメインは中継が書く)
+# - 転送の設定は km/proxy-relay.conf(流すため buffering を切る)
+#
+# 名前は**証明書に入っていること**(host-cert.sh issue --also acsess.<ドメイン>)と、**DNS が向いていること**(Cloudflare の橙)。
+# ---------------------------------------------------------------------------
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${KM_ACSESS_DOMAIN};
+    keepalive_timeout 30s;
+    access_log /var/log/nginx/access.log km_no_query;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+    }
+
+    location / {
+        return 444;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${KM_ACSESS_DOMAIN};
+    keepalive_timeout 30s;
+    limit_conn km_conn 100;
+    # 受け取るのは札のフォーム(POST /auth。1KB ほど)だけ。ページの JS の POST は location = /x だけで 64k まで(段 17-2)
+    client_max_body_size 8k;
+    access_log /var/log/nginx/access.log km_no_query;
+
+    add_header Permissions-Policy $km_permissions_policy always;
+    add_header Content-Security-Policy $km_relay_csp_fallback always;
+    include /etc/nginx/km/hsts-*.conf;
+
+    # メンテナンスの画面(km/maintenance.conf)は読み込まない —— 中継が居ないときも、許可を確かめられないので何も見せない
+
+    # 門番。Cookie(と IP)か読み込みの識別子(と IP)を web-relay が確かめ、204 なら通す・403 なら下で 444。
+    # 本文は送らない。要求の URI(識別子を含む)は見出しで渡す(記録には残らない: 中継は書かず、nginx は subrequest を書かない)
+    location = /__km_relay_gate {
+        internal;
+        proxy_pass http://km_relay/gate;
+        proxy_http_version 1.1;
+        # 門番には**いつも GET で**聞く(auth_request の副要求は元の送り方を引き継ぐので、/x の POST・OPTIONS のときに
+        # 門番の GET の口が 405 を返して切ってしまう。段 17-2、2026-11-21)
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    # 札の口。札が正しければ 303 と Cookie。だめなら中継の 4xx を 444 に替える(proxy_intercept_errors はここだけ。
+    # この口は相手のサイトの中身を返さないので、相手の 4xx を取り違えることは無い)
+    location = /auth {
+        limit_req zone=km_relay burst=30 nodelay;
+        proxy_intercept_errors on;
+        error_page 400 403 404 405 413 429 500 502 503 504 = @km_relay_drop;
+        include /etc/nginx/km/proxy-relay.conf;
+    }
+
+    # 中継の本体。門番が 403 なら 444。nginx 自身が出す 429(回数)・500(門番に届かない)・502〜504(中継が居ない)も 444。
+    # 中継が返す相手のサイトの 4xx・5xx はそのまま見せる(proxy_intercept_errors を付けない。許可された人だけがここまで来る)
+    location / {
+        limit_req zone=km_relay burst=300 nodelay;
+        auth_request /__km_relay_gate;
+        error_page 401 403 429 500 502 503 504 = @km_relay_drop;
+        include /etc/nginx/km/proxy-relay.conf;
+    }
+
+    # ページの JS が実行時に作る URL(段 17-2、2026-11-21。web-relay/app/shim.js が /x?t=札&k=…&u=… に付け替える)。
+    # 門番は札(と IP)を見る。ページの JS の POST(本文 64KB まで)を受けるので、ここだけ本文の上限を広げる
+    # (server の 8k は札のフォーム /auth のまま)。それ以外は上の location / と同じ
+    location = /x {
+        limit_req zone=km_relay burst=300 nodelay;
+        client_max_body_size 64k;
+        auth_request /__km_relay_gate;
+        error_page 401 403 413 429 500 502 503 504 = @km_relay_drop;
+        include /etc/nginx/km/proxy-relay.conf;
+    }
+
+    location @km_relay_drop {
+        return 444;
     }
 }
 

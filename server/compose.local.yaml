@@ -54,6 +54,10 @@ services:
           - ${KM_ADMIN_DOMAIN:-${KM_DOMAIN}}
           # サインインの入口(2026-10-19。443 番の auth.<ドメイン>)。web が Logto をこの名前で呼ぶ
           - ${KM_AUTH_DOMAIN:-auth.${KM_DOMAIN}}
+      # 人狼ゲームの網(段 16-5、2026-11-16)。jinro も Logto を https://auth.<ドメイン> で呼ぶ(本番は公開 DNS から nginx へ戻ってくる)
+      jinro:
+        aliases:
+          - ${KM_AUTH_DOMAIN:-auth.${KM_DOMAIN}}
 
   # **Let's Encrypt も外へのメール送信もしない。** profile の内側に入れて起動させない
   # (`docker compose --profile public up -d` と明示したときだけ起動する)
@@ -91,6 +95,20 @@ services:
         source: ./docker/php/99-local-ca.ini
         target: /usr/local/etc/php/conf.d/99-local-ca.ini
         read_only: true
+
+  # 人狼ゲーム(段 16-5、2026-11-16)。Logto(auth.<ドメイン>)の証明書は自作 CA なので、その CA で確かめる。
+  # JINRO_LOGTO_CA は**ローカルだけ**(本番は Let's Encrypt なのでシステムの CA で足りる。段 16-6 の PHP が CURLOPT_CAINFO に使う)
+  jinro:
+    environment:
+      JINRO_LOGTO_CA: /etc/ssl/localca/rootCA.pem
+    volumes:
+      - ./certs/rootCA.pem:/etc/ssl/localca/rootCA.pem:ro
+
+  # 人狼の CPU(段 16-8)。検証機からは llm.<ドメイン> に届かない(WAF は本番の IP だけ)ので、**LLM の代わりに候補からでたらめに選ぶ**。
+  # 流れ(足す・発言・投票・夜の行動・最後まで)を検証機と Chrome で確かめるため。**本番では付けない**
+  jinro-cpu:
+    environment:
+      JINRO_CPU_FAKE: "1"
 
   logto:
     environment:

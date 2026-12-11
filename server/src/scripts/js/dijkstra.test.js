@@ -321,6 +321,28 @@ const onlyThroughRoom = new Dijkstra(rooms, roomEdges.slice(0, 2));
 check('B: 部屋を通るしか無ければ通す(経路を消さない)', ['s', 'r', 'g'], onlyThroughRoom.findShortestPath('s', 'g'));
 check('B: 通り抜けを使ったと分かる', true, onlyThroughRoom.roomPassThroughUsed);
 check('B: 切れば突っ切る', ['s', 'r', 'g'], new Dijkstra(rooms, roomEdges, { weights: { noRoomPassThrough: false } }).findShortestPath('s', 'g'));
+// 部屋ごとの通り抜け(2026-12-06、段 32-4。指示書「ドアと経路」の passable)。未設定は上のとおり
+const roomsWith = (pass) => Object.assign({}, rooms, { r: Object.assign({}, rooms.r, { passThrough: pass }) });
+const openRoom = new Dijkstra(roomsWith(true), roomEdges);
+check('段 32-4: 「通れる」部屋は最初から通る(近い方)', ['s', 'r', 'g'], openRoom.findShortestPath('s', 'g'));
+check('段 32-4: 「通れる」部屋は通り抜けを使ったと数えない', false, openRoom.roomPassThroughUsed);
+check('段 32-4: 「通れない」部屋は、ほかに道があれば通らない', ['s', 'c', 'g'], new Dijkstra(roomsWith(false), roomEdges).findShortestPath('s', 'g'));
+check('段 32-4: 「通れない」部屋しか無ければ、探し直しでも通らない(経路なし)', null, new Dijkstra(roomsWith(false), roomEdges.slice(0, 2)).findShortestPath('s', 'g'));
+check('段 32-4: 「通れない」部屋は、通り抜けの決まりを切っても通らない', ['s', 'c', 'g'],
+    new Dijkstra(roomsWith(false), roomEdges, { weights: { noRoomPassThrough: false } }).findShortestPath('s', 'g'));
+check('段 32-4: 「通れない」部屋そのものは目的地・出発地にできる', [['s', 'r'], ['r', 'g']],
+    [new Dijkstra(roomsWith(false), roomEdges).findShortestPath('s', 'r'), new Dijkstra(roomsWith(false), roomEdges).findShortestPath('r', 'g')]);
+// 建物の印も途中で通らない(2026-12-10、利用者「ルートが教員室をまたいでいる」。網は総務課の区画の中の「管理・教育棟」を扉でつないでいた)
+const facilityMid = Object.assign({}, rooms, { r: { floor: '1', type: 'facility', name: '管理・教育棟' } });
+const facilityGraph = new Dijkstra(facilityMid, roomEdges);
+check('12-10: 建物の印を経由して部屋を抜けない', ['s', 'c', 'g'], facilityGraph.findShortestPath('s', 'g'));
+check('12-10: 建物の印は目的地・出発地にできる', [['s', 'r'], ['r', 'g']],
+    [facilityGraph.findShortestPath('s', 'r'), facilityGraph.findShortestPath('r', 'g')]);
+const facilityOnly = new Dijkstra(facilityMid, roomEdges.slice(0, 2));
+check('12-10: 建物の印を通るしか無ければ通す(経路を消さない)', ['s', 'r', 'g'], facilityOnly.findShortestPath('s', 'g'));
+check('12-10: そのときは通り抜けを使ったと分かる', true, facilityOnly.roomPassThroughUsed);
+check('12-10: 通り抜けの決まりを切れば建物の印も通る', ['s', 'r', 'g'],
+    new Dijkstra(facilityMid, roomEdges, { weights: { noRoomPassThrough: false } }).findShortestPath('s', 'g'));
 
 // C 階の移動を減らす: 階段で 2F を抜ける(1 層 200)か、1F を 300 歩くか
 const floors = {
@@ -362,6 +384,89 @@ check('壊れた値は既定へ', 1.3, weights({ outsideMultiplier: 'x' }).outsi
 check('倍率は 1 未満にさせない', 1.3, weights({ outsideMultiplier: 0.5 }).outsideMultiplier);
 check('上書きは効く', 2, weights({ outsideMultiplier: 2 }).outsideMultiplier);
 check('真偽値だけ受ける', true, weights({ noRoomPassThrough: 'false' }).noRoomPassThrough);
+
+heading('dijkstra: 建物は出入口を通して案内する(段 7)');
+/*
+ * 「出入り口ノードがあるため接続していない」建物(1号棟・第一体育館など)。建物の印は線を持たないので、
+ * 今までは行き先にすると経路が出なかった。近い出入口(設定があればそれ)へ案内し、最後に建物を付ける
+ */
+const campus = {
+    S: { type: 'room', floor: 'outside', x: 0, y: 1 },
+    r1: { type: 'road', floor: 'outside', x: 0, y: 0 },
+    r2: { type: 'road', floor: 'outside', x: 10, y: 0 },
+    e1: { type: 'entrance', floor: 'outside', x: 12, y: 0 },
+    e2: { type: 'entrance', floor: 'outside', x: 50, y: 0 },
+    F: { type: 'facility', floor: 'outside', x: 13, y: 0 },
+    G: { type: 'facility', floor: 'outside', x: 10, y: 5 },
+};
+const campusEdges = [
+    { source: 'S', target: 'r1', distance: 1 },
+    { source: 'r1', target: 'r2', distance: 10 },
+    { source: 'r2', target: 'e1', distance: 2 },
+    { source: 'r1', target: 'e2', distance: 40 },
+    { source: 'r2', target: 'G', distance: 5 },
+];
+const plain = { noRoomPassThrough: false, outsideMultiplier: 1 };
+check('線の無い建物は近い出入口 3 つまで(近い順)', ['e1', 'e2'], new Dijkstra(campus, campusEdges, plain).facilityEntrances('F'));
+check('建物へは近い出入口を通る(到着は建物)', ['S', 'r1', 'r2', 'e1', 'F'], new Dijkstra(campus, campusEdges, plain).findRoute('S', 'F'));
+check('建物から出るときも出入口から', ['F', 'e1', 'r2', 'r1', 'S'], new Dijkstra(campus, campusEdges, plain).findRoute('F', 'S'));
+const chosen = Object.assign({}, campus, { F: Object.assign({}, campus.F, { entrances: ['e2'] }) });
+check('出入口を選んであればそれを使う(遠くても)', ['S', 'r1', 'e2', 'F'], new Dijkstra(chosen, campusEdges, plain).findRoute('S', 'F'));
+check('線を持つ建物は今まで通り直接', ['S', 'r1', 'r2', 'G'], new Dijkstra(campus, campusEdges, plain).findRoute('S', 'G'));
+check('建物でなければ今まで通り', ['S', 'r1', 'r2', 'e1'], new Dijkstra(campus, campusEdges, plain).findRoute('S', 'e1'));
+const skipped = Object.assign({}, campus, { F: Object.assign({}, campus.F, { skipRouteCheck: true }) });
+// 段 8-2(再検証 N4・利用者の判断「外の出入口まで案内」): 点検を外した建物も、近い出入口まで案内する(建物の中へは入らない)
+check('点検を外した建物も近い出入口まで案内する(N4)', ['S', 'r1', 'r2', 'e1', 'F'], new Dijkstra(skipped, campusEdges, plain).findRoute('S', 'F'));
+/*
+ * 段 8-2(2号棟の遠回り・7号棟で線が建物の中まで続く): 出入口ごとの長さに「出入口から建物まで」を足して比べる。
+ * eA は道のりは短いが建物から遠く、eB は道のりは少し長いが建物のすぐ前 → eB を選ぶ
+ */
+const legNodes = {
+    S: { type: 'road', floor: 'outside', x: 0, y: 0 },
+    eA: { type: 'entrance', floor: 'outside', x: 0, y: 10 },
+    eB: { type: 'entrance', floor: 'outside', x: 28, y: 0 },
+    H: { type: 'facility', floor: 'outside', x: 30, y: 0 },
+};
+const legEdges = [
+    { source: 'S', target: 'eA', distance: 5 },
+    { source: 'S', target: 'eB', distance: 8 },
+];
+check('出入口は「出入口から建物まで」も足して選ぶ', ['S', 'eB', 'H'], new Dijkstra(legNodes, legEdges, plain).findRoute('S', 'H'));
+/*
+ * 段 8-2 の本番の確かめ(2号棟。利用者の選択「中の出入口で到着にする」): 建物が自分の出入口に選んだ外の出入口と同じ組の、中の出入口でも着いたことにする。
+ * 中を通れば 1 階の出入口まで 30、外へ出て回ると 40 + 出入り。中から来た人に外を回らせない。近いものを借りたときは中の側を使わない
+ */
+const twinNodes = {
+    R: { type: 'room', floor: '1', x: 0, y: 0 },
+    c1: { type: 'road', floor: '1', x: 10, y: 0 },
+    in2: { type: 'entrance', floor: '1', x: 30, y: 0, transferGroupId: '2号棟 出入り口' },
+    exit1: { type: 'entrance', floor: '1', x: 0, y: 5, transferGroupId: '管理棟 出入り口' },
+    exitO: { type: 'entrance', floor: 'outside', x: 0, y: 50, transferGroupId: '管理棟 出入り口' },
+    o1: { type: 'road', floor: 'outside', x: 20, y: 50 },
+    out2: { type: 'entrance', floor: 'outside', x: 30, y: 45, transferGroupId: '2号棟 出入り口' },
+    B2: { type: 'facility', floor: 'outside', x: 30, y: 40, entrances: ['out2'] },
+};
+const twinEdges = [
+    { source: 'R', target: 'c1', distance: 10 },
+    { source: 'c1', target: 'in2', distance: 20 },
+    { source: 'R', target: 'exit1', distance: 5 },
+    { source: 'exitO', target: 'o1', distance: 20 },
+    { source: 'o1', target: 'out2', distance: 15 },
+];
+check('建物が選んだ出入口なら、中の出入口で着いたことにする(外へ回らない)', ['R', 'c1', 'in2', 'B2'], new Dijkstra(twinNodes, twinEdges, plain).findRoute('R', 'B2'));
+check('建物から出るときも中の出入口から', ['B2', 'in2', 'c1', 'R'], new Dijkstra(twinNodes, twinEdges, plain).findRoute('B2', 'R'));
+const borrowed = Object.assign({}, twinNodes, { B2: Object.assign({}, twinNodes.B2, { entrances: undefined, skipRouteCheck: true }) });
+check('近い出入口を借りたときは中の側を使わない(別の建物の中なので)', 'out2', (() => {
+    const p = new Dijkstra(borrowed, twinEdges, plain).findRoute('R', 'B2');
+    return p ? p[p.length - 2] : null;
+})());
+check('同じ組の別の階の出入口(線のあるものだけ)', ['in2'], new Dijkstra(twinNodes, twinEdges, plain).entranceTwins('out2'));
+const skippedChosen = Object.assign({}, campus, { F: Object.assign({}, campus.F, { skipRouteCheck: true, entrances: ['e1'] }) });
+check('出入口を選んであれば、点検を外していても案内する', ['S', 'r1', 'r2', 'e1', 'F'], new Dijkstra(skippedChosen, campusEdges, plain).findRoute('S', 'F'));
+const far = Object.assign({}, campus, { F: Object.assign({}, campus.F, { x: 200, y: 200 }) });
+check('自動で選ぶのは距離 100 以内の出入口だけ(寮からほかの建物の出入口へ案内しない)', [], new Dijkstra(far, campusEdges, plain).facilityEntrances('F'));
+const lonely = Object.assign({}, campus, { F: Object.assign({}, campus.F, { floor: 'bldg_x' }) });
+check('同じ階に出入口が無ければ見つからない(null)', null, new Dijkstra(lonely, campusEdges, plain).findRoute('S', 'F'));
 
 console.log('');
 if (failures === 0) {

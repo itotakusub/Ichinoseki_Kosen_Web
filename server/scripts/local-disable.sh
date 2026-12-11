@@ -39,7 +39,7 @@ TAG='#KM-LOCAL-OFF '
 # 止める cron(行の中のスクリプトの名前で拾う)
 OFF_JOBS="host-apk-inbox.sh host-geoblock.sh host-cert.sh host-backup.sh host-image-scan.sh"
 # 空にする .env のキー
-EMPTY_KEYS="KM_GUIDE_LLM_URL KM_GUIDE_LLM_KEY RECAPTCHA_SITE_KEY RECAPTCHA_SECRET_KEY RECAPTCHA_API_KEY RECAPTCHA_PROJECT_ID"
+EMPTY_KEYS="KM_GUIDE_LLM_URL KM_GUIDE_LLM_KEY JINRO_LLM_URL JINRO_LLM_KEY RECAPTCHA_SITE_KEY RECAPTCHA_SECRET_KEY RECAPTCHA_API_KEY RECAPTCHA_PROJECT_ID"
 # 起動していてはいけないサービス(compose.local.yaml が profile で外している)
 OFF_SERVICES="certbot mailserver"
 
@@ -147,8 +147,8 @@ for _key in $EMPTY_KEYS; do
   fi
 done
 if [ "$_changed" = 1 ]; then
-  docker compose up -d web >/dev/null 2>&1 || true
-  ok 'web を起こし直しました(.env を読み直す)'
+  docker compose up -d web jinro-cpu >/dev/null 2>&1 || true
+  ok 'web と jinro-cpu を起こし直しました(.env を読み直す)'
 fi
 
 # ---------------------------------------------------------------- サービス

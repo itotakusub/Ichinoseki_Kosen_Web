@@ -54,15 +54,34 @@ try {
     unset($_SESSION['km_map_teacher_until']);
     if ($loggedIn) {
         require_once __DIR__ . '/lib/staff-org.php';
+        /*
+         * **申請の表が承認済みでなければ立てない**(2026-11-19、利用者の選択)。取り消すと、ID トークンの期限
+         * (最長 1 時間)を待たずに次の表示で消える。表が読めなければ立てない(閉じる側)。表だけでは教職員にしない。
+         */
+        $staffStatus = null;
+        if (km_staff_org_enabled()) {
+            try {
+                require_once __DIR__ . '/lib/db.php';
+                $staffStatus = km_staff_request_latest_status(km_db(), (string) $claims->sub);
+            } catch (Throwable $exception) {
+                error_log('KosenMap home: teacher flag not set (staff request status unreadable): ' . $exception->getMessage());
+            }
+        }
         $roles = isset($claims->organization_roles) && is_array($claims->organization_roles) ? $claims->organization_roles : null;
-        if (km_staff_org_claims_is_teacher($roles)) {
+        $hasRole = km_staff_org_claims_is_teacher($roles);
+        /*
+         * 承認済みなのに ID トークンにロールが無い = 承認の前に受け取ったトークン(申請はサインイン中にしか出せない)。
+         * 以前はサインインし直すまで地図に出なかった。**60 秒に 1 回まで**取り直して、Logto の署名入りの中身で見直す。
+         */
+        $forceRefresh = $staffStatus === 'approved' && !$hasRole && km_staff_refresh_due($_SESSION, time());
+        if ($staffStatus === 'approved' && ($hasRole || $forceRefresh)) {
             /*
              * **期限の切れた ID トークンは取り直してから判定する**(2026-09-25、診断 W-50)。
              * 以前は古いまま読んでいたので、有効期間が過ぎると教職員に氏名が出なくなった
              * (右上には「○○ さん」と出たまま)。取り直した ID トークンの organization_roles で見直す ——
              * Logto で組織から外された人は、ここで外れる。取り直せなければ印を立てず、理由を画面に出す。
              */
-            $fresh = $client->kmFreshIdTokenClaims();
+            $fresh = $client->kmFreshIdTokenClaims(force: $forceRefresh);
             $freshRoles = $fresh !== null && is_array($fresh->organization_roles ?? null) ? $fresh->organization_roles : null;
             if ($fresh === null) {
                 $teacherNeedsSignIn = true;
@@ -241,6 +260,34 @@ if (is_string($poiParam) && preg_match('/^[1-9]\d{0,9}$/', $poiParam) === 1) {
 $kmFocusFromPoi = $kmFocusFrom === null ? $kmPoiParam('fromPoi') : null;
 $kmFocusToPoi = $kmFocusTo === null ? $kmPoiParam('toPoi') : null;
 /*
+ * 経由地(2026-11-24、段 9-3。Beta)。`via=<地点の id>` か `viaPoi=<一時地点の番号>`。経路の共有のときだけ読む。
+ * 開いた人が「経由地を使う」を OFF にしていても、この経路は経由地つきで引く(Main/app.js の focusFromUrl)
+ */
+$kmFocusVia = $kmNodeIdParam('via');
+$kmFocusViaPoi = $kmFocusVia === null ? $kmPoiParam('viaPoi') : null;
+/*
+ * 経由地が 2 つ以上(2026-11-26、段 23-2。Beta「経由地を無制限に」)。`vias=n<地点の id>,p<一時地点の番号>,…`(通る順)。
+ * 2〜20 個。1 つでも形が違う・21 個以上なら全部を捨てる(経由地なしで引く)。1 つのときは今までの via= / viaPoi=(古い版のアプリでも開ける)。
+ * 上限は Main/app.js の KM_VIA_SHARE_MAX と同じ(超えたら共有のリンクを作らない)
+ */
+$kmFocusVias = null;
+$viasParam = $_GET['vias'] ?? '';
+if (is_string($viasParam) && $viasParam !== '' && strlen($viasParam) <= 20 * 38 + 19) {
+    $viaTokens = explode(',', $viasParam);
+    $viaOk = count($viaTokens) >= 2 && count($viaTokens) <= 20;
+    foreach ($viaTokens as $viaToken) {
+        if (preg_match('/^(?:n[0-9A-Fa-f-]{32,36}|p[1-9]\d{0,9})$/', $viaToken) !== 1) {
+            $viaOk = false;
+            break;
+        }
+    }
+    if ($viaOk) {
+        $kmFocusVias = implode(',', $viaTokens);
+        $kmFocusVia = null;
+        $kmFocusViaPoi = null;
+    }
+}
+/*
  * 共有した経路の選択(2026-10-29、振り返りのフェーズ 0)。以前は載せておらず、開いた人の端末の設定で引き直していた
  * (階段を避けた経路を送っても、相手には階段の経路が出た)。vp=elevator|stairs・ff=1(階の移動を少なく)・rain=1。決まった値だけ通す
  */
@@ -385,6 +432,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <?php if (($kmFocusFrom !== null || $kmFocusFromPoi !== null) && ($kmFocusTo !== null || $kmFocusToPoi !== null)): ?>
         <?php if ($kmFocusFrom !== null): ?><meta name="km-focus-from" content="<?= km_home_e($kmFocusFrom) ?>"><?php else: ?><meta name="km-focus-from-poi" content="<?= km_home_e((string) $kmFocusFromPoi) ?>"><?php endif; ?>
         <?php if ($kmFocusTo !== null): ?><meta name="km-focus-to" content="<?= km_home_e($kmFocusTo) ?>"><?php else: ?><meta name="km-focus-to-poi" content="<?= km_home_e((string) $kmFocusToPoi) ?>"><?php endif; ?>
+        <?php /* 経由地(段 9-3。上の $kmFocusVia。32 字の 16 進か数字だけ) */ ?>
+        <?php if ($kmFocusVias !== null): ?><meta name="km-focus-vias" content="<?= km_home_e($kmFocusVias) ?>"><?php elseif ($kmFocusVia !== null): ?><meta name="km-focus-via" content="<?= km_home_e($kmFocusVia) ?>"><?php elseif ($kmFocusViaPoi !== null): ?><meta name="km-focus-via-poi" content="<?= km_home_e((string) $kmFocusViaPoi) ?>"><?php endif; ?>
         <?php /* 共有した人の経路の選択(上の $kmFocusRouteVp など)。この経路を引くときだけ使い、開いた人の保存した設定は変えない */ ?>
         <meta name="km-focus-route-options" content="<?= km_home_e(($kmFocusRouteVp !== '' ? $kmFocusRouteVp : 'any') . ($kmFocusRouteFf ? ',ff' : '') . ($kmFocusRouteRain ? ',rain' : '')) ?>">
     <?php endif; ?>
@@ -479,6 +528,15 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <style<?= km_csp_nonce_attr() ?>>
         .km-signout-form { display: contents; }
     </style>
+    <?php
+    /*
+     * Beta「検索・経路案内の画面をアプリと同じにする」(2026-12-10、段 36-3。Main/app-ui.js)。表示調整の保存(map-style.js の km-map-tuning-v1)を
+     * **描く前に**見て <html data-km-app-ui> を付ける(app.js が読み終わるまでいつもの画面が一瞬出ないように)。切り替えは app.js の syncAppUi
+     */
+    ?>
+    <script<?= km_csp_nonce_attr() ?>>
+        try { if (JSON.parse(window.localStorage.getItem('km-map-tuning-v1') || '{}').betaAppUi === true) document.documentElement.setAttribute('data-km-app-ui', ''); } catch (e) { /* 読めなければいつもの画面 */ }
+    </script>
     <?php // 配備のあとに「ページを更新してください」と出す(2026-11-02。lib/release.php・Main/release-watch.js) ?>
     <?= km_release_tags() ?>
 </head>
@@ -569,6 +627,11 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                             <a href="/sign-in.php?mode=signIn&return=<?= km_home_e(rawurlencode('/')) ?>" class="secondary-btn login-btn">
                                 一般ログイン
                             </a>
+                            <?php
+                            // 2026-11-19: 管理者ログインで入っても地図(このホスト)にはサインインしない(Cookie はホスト名ごと)。
+                            // 承認された教職員が管理者ログインで入り、地図に教員室が出なかった(11-18)
+                            ?>
+                            <p class="km-auth-note">管理者ログインは管理画面だけに入ります。地図で教職員の情報を見るには一般ログインを使ってください。</p>
                         <?php endif; ?>
                     </div>
         <?php
@@ -602,7 +665,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
         ?>
         <div id="km-searchbox" class="km-searchbox glass-panel" role="search">
             <span class="km-searchbox-logo" aria-hidden="true" title="KosenMap">📍</span>
-            <input id="km-place-input" class="km-searchbox-input" type="search" placeholder="場所・企画の番号で検索" autocomplete="off" spellcheck="false"
+            <input id="km-place-input" class="km-searchbox-input" type="search" placeholder="<?= $kmEvent ? '場所・企画の番号で検索' : '場所・部屋の名前で検索' ?>" autocomplete="off" spellcheck="false"
                    aria-label="場所を検索" role="combobox" aria-expanded="false" aria-controls="km-place-results" aria-autocomplete="list">
             <button id="km-place-clear" type="button" class="km-searchbox-btn" title="消す" aria-label="検索の言葉を消す" hidden>&times;</button>
             <button id="km-route-open" type="button" class="km-searchbox-btn km-searchbox-route" title="経路を調べる" aria-label="経路を調べる" aria-controls="search-panel">🧭</button>
@@ -638,7 +701,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
         ?>
 
         <!-- 検索パネル (浮遊カード) -->
-            <div id="search-panel" class="search-panel glass-panel">
+            <?php /* 畳んだ形で描く(2026-11-22、検証 #14。開いた形で描いてから JS が畳むので、開いた直後に左端へ欄の端が見えていた) */ ?>
+            <div id="search-panel" class="search-panel glass-panel collapsed">
                 <?php
                 /*
                  * パネル自身の「閉じる」。開け閉ての的は左下のピルにもあるが、
@@ -646,6 +710,9 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                  * 開いたパネルを見ている人の目の中に閉じ方が無かった。
                  *
                  * ピルは残す —— 閉じたあとに開き直す的は、パネルの外に要る。
+                 *
+                 * 2026-11-22(検証 #2): 閉じても経路は残る(畳むだけ)。「閉じる」の ✕ だと「経路も消える」と読まれたので、
+                 * 「入力を畳む」と文字で出す。経路を消すのは案内の帯の「✕ 案内をやめる」
                  */
                 ?>
                 <div class="search-head">
@@ -653,11 +720,10 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                     <button
                         id="search-close"
                         type="button"
-                        class="icon-btn"
-                        title="検索を閉じる"
-                        aria-label="検索を閉じる"
+                        class="km-search-fold"
+                        title="入力を畳む(経路はそのまま)"
                         aria-controls="search-panel"
-                    >&times;</button>
+                    ><span aria-hidden="true">▾</span> 入力を畳む</button>
                 </div>
                 <div search-container>
                     <div class="search-inner">
@@ -673,6 +739,22 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                                 <input type="text" id="start-input" placeholder="出発地(いまいる場所)" autocomplete="off" spellcheck="false" aria-label="出発地"
                                        role="combobox" aria-expanded="false" aria-controls="km-start-results" aria-autocomplete="list">
                                 <ul id="km-start-results" class="km-search-results" role="listbox" aria-label="出発地の候補" hidden></ul>
+                            </div>
+                            <?php /* 経由地(2026-11-24、段 9-3。Beta)。「経路の設定」の「経由地を使う」が ON のとき・経由地つきの共有のリンクから開いたときだけ出す(Main/app.js) */ ?>
+                            <?php /* 経由地の一覧(2026-11-26、段 23-2。Beta「経由地を無制限に」)。通る順に並べ、↑ ↓ で入れ替え・× で外す。中身は Main/app.js の renderViaList */ ?>
+                            <div class="km-via-list-wrap" id="km-via-list-wrap" hidden>
+                                <ol class="km-via-list" id="km-via-list" aria-label="経由地(通る順)"></ol>
+                                <div class="km-via-tools">
+                                    <button type="button" class="km-via-optimize" id="km-via-optimize">近い順に並べ直す</button>
+                                    <span class="km-via-count" id="km-via-count" aria-live="polite"></span>
+                                </div>
+                            </div>
+                            <div class="km-route-field km-route-via" id="km-route-via-field" hidden>
+                                <input type="text" id="via-input" placeholder="経由地(Beta・空なら通らない)" autocomplete="off" spellcheck="false" aria-label="経由地"
+                                       role="combobox" aria-expanded="false" aria-controls="km-via-results" aria-autocomplete="list">
+                                <?php /* 欄が 3 つ並ぶと、名前が入った真ん中の欄が経由地だと分からない(本番で確かめて足した)。読み上げは aria-label の「経由地」 */ ?>
+                                <span class="km-route-via-tag" aria-hidden="true">経由</span>
+                                <ul id="km-via-results" class="km-search-results" role="listbox" aria-label="経由地の候補" hidden></ul>
                             </div>
                             <div class="km-route-field">
                                 <input type="text" id="end-input" placeholder="目的地" autocomplete="off" spellcheck="false" aria-label="目的地"
@@ -713,6 +795,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                             <label class="km-route-check"><input type="checkbox" id="route-rain"> 雨の日(外をなるべく通らない)</label>
                             <?php /* 一関の天気で自動に付け外しする(2026-11-05。Main/weather.js・app.js)。自分で切り替えたら、その日だけ手動 */ ?>
                             <p class="km-route-weather" id="route-rain-weather" aria-live="polite" hidden><span id="route-rain-weather-text"></span> <button type="button" class="km-route-weather-reset" id="route-rain-auto" hidden>自動に戻す</button></p>
+                            <?php /* 経由地(2026-11-24、段 9-3。利用者「経由地もルート設定でできるように(Beta にして既定で OFF)」)。端末に覚える */ ?>
+                            <label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う(Beta)</label>
                         </div>
                         </details>
                         <div class="button-group">
@@ -760,10 +844,16 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
              * 「経路」は出発地・目的地の欄(#search-panel)を開け閉てする(場所の検索は上の窓)
              */
             ?>
+            <?php
+            /*
+             * 2026-11-23(検証 #18): 「⚙️ 設定」を「ℹ️ アプリと案内」にした。中身はアプリ・よくある質問・お問い合わせ・規約で、
+             * 表示の設定は「⚙ 表示調整」にあるのに、どちらも歯車の絵だった。歯車は表示調整だけ
+             */
+            ?>
             <?php if ($kmTestMode === null): ?>
-                <button id="info-panel-toggle" type="button" class="km-action-btn" title="ダウンロード・設定" aria-label="ダウンロード・設定">
-                    <span class="km-action-icon" aria-hidden="true">⚙️</span>
-                    <span class="km-action-label">設定</span>
+                <button id="info-panel-toggle" type="button" class="km-action-btn" title="アプリと案内(Android アプリ・よくある質問・お問い合わせ・規約)" aria-label="アプリと案内">
+                    <span class="km-action-icon" aria-hidden="true">ℹ️</span>
+                    <span class="km-action-label">アプリと案内</span>
                 </button>
             <?php endif; ?>
             <?php if ($kmPosterCount > 0): ?>
@@ -864,21 +954,21 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
          * それまでは下から出るシート(guidance-panel)に全手順を並べていて、
          * **案内を始めた途端に画面の半分以上が手順の一覧で埋まり、肝心の経路が見えなかった。**
          *
-         * 並びは左から「✕(やめる)」「いまの行き先」「位置の更新(次へ)」。
+         * 並びは左から「✕(やめる)」「いまの行き先」(と共有・報告)。
          * 行き先は**次に目指す 1 か所だけ**(階段・出入口・目的地)を出す。
-         * Website は現在地を測れないので、「位置の更新」を押すと**今見えている部屋と合う名前の地点を選んでもらい**、
-         * そこから目的地まで引き直す(2026-09-25、利用者の指示)。候補は帯の上の #km-route-pick に出す。
+         * 区間は**見ている階**に合わせて進む(Main/app.js の syncRouteStepToFloor)。
+         * それまでの「位置の更新」(今見えている部屋を選んでもらい、そこから引き直す。2026-09-25)は、
+         * 手順が難しいので 2026-11-23 に外した(段 9-1、利用者の指示)。
          *
          * **置き場所は左下の操作ピルのすぐ上。** 右は階のレールとズームを避ける
          * (スマホの検索シートと同じ幅の決め方)。見た目は styles.css の `.km-route-bar`。
          */
         ?>
         <div class="km-route-dock">
-        <div id="km-route-pick" class="km-route-pick" aria-live="polite" hidden></div>
         <?php /* 経路が使う階(2026-10-24、利用者の指示「ルートを設定したときに、使用する階を常時表示」)。中身は Main/app.js の renderRouteFloors */ ?>
         <div id="km-route-floors" class="km-route-floors" role="group" aria-label="この経路が使う階" hidden></div>
         <div id="km-route-bar" class="km-route-bar" role="region" aria-label="ルート案内" hidden>
-            <button id="km-route-close" type="button" class="km-route-close" title="案内をやめる" aria-label="案内をやめる">&times;</button>
+            <button id="km-route-close" type="button" class="km-route-close" title="案内をやめる(経路を消す)"><span aria-hidden="true">&times;</span><span class="km-route-close-text">案内をやめる</span></button>
             <button id="km-route-target" type="button" class="km-route-target" title="行き先を地図の真ん中に出す">
                 <span id="km-route-text" class="km-route-text"></span>
                 <span id="km-route-sub" class="km-route-sub"></span>
@@ -887,7 +977,18 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
             <button id="km-route-share" type="button" class="km-route-share" title="この経路を共有" aria-label="この経路を共有">↗</button>
             <?php /* 経路のおかしな所の報告(2026-10-29)。見た目は共有と同じ丸 */ ?>
             <a href="/contact.php?subject=bug&amp;where=route" target="_blank" rel="noopener" class="km-route-share km-route-bug" title="経路の不具合を報告する(別のタブで開きます)" aria-label="経路の不具合を報告する(別のタブで開きます)">🐞</a>
-            <button id="km-route-next" type="button" class="km-route-next">位置の更新</button>
+            <?php
+            /*
+             * 狭い幅では ↗ と 🐞 を「…」1 つにまとめる(2026-11-23、段 8-4。再検証 U5・U13・U14:
+             * 右の 3 つのボタンに押され、行き先の文が「エレベータ / ー 専攻科…」、英語では 1 文字ずつになっていた)。
+             * 広い幅では「…」も中身も出さない(styles.css)。動きは Main/app.js の「案内の帯の …」
+             */
+            ?>
+            <button id="km-route-more" type="button" class="km-route-share km-route-more" title="ほかの操作(共有・不具合の報告)" aria-label="ほかの操作(共有・不具合の報告)" aria-expanded="false" aria-controls="km-route-more-menu">…</button>
+            <div id="km-route-more-menu" class="km-route-more-menu" role="menu" hidden>
+                <button type="button" class="km-route-more-item" role="menuitem" data-km-route-more="share">↗ この経路を共有</button>
+                <a href="/contact.php?subject=bug&amp;where=route" target="_blank" rel="noopener" class="km-route-more-item" role="menuitem" data-km-route-more="bug">🐞 経路の不具合を報告</a>
+            </div>
         </div>
         </div>
 
@@ -907,7 +1008,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
         <div id="km-drawer-scrim" class="km-drawer-scrim" hidden></div>
         <aside id="info-panel" class="km-drawer glass-panel" aria-labelledby="info-panel-title" aria-hidden="true" inert>
             <div class="km-drawer-head">
-                <h3 id="info-panel-title" class="km-drawer-title">ダウンロード・設定 🔧</h3>
+                <h3 id="info-panel-title" class="km-drawer-title">アプリと案内 ℹ️</h3>
                 <button id="info-panel-close" type="button" class="km-drawer-close" title="閉じる" aria-label="閉じる">&times;</button>
             </div>
             <div class="km-drawer-body info-list">
@@ -1093,7 +1194,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                 </li>
                 <li>
                     <b>現在地は使いません</b><br>
-                    Web 版は端末の位置情報を読みません。案内中に「位置の更新」を押し、今見えている部屋の名前を選ぶと、そこから案内し直します。
+                    Web 版は端末の位置情報を読みません。階を移ったら、右の階の切り替えか帯の上の「使う階」でその階を開くと、案内がその階の区間に進みます。
                 </li>
             </ul>
             <button id="km-welcome-ok" type="button" class="primary-btn km-welcome-ok">はじめる</button>
@@ -1233,6 +1334,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <!-- Leaflet.js -->
     <script defer src="<?= km_home_e(km_public_asset('vendor-web/leaflet/leaflet.js')) ?>"></script>
     <script defer src="<?= km_home_e(km_public_asset('Main/dijkstra.js')) ?>"></script>
+    <?php // 見取り図から作った通路の網で探すグラフ(段 25-2・段 27-1 で Release)。網を作る計算は管理画面「通路の網」だけ ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/auto-route.js')) ?>"></script>
     <?php
     /*
      * 解除フォームの組み立て。**app.js より前に置くこと。**
@@ -1271,7 +1374,30 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <script defer src="<?= km_home_e(km_public_asset('Main/weather.js')) ?>"></script>
     <?php /* ストリートビュー(360°)を見る(2026-11-07、段 6)。**app.js より先に**読む(地点の詳細の「360°」は KmPanorama があるときだけ出す) */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/panorama-viewer.js')) ?>"></script>
+    <?php // 場所の自分のメモ(2026-11-24、段 20。Beta。この端末の中だけ。app.js より前) ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/room-memo.js')) ?>"></script>
+    <?php // 塗った区画を押して地点を選ぶ判定(2026-12-10、段 36-2。app.js の pickAreaAt が使う。app.js より前) ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/area-pick.js')) ?>"></script>
     <script defer src="<?= km_home_e(km_public_asset('Main/app.js')) ?>"></script>
+    <?php // Beta「検索・経路案内の画面をアプリと同じにする」(2026-12-10、段 36-3)。app.js の kmEntryApi・kmAppUiApi を使うので app.js の後 ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/app-ui.js')) ?>"></script>
+    <?php
+    /*
+     * 経路のデバッグ「位置ノードを全て繋ぐ」と経路の報告(2026-12-10、段 36-1)。**サインインした人にだけ読ませる**(テスト用アカウントは除く)。
+     * 書ける管理者かは route-debug.js が api/route-report.php に尋ねてから入口を出す(ここで Logto に尋ねると、サインインした人の毎回の表示が重くなる)
+     */
+    ?>
+    <?php if ($loggedIn && $kmTestMode === null): ?>
+        <script defer src="<?= km_home_e(km_public_asset('Main/route-debug-core.js')) ?>"></script>
+        <script defer src="<?= km_home_e(km_public_asset('Main/route-debug-solver.js')) ?>"></script>
+        <?php
+        // 「位置ノードを全て繋ぐ」を並行に回す Worker(12-10、段 36-1 の割り込み)。Worker が読む台本は版付きで渡す(Worker の中では km_public_asset を使えない)
+        $kmRouteDebugWorkerDeps = array_map('km_public_asset', ['Main/dijkstra.js', 'Main/auto-route.js', 'Main/route-debug-core.js', 'Main/route-debug-solver.js']);
+        ?>
+        <script defer src="<?= km_home_e(km_public_asset('Main/route-debug.js')) ?>"
+                data-km-worker="<?= km_home_e(km_public_asset('Main/route-debug-worker.js')) ?>"
+                data-km-worker-deps="<?= km_home_e((string) json_encode($kmRouteDebugWorkerDeps, JSON_UNESCAPED_SLASHES)) ?>"></script>
+    <?php endif; ?>
     <?php /* 全画面のボタンと、全画面・横画面で上の帯を隠す(2026-10-30、振り返りのフェーズ 2)。**app.js の後に**読む(地図の右下にボタンを置く) */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/top-bar.js')) ?>"></script>
     <?php /* 戻るボタンでメモリから戻った画面のサインインの状態が古ければ読み直す(2026-10-25、利用者「戻るボタンでログインが切れる」) */ ?>

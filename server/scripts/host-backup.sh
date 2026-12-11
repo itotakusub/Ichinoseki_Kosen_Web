@@ -139,7 +139,7 @@ send_report() {
   _hb=false
   if [ "$HEARTBEAT" -eq 1 ]; then _hb=true; fi
 
-  _report="{\"host\":\"$(json_escape "$HOST_LABEL")\",\"ok\":$OK,\"archive\":\"$(json_escape "$ARCHIVE_NAME")\",\"bytes\":$ARCHIVE_BYTES,\"seconds\":$_elapsed,\"kept\":$_kept,\"parts\":[$PARTS],\"problems\":[$PROBLEMS],\"heartbeat\":$_hb,\"attachNote\":\"$(json_escape "$ATTACH_NOTE")\"}"
+  _report="{\"host\":\"$(json_escape "$HOST_LABEL")\",\"ok\":$OK,\"archive\":\"$(json_escape "$ARCHIVE_NAME")\",\"bytes\":$ARCHIVE_BYTES,\"seconds\":$_elapsed,\"kept\":$_kept,\"parts\":[$PARTS],\"problems\":[$PROBLEMS],\"heartbeat\":$_hb,\"attachNote\":\"$(json_escape "$ATTACH_NOTE")\",\"integrity\":$INTEGRITY_JSON}"
 
   # shellcheck disable=SC2086
   printf '%s' "$_report" | docker compose exec -T web php scripts/notify-backup.php $ATTACH_ARGS || true
@@ -147,6 +147,8 @@ send_report() {
 
 ATTACH_ARGS=""
 ATTACH_NOTE=""
+# 改ざんの見張りの結果(host-integrity.sh --check --json の 1 行。日曜の --heartbeat の回だけ入る。null は「載せない」)
+INTEGRITY_JSON="null"
 WORK=""
 # 止まっていたので、控えのあいだだけ起こした DB(finish が止め直す)
 STARTED_DBS=""
@@ -297,6 +299,34 @@ _bytes="$(wc -c < "$WORK/km-mariadb.sql")"
 add_part "MariaDB" "$_bytes" "テーブル $(grep -c '^CREATE TABLE' "$WORK/km-mariadb.sql" || true) 個"
 echo "  ${_bytes} バイト"
 
+echo "== 1b. 人狼ゲームの DB(wolf_game)=="
+# 段 16(2026-11-16)。同じ MariaDB の別の DB。**まだ作っていなければ飛ばす**(scripts/host-jinro-db.sh が作る)。
+# 名前は host-jinro-db.sh と同じく wolf_game で固定(.env の JINRO_DB_NAME は既定のまま使う)
+_jinro_db_found="$(docker compose exec -T mariadb sh -c '
+  MYSQL_PWD="$MARIADB_ROOT_PASSWORD"
+  export MYSQL_PWD
+  exec mariadb -uroot -N -B -e "SHOW DATABASES LIKE '\''wolf_game'\''"
+' </dev/null 2>/dev/null | tr -d '\r' || true)"
+if [ "$_jinro_db_found" = "wolf_game" ]; then
+  docker compose exec -T mariadb sh -c '
+    set -e
+    MYSQL_PWD="$MARIADB_ROOT_PASSWORD"
+    export MYSQL_PWD
+    exec mariadb-dump -uroot \
+      --single-transaction --routines --events \
+      --default-character-set=utf8mb4 wolf_game
+  ' </dev/null > "$WORK/km-jinro.sql"
+  if ! tail -c 200 "$WORK/km-jinro.sql" | grep -q 'Dump completed'; then
+    add_problem "人狼ゲームの DB のダンプが途中で切れています(末尾に Dump completed がありません)"
+    exit 1
+  fi
+  _bytes="$(wc -c < "$WORK/km-jinro.sql")"
+  add_part "人狼の DB" "$_bytes" "テーブル $(grep -c '^CREATE TABLE' "$WORK/km-jinro.sql" || true) 個"
+  echo "  ${_bytes} バイト"
+else
+  echo "  wolf_game はまだありません(飛ばします)"
+fi
+
 echo "== 2. Postgres(Logto)=="
 docker compose exec -T postgres sh -c '
   set -e
@@ -413,6 +443,44 @@ if [ "$HEARTBEAT" -eq 1 ]; then
     else
       echo "  最後に取りに来たのは ${_pc_days} 日前です"
     fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# ファイルの確かめ(改ざんの見張り。2026-11-20)
+# ---------------------------------------------------------------------------
+# 違いはすぐに毎日の host-security-check.sh がメールにする。ここは**週に一度、大丈夫かを必ず言う**ための節
+# (利用者の指示「週のメールで大丈夫か確認」)。日曜の便りで改めて調べ、結果を丸ごと backup-notice.php に渡す。
+# **毎日の見張りが止まっていないか**もここで見る —— 止まっていれば、改ざんがあってもメールは来ない。
+if [ "$HEARTBEAT" -eq 1 ]; then
+  echo "== ファイルの確かめ(改ざん) =="
+  _int_script="$PATH_ROOT/scripts/host-integrity.sh"
+  _int_state="/var/lib/kosenmap-integrity"
+  if [ ! -f "$_int_script" ]; then
+    add_problem "改ざんの見張り(scripts/host-integrity.sh)が置かれていません。手元から配備し直してください。"
+  else
+    if [ -f "$_int_state/daily.stamp" ]; then
+      _int_days=$(( ($(date +%s) - $(stat -c %Y "$_int_state/daily.stamp" 2>/dev/null || echo 0)) / 86400 ))
+      if [ "$_int_days" -ge 2 ]; then
+        add_problem "毎日の改ざんの見張りが ${_int_days} 日走っていません(root の cron の host-security-check.sh を確かめてください)。"
+      fi
+    else
+      add_problem "毎日の改ざんの見張りがまだ一度も走っていません(配備した直後なら、次の朝 8:23 の host-security-check.sh で走ります)。"
+    fi
+    _int_out="$(sh "$_int_script" --path "$PATH_ROOT" --check --json --stamp weekly 2>/dev/null)" || true
+    case "$_int_out" in
+      "{"*)
+        INTEGRITY_JSON="$_int_out"
+        _int_urgent="$(printf '%s' "$_int_out" | sed -n 's/.*"urgent":\([0-9]*\).*/\1/p')"
+        if [ "${_int_urgent:-0}" -gt 0 ]; then
+          add_problem "改ざんの見張りが、配備したときと違うファイルを ${_int_urgent} 件見つけています(下の「ファイルの確かめ」)。"
+        else
+          echo "  配備したときと違うファイルはありません"
+        fi
+        ;;
+      *)
+        add_problem "改ざんの見張りが動きませんでした(km で入って sudo sh $_int_script --check で理由を確かめてください)。" ;;
+    esac
   fi
 fi
 

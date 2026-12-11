@@ -16,10 +16,20 @@
     const DICT = {
         // ---- 上の帯・検索・チップ ----
         '場所・企画の番号で検索': 'Search places or project numbers',
+        // 会期の外の上の検索欄の例(2026-11-23、段 8-6。再検証 #4。会期の外は企画の番号が無い。index.php)
+        '場所・部屋の名前で検索': 'Search places or rooms',
         '場所を検索': 'Search places',
         '検索の言葉を消す': 'Clear search',
         '検索の候補': 'Suggestions',
         '検索を閉じる': 'Close search',
+        // 経路の欄の「入力を畳む」と、案内の帯の「案内をやめる」(2026-11-22、検証 #2)
+        '入力を畳む': 'Fold the form',
+        '入力を畳む(経路はそのまま)': 'Fold the form (the route stays)',
+        '案内をやめる(経路を消す)': 'Stop guidance (clear the route)',
+        '畳む': 'Fold',
+        // 経路を出せなかったときの一言(検証 #28)
+        '候補から出発地と目的地を選ぶか、名前を正しく入力してください': 'Choose a start and a destination from the suggestions, or type the names exactly',
+        '出発地と目的地が同じです': 'The start and the destination are the same',
         '🚻 トイレ': '🚻 Restrooms',
         '🏃 階段・EV': '🏃 Stairs & elevators',
         '📖 教室': '📖 Classrooms',
@@ -85,6 +95,19 @@
         '📍 今いる場所': '📍 Where I am',
         '📍 今いる場所:': '📍 You are at:',
         '校内の QR を読む': 'Scan a campus QR code',
+        // 画面の中で QR を読む(2026-11-23、検証 #46。Main/entry.js の startQrCamera)
+        'この画面のカメラで読む': 'Scan with this device\'s camera',
+        'スマホのカメラで読むときは:': 'To scan with your phone camera:',
+        'カメラを起こしています…': 'Starting the camera…',
+        'カメラを止める': 'Stop camera',
+        'もう一度カメラで読む': 'Scan again',
+        'カメラを止めました。': 'Camera stopped.',
+        '「現在地の QR」をカメラに映してください。': 'Point the camera at a "You are here" QR code.',
+        'この QR は校内の「現在地の QR」ではありません。': 'This is not a campus "You are here" QR code.',
+        'この QR の場所は今は案内していません。名前で探してください。': 'This place is not available now. Please search by name.',
+        'このブラウザは QR を読めません。スマホのカメラで読んでください。': 'This browser cannot read QR codes. Please use your phone camera.',
+        'カメラを使えませんでした(許可されていません)。スマホのカメラで読んでください。': 'Could not use the camera (permission denied). Please use your phone camera.',
+        'カメラを使えませんでした。スマホのカメラで読んでください。': 'Could not use the camera. Please use your phone camera.',
         'または、出発する場所の名前で探す:': 'Or search for your starting point:',
         '出発地は経路の欄で選ぶ': 'Choose the start in the route panel',
         '近くの壁や柱に貼ってある「現在地の QR」を、スマホのカメラで読んでください。': 'Scan a "You are here" QR code on a nearby wall or pillar with your phone camera.',
@@ -94,8 +117,53 @@
         'QR が見つからないときは、もどって出発する場所の名前で探してください。': "If there's no QR code nearby, go back and search for your starting point by name.",
         '閉じて地図を見る': 'Close and view the map',
         // ---- 地点の詳細 ----
-        '🧭 経路': '🧭 Directions',
+        // 段 9-2(2026-11-23): 「🧭 経路」を「目的地にする」に。案内AIのボタンも同じ名前
+        '目的地にする': 'Set as destination',
         'ここから出発': 'Start here',
+        // 段 9-3(2026-11-24): 経由地(Beta)
+        '経由地にする': 'Add as a stop',
+        '経由地を使う(Beta)': 'Use a stop on the way (Beta)',
+        '経由地(Beta・空なら通らない)': 'Stop on the way (Beta, optional)',
+        '経由地': 'Stop',
+        '経由地の候補': 'Stop suggestions',
+        '経由': 'Via',
+        '経由地を候補から選ぶか、名前を正しく入力してください(通らないなら空にしてください)': 'Choose the stop from the list, or leave it empty to skip it',
+        '経由地を通る経路が見つかりませんでした。経由地を変えるか、空にしてください': 'No route through the stop. Change the stop or leave it empty.',
+        '共有された経由地は、今は案内していません。経由地なしで経路を出します。': 'The shared stop is not available now. Showing the route without it.',
+        // 段 23-2(2026-11-26): 経由地を無制限に(Beta)
+        '経由地を無制限に(経由地を使うときに、いくつでも足せる)': 'Unlimited stops (add as many stops as you like)',
+        '経由地を足す(Beta)': 'Add a stop (Beta)',
+        // 段 26-2b(2026-11-27): 地図を動かしても札を動かさない(Beta)
+        '地図を上下左右に動かしても札を動かさない(拡大・縮小のときだけ並べ直す)': 'Keep labels in place while panning the map (rearrange only when zooming)',
+        '建物は名前だけ出す(図形と白い札を出さない)': 'Show buildings as names only (no shape or white label box)',
+        '検索・経路案内の画面をアプリと同じにする': 'Use the same search and route screens as the app',
+        // Beta「アプリと同じ画面」(段 36-3。Main/app-ui.js)。英語はアプリ(NodeSearchDialog.kt・NodeInfoBottomSheet.kt)と同じ言葉
+        '地点を探す': 'Find a place',
+        '検索': 'Search',
+        '教室名・施設名・企画の番号': 'Room, building or project number',
+        '前に探した言葉': 'Recent searches',
+        'ひらがな・カタカナ・英数字のどれでも探せます。': 'Search in Japanese or English letters and numbers.',
+        '経路を解除': 'Clear route',
+        'ルート未指定': 'No route set',
+        '道順': 'Directions',
+        '出発地:': 'From:',
+        '目的地:': 'To:',
+        '接続なし': 'no connection',
+        '出発地を選んでください(地図の場所を押して「ここから出発」、または「検索」)': 'Choose a starting point (tap a place on the map and "Start here", or use "Search")',
+        '目的地を選んでください(地図の場所を押して「目的地にする」、または「検索」)': 'Choose a destination (tap a place on the map and "Set as destination", or use "Search")',
+        '見取り図から作った通路では見つからなかったので、今までの通路で案内しています': 'No route on the walkways built from the floor plans, so guiding along the usual walkways',
+        '通行止めのある階は、今までの通路で案内しています': 'Floors with closures use the usual walkways',
+        '目的地の中には入れないので、近くの道まで案内しています': 'The destination cannot be entered, so guiding to the nearest path',
+        '出発地の中には入れないので、近くの道から案内しています': 'The start cannot be entered, so guiding from the nearest path',
+        '経由地(通る順)': 'Stops (in order)',
+        '近い順に並べ直す': 'Reorder by shortest route',
+        '近い順に並べ直しました': 'Reordered by the shortest route',
+        '並べ直しています…': 'Reordering…',
+        '出発地と目的地を先に選んでください': 'Choose the start and destination first',
+        '前へ': 'Move up',
+        '後ろへ': 'Move down',
+        '外す': 'Remove',
+        '経由地が 20 を超えると共有リンクは作れません': 'A shared link can include up to 20 stops',
         '↗ 共有': '↗ Share',
         // ストリートビュー(2026-11-07、段 6。Main/panorama-viewer.js)
         '🔭 360° 写真': '🔭 360° photo',
@@ -122,6 +190,10 @@
         '🌐 外のサイトで見る ↗': '🌐 Open external site ↗',
         '中へ': 'Go inside',
         '建物そのものは行き先にできません。中の部屋を選んでください。': "A building can't be a destination. Choose a room inside.",
+        // 段 8-2(再検証 N5)
+        '経路はこの建物の出入口まで案内します。': 'Directions lead to this building\'s entrance.',
+        'この建物はまだ案内できません。中の部屋を選んでください。': "Directions to this building aren't available yet. Choose a room inside.",
+        'この建物の出入口が地図に登録されていないため、案内できません。': "This building's entrance isn't on the map yet, so no directions.",
         'この地点はまだ道につながっていないので、案内できません。': "This spot isn't connected to a path yet, so no directions.",
         'この場所の予定': 'Schedule here',
         '開催中': 'Now on',
@@ -142,6 +214,7 @@
         '出入口': 'Entrance',
         '出入り口': 'Entrance',
         '外': 'Outside',
+        '外へ戻る': 'Back outside',
         '受付': 'Reception',
         '受付・保健室': 'Reception / nurse',
         '救護': 'First aid',
@@ -179,9 +252,11 @@
         '案内開始': 'Start guidance',
         '案内をやめる': 'Stop guidance',
         '📍 画面で順に案内する': '📍 Step-by-step guidance',
-        '位置の更新': 'Update my position',
         'この経路が使う階': 'Floors on this route',
         'この経路を共有': 'Share this route',
+        '↗ この経路を共有': '↗ Share this route',
+        '🐞 経路の不具合を報告': '🐞 Report a route problem',
+        'ほかの操作(共有・不具合の報告)': 'More (share, report a problem)',
         '行き先を地図の真ん中に出す': 'Center the destination',
         '使う階': 'Floors used',
         '出発': 'Start',
@@ -190,8 +265,7 @@
         '出発地と目的地が同じです。': 'Start and destination are the same.',
         'リストから出発地と目的地を選択または正しく入力してください': 'Choose the start and destination from the list',
         '出発地を選んでください(検索するか、地図の地点を押して「ここから出発」)': 'Choose a start (search, or tap a spot and "Start here")',
-        '目的地を選んでください(検索するか、地図の地点を押して「経路」)': 'Choose a destination (search, or tap a spot and "Directions")',
-        '地図の地点か、下の候補を押してください': 'Tap a spot on the map or a suggestion below',
+        '目的地を選んでください(検索するか、地図の地点を押して「目的地にする」)': 'Choose a destination (search, or tap a spot and "Set as destination")',
         '✕ で案内を終えます': 'Tap ✕ to end guidance',
         '目印': 'Landmark',
         '右へ曲がる': 'Turn right',
@@ -257,7 +331,6 @@
         'テスト中の札を小さくする': 'Minimize the testing card',
         '操作方法を小さくする': 'Minimize the controls',
         '地図に経路を出す': 'Show route on map',
-        '目的地にして出発地を選ぶ': 'Set as destination',
         'この答えはどうでしたか?': 'Was this answer helpful?',
         '👍 よい': '👍 Good',
         '👎 よくない': '👎 Not good',
@@ -292,6 +365,7 @@
         'まだありません。': 'Nothing yet.',
         '履歴を消す': 'Clear history',
         '履歴を全部消す': 'Clear all history',
+        '開いたときに前回の経路を聞く': 'Ask about the last route when opening the map',
         '履歴を消しました': 'History cleared',
         '地点の詳細の ☆ でブックマークできます。': 'Bookmark places with ☆ in their details.',
         '前回の経路': 'Last route',
@@ -338,7 +412,6 @@
         '見つかりませんでした。': 'Nothing found.',
         '見つかりませんでした。もしかして、こちらですか？': 'Nothing found. Did you mean this?',
         '見つかりませんでした。別の言葉で探すか、下の種類のボタンを使ってください。': 'Nothing found. Try other words or the category buttons.',
-        'この範囲に選べる地点がありません。地図を動かすか、階を切り替えてください。': 'No places here. Move the map or change floors.',
         'この場所は今は案内していません(イベントが終わったのかもしれません)。': 'This place is not available now (the event may have ended).',
         'この部屋は今は案内していません。地図から探してください。': 'This room is not available now. Find it on the map.',
         'この QR の場所は今は案内していません。地図から探してください。': "This QR code's place is not available now.",
@@ -347,6 +420,7 @@
         // ---- 設定(⚙️)・アカウント ----
         '管理者ログイン': 'Admin login',
         '一般ログイン': 'Log in',
+        '管理者ログインは管理画面だけに入ります。地図で教職員の情報を見るには一般ログインを使ってください。': 'Admin login signs in to the admin console only. To see staff-only information on the map, use Log in.',
         'まだ配布用の APK はありません。': 'No APK available yet.',
         '使い方や、教職員氏名の表示についての質問をまとめています。': 'Answers to common questions about using the map.',
         '不具合の報告やご要望はこちらからお送りください。': 'Send bug reports and requests here.',
@@ -375,6 +449,52 @@
         // ---- 表示調整(続き) ----
         '拡大したときの建物名(外)': 'Building names when zoomed (outside)',
         'Wi-Fi ルーターの位置': 'Wi-Fi routers',
+        'くわしい設定(通路・Wi-Fi・種類ごとの図形)': 'Advanced (paths, Wi-Fi, shapes by type)',
+        // ---- Beta(段 20) ----
+        'Beta(試験中の機能)': 'Beta (experimental)',
+        '試験中の機能です。動きが変わったり、なくなったりすることがあります。': 'These features are experimental. They may change or be removed.',
+        '矢印だけで経路を出す(出発・到着の印を出さない)': 'Show the route as arrows only (no start/arrival pins)',
+        '通路の点を出して、出発地にできるようにする': 'Show path points and allow them as a start',
+        '通路の点を出して、目的地にできるようにする': 'Show path points and allow them as a destination',
+        '場所に自分のメモを書く(この端末の中だけ)': 'Write your own notes on places (kept on this device only)',
+        'ストリートビューの写真を出す': 'Show street view photos',
+        'カメラの景色で今いる場所を探す': 'Find where you are from the camera view',
+        'ハイコントラスト': 'High contrast',
+        // カメラの景色で今いる場所(段 20-C。/camera.php・最初の画面の入口)
+        'カメラで今いる場所': 'Find where you are with the camera',
+        // タブの題名(document.title は丸ごと引く。本番で日本語のままだった)
+        'カメラで今いる場所 | 高専マップ案内': 'Find where you are with the camera | Kosen Campus Map',
+        '景色で今いる場所を探す(Beta)': 'Find where you are from the view (Beta)',
+        '地図へ戻る': 'Back to the map',
+        'まわりの景色をカメラに映して「この景色で探す」を押すと、ストリートビューの写真と比べて、近い場所を 3 つまで出します。選ぶと、そこを今いる場所にした地図を開きます。': 'Point the camera at your surroundings and press "Search with this view". It compares the view with street view photos and shows up to 3 nearby places. Choose one to open the map with that place as where you are.',
+        '映像はこの端末の中だけで比べます。どこにも送らず、残しません。': 'The camera view is compared only on this device. It is never sent or kept.',
+        '準備しています…': 'Getting ready…',
+        '📷 カメラを起こす': '📷 Start camera',
+        '🔍 この景色で探す': '🔍 Search with this view',
+        '⏹ カメラを止める': '⏹ Stop camera',
+        'このページは JavaScript を使います。': 'This page needs JavaScript.',
+        'まだ使えません。ストリートビューの写真がそろうと使えるようになります。': 'Not available yet. It will work once street view photos are ready.',
+        '「カメラを起こす」を押して、まわりの景色を映してください。': 'Press "Start camera" and point it at your surroundings.',
+        'このブラウザではカメラを使えません。': 'This browser cannot use the camera.',
+        '探すしくみを読み込んでいます(初めてのときは約 19MB)…': 'Loading the search model (about 19 MB the first time)…',
+        '廊下の先や目印になる物を映して「この景色で探す」を押してください。': 'Point at the corridor ahead or a landmark, then press "Search with this view".',
+        'カメラを使えませんでした(許可されていません)。': 'Could not use the camera (permission denied).',
+        'カメラを使えませんでした。': 'Could not use the camera.',
+        '似た場所が見つかりませんでした。向きを変えて、もう一度押してください。': 'No similar place was found. Turn a little and try again.',
+        '近い順に出しています。今いる場所を選んでください(違うときは、向きを変えてもう一度)。': 'Closest first. Choose where you are (if none is right, turn a little and try again).',
+        '比べています…': 'Comparing…',
+        '比べられませんでした。もう一度押してください。': 'Could not compare. Please try again.',
+        'カメラを止めました(画面を離れたため)。': 'Camera stopped (you left the page).',
+        // 通路の点を出発地に・自分のメモ(段 20-B)
+        '通路の点です。ここから出発する道順を出せます。': 'This is a path point. You can start a route from here.',
+        // 通路の点を目的地に(2026-11-25)
+        '通路の点です。ここまでの道順を出せます。': 'This is a path point. You can get a route to here.',
+        '通路の点です。ここまでの道順も、ここから出発する道順も出せます。': 'This is a path point. You can get a route to here or start one from here.',
+        '自分のメモ': 'My note',
+        'この場所について自分用に書き残せます': 'Write a note about this place for yourself',
+        'メモはこの端末の中だけに残ります(送りません)。': 'Notes stay on this device only (never sent).',
+        'この端末に保存しました。': 'Saved on this device.',
+        'この画面を閉じるまで覚えています(この端末には保存できませんでした)。': 'Kept until you close this page (could not save on this device).',
         '通路の点と線': 'Path points and lines',
         '壁の線': 'Wall lines',
         '経路の長さ': 'Route length',
@@ -387,7 +507,7 @@
         'ここに行きたい場所の名前を打つと、近い順に候補が出ます。候補を選ぶと、その場所が開きます。': 'Type the place you want to go. Pick a suggestion to open it.',
         'トイレや階段は、ここのボタンでまとめて探せます。': 'Use these buttons to find restrooms and stairs.',
         '地図の上の点(部屋)を押しても、その場所の詳しい情報が出ます。': 'Tap a spot (room) on the map for details.',
-        '「経路」を押すと、ここまでの道順を調べられます。': 'Tap "Directions" to get a route here.',
+        '「目的地にする」を押すと、ここまでの道順を調べられます。': 'Tap "Set as destination" to get a route here.',
         '「経路」を押して、道順を調べる欄を開いてください。': 'Tap "Route" to open the route panel.',
         'いまいる場所(出発地)を打って選ぶと、地図に道順が出ます。': 'Type and choose where you are; the route appears on the map.',
         '階はここで切り替えます。「外」は校舎の外の地図です。道順を出したままでも、拡大したまま移れます。': 'Change floors here. "Outside" is the campus map. The route and zoom stay.',
@@ -408,7 +528,9 @@
         'メールが届かないときは迷惑メールフォルダを確認してください': "If an email doesn't arrive, check your spam folder",
         'ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。 このサイトからのメールを受信できるように設定しておくと確実です。': 'Login codes and replies to inquiries may be marked as spam. Allow mail from this site to be sure.',
         'ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。': 'Login codes and replies to inquiries may be marked as spam.',
-        'Web 版は端末の位置情報を読みません。案内中に「位置の更新」を押し、今見えている部屋の名前を選ぶと、そこから案内し直します。': 'The web version does not read your location. During directions, tap "Update location" and choose a room you can see to re-route from there.',
+        // 段 9-1(2026-11-23)で「位置の更新」を外し、文を書き換えた(index.php のヘルプ)
+        'Web 版は端末の位置情報を読みません。階を移ったら、右の階の切り替えか帯の上の「使う階」でその階を開くと、案内がその階の区間に進みます。':
+            'The web version does not read your location. When you change floors, open that floor with the floor switcher or the "floors used" row above the bar, and the directions move to that part of the route.',
         '行きたい場所を検索して、経路を調べてみてください。': 'Search for where you want to go and get directions.',
         'スマホでもマップを見ることができます。QR を読むか、': 'You can also use the map on your phone. Scan the QR code or',
         'を開いてください。': 'open the link.',
@@ -440,8 +562,11 @@
         '🧪 テスト中': '🧪 Testing',
         'Android アプリ': 'Android app',
         'APK をダウンロード': 'Download APK',
-        'ダウンロード・設定': 'Downloads & settings',
-        'ダウンロード・設定 🔧': 'Downloads & settings 🔧',
+        // 2026-11-23(検証 #18): 「ダウンロード・設定」から名前を変えた(表示の設定は「表示調整」にある)
+        'アプリと案内': 'App & help',
+        'アプリと案内 ℹ️': 'App & help ℹ️',
+        'アプリと案内(Android アプリ・よくある質問・お問い合わせ・規約)': 'App & help (Android app, FAQ, contact, terms)',
+        '経路の入力は畳みました。下の「経路」で開き直せます(経路はそのまま)': 'The route form is folded. Tap "Route" below to open it again (the route stays).',
         '現在地は使いません': "We don't use your location",
         'イベント中です。部屋の名前が変わっていたり、通れない道や出していない場所があります。': 'An event is on. Some rooms are renamed, and some paths and places are closed.',
         'イベント期間中は、案内をよくするために、この画面での操作(検索した語・選んだ場所・開いた部屋・階の切り替え)を記録します。お名前やログインの情報は記録しません。':
@@ -451,10 +576,16 @@
     const WEEKDAYS = { '日': 'Sun', '月': 'Mon', '火': 'Tue', '水': 'Wed', '木': 'Thu', '金': 'Fri', '土': 'Sat' };
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const TURN_EN = { '右へ': 'Turn right', '左へ': 'Turn left', '右斜め前へ': 'Bear right', '左斜め前へ': 'Bear left' };
+    /** 階の並び「2・3F」「2〜5F」を英語の書き方に(「2, 3F」「2–5F」) */
+    const floorListEn = (text) => String(text).replace(/・/g, ', ').replace(/〜/g, '–');
 
     // 組み立てた文の型。t は中の名前を訳す(辞書に無ければそのまま)
     const PATTERNS = [
         [/^(\d+)月(\d+)日\((.)\)$/, (m) => (WEEKDAYS[m[3]] || m[3]) + ', ' + MONTHS[Number(m[1]) - 1] + ' ' + Number(m[2])],
+        // 通路の点の呼び名(段 20。Beta で出発地にしたとき)
+        [/^通路\((.+)\)$/, (m, t) => 'Path (' + t(m[1]) + ')'],
+        // カメラの景色で今いる場所の候補の近さ(段 20-C。Main/camera-locate.js)
+        [/^近さ (\d+)%$/, (m) => 'Similarity ' + m[1] + '%'],
         [/^(\d+) 人待ち$/, (m) => m[1] + ' waiting'],
         [/^(.+)に更新$/, (m, t) => 'updated ' + t(m[1])],
         [/^(\d+) 分前$/, (m) => m[1] + ' min ago'],
@@ -468,16 +599,47 @@
         [/^企画 (.+)$/, (m) => 'Project ' + m[1]],
         [/^約 ([\d.]+) ?m$/, (m) => 'about ' + m[1] + ' m'],
         [/^地図で見る: (.+)$/, (m, t) => 'Show on map: ' + t(m[1])],
+        /*
+         * 帯の「次: …」「経由: …」は、曲がり角の「…を目印に右へ」より**前に**置く(2026-11-24、段 9-3 を本番で確かめて直した)。
+         * 帯の文が「経由: …」で始まると「次: ↱ …を目印に右へ」が 1 つの部分として訳され、曲がり角の規則が先に当たって
+         * 「Turn right at Next: ↱ …」になっていた(「次:」が文の頭のときは文全体に当たるので崩れなかった)
+         */
+        [/^次: (\S+) (.+)$/, (m, t) => 'Next: ' + m[1] + ' ' + t(m[2])],
+        // 経由地(2026-11-24、段 9-3)。帯の「経由: …」
+        [/^経由: (.+)$/, (m, t) => 'Via ' + t(m[1])],
+        // 経由地が 2 つ以上(段 23-2)。帯の「経由 2: …」・地図の印の「経由 2」・一覧の数・共有で外した数
+        [/^経由 (\d+): (.+)$/, (m, t) => 'Stop ' + m[1] + ': ' + t(m[2])],
+        [/^経由 (\d+)$/, (m) => 'Stop ' + m[1]],
+        [/^経由地 (\d+) か所$/, (m) => m[1] + (m[1] === '1' ? ' stop' : ' stops')],
+        [/^共有された経由地のうち (\d+) か所は、今は案内していません。その経由地を外して経路を出します。$/, (m) => m[1] + ' of the shared stops are not available now. Showing the route without them.'],
         [/^(.+)を目印に(右へ|左へ|右斜め前へ|左斜め前へ)$/, (m, t) => TURN_EN[m[2]] + ' at ' + t(m[1])],
         [/^(.+)で引き返す$/, (m, t) => 'Turn back at ' + t(m[1])],
+        // 階段の札「▲上行き 2・3F」「▼下行き 1〜2F」(2026-11-23、段 8-6。再検証 G: 英語の画面でも日本語のままだった。route-view.js の stairReachLines)
+        [/^▲上行き (.+)$/, (m) => '▲ Up ' + floorListEn(m[1])],
+        [/^▼下行き (.+)$/, (m) => '▼ Down ' + floorListEn(m[1])],
+        // エレベーターの札「⇅ 1〜4F」(本番で確かめて足した。〜 だけが日本語の記号)
+        [/^⇅ ([\d〜・F]+)$/, (m) => '⇅ ' + floorListEn(m[1])],
+        // 建物の階の帯(app.js の renderBuildingBar。2026-11-23、段 8-6)
+        [/^🏢 (.+) の中$/, (m, t) => '🏢 Inside ' + t(m[1])],
         [/^▲ (.+) へ上る$/, (m, t) => '▲ Up to ' + t(m[1])],
         [/^▼ (.+) へ下りる$/, (m, t) => '▼ Down to ' + t(m[1])],
         [/^エレベーターで (.+) へ$/, (m, t) => 'Elevator to ' + t(m[1])],
         [/^(.+) から到着$/, (m, t) => 'Arriving from ' + t(m[1])],
         [/^(.+)に到着しました$/, (m, t) => 'Arrived at ' + t(m[1])],
+        // Beta「アプリと同じ画面」の道順と経路の一行(段 36-3。Main/app-ui.js)
+        [/^(\d+)\. (.+)$/, (m, t) => m[1] + '. ' + t(m[2])],
+        [/^(.+)に到着$/, (m, t) => 'Arrive at ' + t(m[1])],
+        [/^(.+)から出発$/, (m, t) => 'Start from ' + t(m[1])],
+        [/^階移動 (\d+)回$/, (m) => m[1] + (m[1] === '1' ? ' floor change' : ' floor changes')],
+        [/^屋内外移動 (\d+)回$/, (m) => m[1] + ' in/out'],
         [/^(.+)に向かう$/, (m, t) => 'Head to ' + t(m[1])],
-        [/^次: (\S+) (.+)$/, (m, t) => 'Next: ' + m[1] + ' ' + t(m[2])],
         [/^着いたら (.+) へ$/, (m, t) => 'then go to ' + t(m[1])],
+        // 案内の帯の番号(2026-11-22、検証 #11)
+        [/^区間 (\d+)\/(\d+)$/, (m) => 'Leg ' + m[1] + '/' + m[2]],
+        [/^目的地まで曲がる所 (\d+) か所$/, (m) => m[1] + (m[1] === '1' ? ' turn' : ' turns') + ' to the destination'],
+        [/^この先が目的地$/, () => 'Destination ahead'],
+        // ジャンルの一覧でまとめた行の階のボタン(検証 #40・#42)
+        [/^(.+)の階を選ぶ$/, (m, t) => 'Choose a floor of ' + t(m[1])],
         [/^(.+)から (.+) へ$/, (m, t) => 'From ' + t(m[1]) + ' to ' + t(m[2])],
         [/^(.+)を見る$/, (m, t) => 'View ' + t(m[1])],
         [/^(.+)の会場と時間$/, (m, t) => 'Venues and times on ' + t(m[1])],
@@ -500,7 +662,8 @@
         [/🚶 約 ([\d.]+) ?m/g, '🚶 about $1 m'],
     ];
     const SEPARATORS = [' · ', '・', '、'];
-    const JAPANESE = /[぀-ヿ一-鿿]/;
+    // 〜(U+301C)も日本語の字として扱う(エレベーターの札「⇅ 1〜4F」。訳せなければ元のまま返すので、ほかの文は変わらない)
+    const JAPANESE = /[぀-ヿ一-鿿〜]/;
 
     /** 1 つの文を英語に。訳せなければ元のまま。**純粋関数** */
     function translate(text) {
@@ -554,12 +717,16 @@
         Object.values(data.nodes || {}).forEach((node) => {
             if (node && node.nameEn) {
                 node.readings = (node.readings || []).concat([node.name]);
+                // 日本語の名前も残す(ジャンルの判定は日本語の名前で行う。2026-11-22、検証 #23・#24。app.js の ownNameOf)
+                node.nameJa = node.name;
                 node.name = node.nameEn;
             }
         });
         (data.eventPois || []).forEach((poi) => {
             if (poi && poi.nameEn) {
                 poi.readings = (poi.readings || []).concat([poi.name]);
+                // 札を 2 行に折り返す目印(app.js の labelNameHtml)
+                poi.nameJa = poi.name;
                 poi.name = poi.nameEn;
             }
         });
@@ -589,7 +756,11 @@
 
     function setLanguage(next) {
         try { root.localStorage.setItem(KEY, next); } catch (e) { /* 覚えられなくても、この回は ?lang= で */ }
-        const url = new URL(root.location.href);
+        let url = new URL(root.location.href);
+        // 出していた経路は from=・to= で引き継ぐ(2026-11-23、段 8-6。読み直すと消えていた。Main/app.js の kmRouteShareQuery)
+        let routeQuery = null;
+        try { routeQuery = typeof root.kmRouteShareQuery === 'function' ? root.kmRouteShareQuery() : null; } catch (e) { routeQuery = null; }
+        if (routeQuery) url = new URL('/?' + routeQuery, root.location.origin);
         url.searchParams.set('lang', next);
         root.location.replace(url.toString());
     }

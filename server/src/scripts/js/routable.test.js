@@ -80,6 +80,50 @@ check('屋外の建物名は選べる', true, isRoutableNode(node({ type: 'facil
 check('階が数値でも同じに扱う', false, isRoutableNode(node({ type: 'facility', floor: 1, name: '管理棟' })));
 check('屋外の部屋は今までどおり', true, isRoutableNode(node({ floor: 'outside' })));
 
+/*
+ * 出発地だけは通路の点も(2026-11-24、段 20。Beta「通路の点を出して、出発地にできるようにする」)。
+ * isStartableNode も app.js から同じ本文で取り出し、kmBeta を差し替えて試す
+ */
+const startMatch = appJs.match(/function isStartableNode\(node\) \{[\s\S]*?\n    \}/);
+if (!startMatch) {
+    console.log('  isStartableNode を app.js から取り出せませんでした。');
+    process.exit(1);
+}
+const startSandbox = { isRoutableNode: isRoutableNode, betaOn: false };
+startSandbox.kmBeta = (key) => key === 'betaRoadStart' && startSandbox.betaOn;
+vm.createContext(startSandbox);
+const isStartableNode = vm.runInContext(startMatch[0] + '\n;isStartableNode;', startSandbox, { filename: 'app.js (isStartableNode)' });
+check('通路の点は行き先の一覧(isRoutableNode)には入らない(Beta でも)', false, isRoutableNode(node({ type: 'road', name: '' })));
+check('Beta が OFF なら通路の点は出発地にもできない', false, isStartableNode(node({ type: 'road', name: '' })));
+startSandbox.betaOn = true;
+check('Beta が ON なら通路の点を出発地にできる', true, isStartableNode(node({ type: 'road', name: '' })));
+check('隠した通路の点は Beta でも出発地にしない', false, isStartableNode(node({ type: 'road', name: '', hidden: true })));
+check('壁は Beta でも出発地にしない', false, isStartableNode(node({ type: 'wall', name: '' })));
+check('部屋は今までどおり出発地にできる', true, isStartableNode(node({})));
+
+/*
+ * 目的地にも通路の点を(2026-11-25。Beta「通路の点を出して、目的地にできるようにする」)。出発地の Beta とは別の鍵
+ */
+const goalMatch = appJs.match(/function isGoalableNode\(node\) \{[\s\S]*?\n    \}/);
+if (!goalMatch) {
+    console.log('  isGoalableNode を app.js から取り出せませんでした。');
+    process.exit(1);
+}
+const goalSandbox = { isRoutableNode: isRoutableNode, on: {} };
+goalSandbox.kmBeta = (key) => goalSandbox.on[key] === true;
+vm.createContext(goalSandbox);
+const isGoalableNode = vm.runInContext(goalMatch[0] + '\n;isGoalableNode;', goalSandbox, { filename: 'app.js (isGoalableNode)' });
+check('Beta が OFF なら通路の点は目的地にできない', false, isGoalableNode(node({ type: 'road', name: '' })));
+goalSandbox.on = { betaRoadStart: true };
+check('出発地の Beta だけでは、通路の点を目的地にしない', false, isGoalableNode(node({ type: 'road', name: '' })));
+goalSandbox.on = { betaRoadGoal: true };
+check('目的地の Beta が ON なら通路の点を目的地にできる', true, isGoalableNode(node({ type: 'road', name: '' })));
+check('隠した通路の点は Beta でも目的地にしない', false, isGoalableNode(node({ type: 'road', name: '', hidden: true })));
+check('壁は Beta でも目的地にしない', false, isGoalableNode(node({ type: 'wall', name: '' })));
+check('部屋は今までどおり目的地にできる', true, isGoalableNode(node({})));
+startSandbox.betaOn = false;
+check('目的地の Beta だけでは、通路の点を出発地にしない', false, isStartableNode(node({ type: 'road', name: '' })));
+
 console.log('');
 if (failures === 0) {
     console.log(`すべて通過 (${count} 件)`);

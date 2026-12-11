@@ -70,7 +70,23 @@ $config = km_map_access_config();
 require_once __DIR__ . '/../lib/map-guest.php';
 km_map_guest_verify();
 $viewUnlocked = km_map_view_unlocked($config) || km_map_admin_session();
-
+/*
+ * **地図の埋め込みの抜け道**(2026-11-14、利用者「錠はそのまま、埋め込みだけ出す」「チェックマークで調整」)。
+ * 管理画面「地図の埋め込み」で「錠の間も出す」に印を付けた札だけ、`embed=札` で錠の内側の見取り図を出す
+ * (埋め込みの画面 /embed/ がその札を付けた URL を出す。lib/map-embed.php の km_embed_with_image_key)。
+ * 札は秘密ではないが、印の付いた札なら /embed/ で同じ地図がもう見えるので、画像だけ止めても守りにならない。
+ * 止めた札・印を外した札・知らない札は今までどおり 403
+ */
+if (!$viewUnlocked && is_string($_GET['embed'] ?? null)) {
+    require_once __DIR__ . '/../lib/map-embed.php';
+    if (km_embed_valid_key($_GET['embed'])) {
+        try {
+            $viewUnlocked = km_embed_floor_image_allowed(km_embed_site_by_key(km_db(), $_GET['embed']));
+        } catch (Throwable $exception) {
+            error_log('api/floor-image.php: embed: ' . $exception->getMessage());
+        }
+    }
+}
 /*
  * 錠を見たら**すぐ閉じる**。
  *
@@ -146,6 +162,23 @@ if ($buildingKey !== '') {
             exit;
         }
         $svgPath = 'area:' . $record['file'];
+    } elseif (($_GET['paint'] ?? '') === '1') {
+        /*
+         * 区画の種類の画像(段 34、2026-12-07、?paint=1。lib/area-paint.php の km_area_paint_kind_file)。
+         * **管理者だけ**(管理画面「地図の色分け」が塗るときに読む。公開の地図・埋め込み・閲覧リンクは使わない)。
+         * 組み込みの床だけ(差し替えた床には無いので 404)
+         */
+        if (!km_map_admin_session()) {
+            http_response_code(403);
+            exit;
+        }
+        require_once __DIR__ . '/../lib/area-paint.php';
+        $paintFile = km_area_paint_kind_file((string) $svgPath);
+        if ($paintFile === null) {
+            http_response_code(404);
+            exit;
+        }
+        $svgPath = 'paint:' . basename($paintFile);
     }
 }
 
@@ -158,7 +191,8 @@ if ($buildingKey !== '') {
  * 組み込みは `Main/` の下。どちらも外へ出るものは null(lib/map-floors.php の km_map_floor_image_file)。
  */
 require_once __DIR__ . '/../lib/map-floors.php';
-$path = str_starts_with((string) $svgPath, 'area:') ? ($areaFile ?? null) : km_map_floor_image_file((string) $svgPath);
+$path = str_starts_with((string) $svgPath, 'area:') ? ($areaFile ?? null)
+    : (str_starts_with((string) $svgPath, 'paint:') ? ($paintFile ?? null) : km_map_floor_image_file((string) $svgPath));
 if ($path === null) {
     error_log("api/floor-image.php: 画像が見つからないか、不正なパスが登録されています: {$svgPath}");
     http_response_code(404);

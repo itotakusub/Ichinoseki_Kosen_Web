@@ -48,29 +48,11 @@ require_once dirname(__DIR__, 2) . '/lib/site.php';
 require_once dirname(__DIR__, 2) . '/lib/csp.php';
 km_csp_send('admin');
 
-/**
- * 管理画面が要求する API リソース。Logto の API resource indicator と一致させる。
- *
- * **Logto Console に登録した文字列とバイト単位で一致していないと通らない。**
- * env で上書きできるようにしてあるのは、ドメイン移行のときに Logto 側の登録を
- * 変えるタイミングと、こちらの APP_URL を変えるタイミングがずれるため
- * (logto-client.php の LOGTO_API_RESOURCE と同じ値を見る)。
+/*
+ * 管理者の権限の名前(KM_ADMIN_RESOURCE・KM_ADMIN_SCOPE・KM_ADMIN_WRITE_SCOPE)。
+ * /code/ から記事を書く口(api/md-publish.php)も使うので lib/admin-scopes.php に置いた(2026-11-25。値は同じ)
  */
-define('KM_ADMIN_RESOURCE', rtrim((string) (getenv('LOGTO_API_RESOURCE') ?: km_site_url(null, '/api')), '/'));
-
-/** この scope を持つユーザーだけが管理画面に入れる。role kosenmap-admin に紐づく。 */
-const KM_ADMIN_SCOPE = 'admin:users:read';
-
-/**
- * **状態を変える操作**(管理画面の POST と、Mailpit などの管理系ポートへのゲート)に要る scope。
- *
- * 以前は KM_ADMIN_SCOPE(read)1つで、テーブル削除も地図の配信も DB の直接操作も
- * できていた(診断 server-authz#2)。いまの kosenmap-admin は4スコープを全部持つので
- * 挙動は変わらないが、将来「閲覧だけ」のロールに read だけを渡したとき、
- * 名前どおり**見るだけ**になるようにする。Bearer 側(logto_guard.php の is_admin)は
- * もともと write も要求している。
- */
-const KM_ADMIN_WRITE_SCOPE = 'admin:users:write';
+require_once dirname(__DIR__, 2) . '/lib/admin-scopes.php';
 
 /**
  * 書き込みの権限が無い POST を断って終わる。

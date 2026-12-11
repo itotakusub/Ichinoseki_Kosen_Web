@@ -7,15 +7,16 @@ declare(strict_types=1);
  *
  * **鍵 KM_PROJ_PASSKEY が要る**(lib/proj-passkey.php。ヘッダーで送る。URL に載せない)。手元からは scripts/proj-tasks.ps1 で叩く。
  *
- *   GET    /api/project-tasks.php                      一覧(?topic=web ?status=todo ?plan=段7 で絞る)と、分類・状態の一覧
+ *   GET    /api/project-tasks.php                      一覧(?topic=web ?status=todo ?plan=段7 ?tab=名前 で絞る。?tab=- はタブなし)と、分類・状態・タブの一覧
  *   GET    /api/project-tasks.php?id=12                1 件
- *   POST   /api/project-tasks.php                      足す   {"title":"…","status":"todo","progress":0,"topic":"web","planRef":"段7-1","note":"…"}
+ *   POST   /api/project-tasks.php                      足す   {"title":"…","status":"todo","progress":0,"topic":"web","planRef":"段7-1","note":"…","tab":"ストリートビュー"}
  *                                                      まとめて足す {"tasks":[{…},{…}]}(50 件まで・全部か無しか)
  *   PATCH  /api/project-tasks.php?id=12                直す(送った項目だけ)。PUT も同じ。{"id":5} で番号(#)を 5 に付け替える(使い済みは 400)
  *   DELETE /api/project-tasks.php?id=12                消す
  *
  * - 状態は done / progress / decision / todo。省いたら todo(done なら進捗の既定は 100)
  * - 分類は lib/tasks.php の KM_TASK_TOPICS の値だけ(知らない値は 400)
+ * - タブ(2026-11-24)は自由な 1 行・32 字まで。"" でタブから出す。「-」だけは使えない(タブなしの印)
  * - 本文は 64KB まで。書いたら管理の記録(タイムライン)に「プロジェクトの鍵(API) がタスクを…」と残る
  */
 
@@ -46,6 +47,7 @@ function km_proj_task_out(array $row): array
         'topic' => (string) $row['topic'],
         'planRef' => (string) $row['planRef'],
         'note' => (string) $row['note'],
+        'tab' => (string) ($row['tab'] ?? ''),
         'sortOrder' => (int) $row['sortOrder'],
         'updatedAt' => date(DATE_ATOM, (int) $row['updatedAtEpoch']),
     ];
@@ -55,17 +57,17 @@ function km_proj_task_out(array $row): array
  * 本文の 1 件を、いまの値(直すとき)か既定(足すとき)に重ねる。知らない項目は断る(打ち間違いを黙って捨てない)。
  *
  * @param array<string, mixed> $input
- * @param array{title:string, status:string, progress:int, topic:string, planRef:string, note:string} $base
- * @return array{title:string, status:string, progress:int, topic:string, planRef:string, note:string}
+ * @param array{title:string, status:string, progress:int, topic:string, planRef:string, note:string, tab:string} $base
+ * @return array{title:string, status:string, progress:int, topic:string, planRef:string, note:string, tab:string}
  */
 function km_proj_task_merge(array $input, array $base, bool $creating): array
 {
-    $known = ['title', 'status', 'progress', 'topic', 'planRef', 'note'];
+    $known = ['title', 'status', 'progress', 'topic', 'planRef', 'note', 'tab'];
     $unknown = array_diff(array_keys($input), $known);
     if ($unknown !== []) {
         throw new InvalidArgumentException('知らない項目です: ' . implode(', ', array_map('strval', $unknown)) . '(使えるのは ' . implode(', ', $known) . ')');
     }
-    foreach (['title', 'status', 'topic', 'planRef', 'note'] as $name) {
+    foreach (['title', 'status', 'topic', 'planRef', 'note', 'tab'] as $name) {
         if (array_key_exists($name, $input) && !is_string($input[$name])) {
             throw new InvalidArgumentException("{$name} は文字列で送ってください。");
         }
@@ -115,15 +117,21 @@ try {
         $topic = isset($_GET['topic']) ? (string) $_GET['topic'] : null;
         $status = isset($_GET['status']) ? (string) $_GET['status'] : null;
         $plan = isset($_GET['plan']) ? (string) $_GET['plan'] : null;
-        $rows = array_values(array_filter(km_tasks_all($pdo), static fn (array $row): bool =>
+        $all = km_tasks_all($pdo);
+        $rows = array_values(array_filter($all, static fn (array $row): bool =>
             ($topic === null || (string) $row['topic'] === $topic)
             && ($status === null || (string) $row['status'] === $status)
             && ($plan === null || str_starts_with((string) $row['planRef'], $plan))));
+        // タブ(2026-11-24)。?tab=- はタブなし。空の ?tab= は絞らない
+        if (isset($_GET['tab']) && (string) $_GET['tab'] !== '') {
+            $rows = km_tasks_filter_tab($rows, (string) $_GET['tab']);
+        }
         respond([
             'success' => true,
             'tasks' => array_map('km_proj_task_out', $rows),
             'topics' => KM_TASK_TOPICS,
             'statuses' => KM_TASK_STATUSES,
+            'tabs' => km_tasks_tab_list($all),
         ]);
     }
 
@@ -141,7 +149,7 @@ try {
     $input = km_api_json_body();
 
     if ($method === 'POST') {
-        $defaults = ['title' => '', 'status' => 'todo', 'progress' => 0, 'topic' => '', 'planRef' => '', 'note' => ''];
+        $defaults = ['title' => '', 'status' => 'todo', 'progress' => 0, 'topic' => '', 'planRef' => '', 'note' => '', 'tab' => ''];
         $batch = array_key_exists('tasks', $input);
         if ($batch && (count($input) !== 1 || !is_array($input['tasks']) || !array_is_list($input['tasks']))) {
             throw new InvalidArgumentException('まとめて足すときは {"tasks":[…]} だけを送ってください。');
@@ -160,6 +168,7 @@ try {
             km_tasks_validate($one['title'], $one['status'], $one['progress']);
             km_tasks_validate_topic($one['topic']);
             km_task_details_validate(trim($one['planRef']), trim($one['note']));
+            km_task_tab_validate(trim($one['tab']));
             $merged[] = $one;
         }
         // 表を作る文(DDL)はトランザクションを暗黙に確定させるので、先に済ませておく
@@ -170,6 +179,7 @@ try {
             foreach ($merged as $one) {
                 $id = km_tasks_create($pdo, $one['title'], $one['status'], $one['progress'], $one['topic']);
                 km_task_details_set($pdo, $id, $one['planRef'], $one['note']);
+                km_task_tab_set($pdo, $id, $one['tab']);
                 $ids[] = $id;
             }
             $pdo->commit();
@@ -209,11 +219,14 @@ try {
     $current = [
         'title' => (string) $row['title'], 'status' => (string) $row['status'], 'progress' => (int) $row['progress'],
         'topic' => (string) $row['topic'], 'planRef' => (string) $row['planRef'], 'note' => (string) $row['note'],
+        'tab' => (string) ($row['tab'] ?? ''),
     ];
     $next = km_proj_task_merge($input, $current, false);
     km_task_details_validate(trim($next['planRef']), trim($next['note']));
+    km_task_tab_validate(trim($next['tab']));
     km_tasks_update($pdo, $id, $next['title'], $next['status'], $next['progress'], $next['topic']);
     km_task_details_set($pdo, $id, $next['planRef'], $next['note']);
+    km_task_tab_set($pdo, $id, $next['tab']);
     km_tasks_renumber($pdo, $id, $newId);
     km_admin_log_record('content', 'task.update', trim(($newId !== $id ? "#{$id} → #{$newId} " : '') . $next['planRef'] . ' ' . $next['title']));
     respond(['success' => true, 'task' => km_proj_task_out((array) km_tasks_find($pdo, $newId))]);

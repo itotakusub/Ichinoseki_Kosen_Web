@@ -430,6 +430,11 @@ docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath))
                       </div>
                       <button type="submit" class="btn btn-primary" data-i18n="common.save">保存</button>
                     </form>
+                    <?php // 段 20-C(2026-11-24)。Beta「カメラの景色で今いる場所」に使う写真の特徴(admin/panorama-embed.php) ?>
+                    <p class="mt-3 mb-0 fs-7">
+                      写真を足したら <a href="./panorama-embed.php">ストリートビューの特徴</a> で「まだの分を作る」を押してください
+                      (来場者の Beta「カメラの景色で今いる場所を探す」が使います)。
+                    </p>
                   </div>
                 </div>
               </div>

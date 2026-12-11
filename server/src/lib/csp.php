@@ -67,7 +67,7 @@ function km_csp_nonce_attr(): string
 /**
  * プロファイルごとのディレクティブを組む。
  *
- * @param string $profile 'admin' | 'admin-geo' | 'public' | 'contact' | 'html-host' | 'editor' | 'code'
+ * @param string $profile 'admin' | 'admin-geo' | 'admin-camera' | 'public' | 'camera' | 'contact' | 'html-host' | 'editor' | 'code' | 'relay-start'
  */
 function km_csp_policy(string $profile): string
 {
@@ -89,7 +89,18 @@ function km_csp_policy(string $profile): string
     $frame = ["'none'"];
     $img = ["'self'", 'data:'];
 
-    if ($profile === 'admin' || $profile === 'admin-geo') {
+    if ($profile === 'camera' || $profile === 'admin-camera') {
+        /*
+         * カメラの景色で今いる場所(段 20-C。2026-11-24)。公開の /camera.php と管理画面の admin/panorama-embed.php **だけ**。
+         * MediaPipe の Image Embedder は WebAssembly なので 'wasm-unsafe-eval' が要る(WASM のコンパイルだけを許す。
+         * JS の eval・new Function は許さない —— 1.2.2 の中身に 0 件と確かめた。vendor-web/mediapipe/NOTICE.md)。
+         * **'unsafe-eval' は足さない。** 地図本体(/)は 'public' のまま(WASM を許さない)。
+         * connect-src は 'self' のまま: ライブラリが使い方の記録を Google(odml.pa.googleapis.com)へ送ろうとするのを、ブラウザが止める
+         */
+        $script[] = "'wasm-unsafe-eval'";
+    }
+
+    if ($profile === 'admin' || $profile === 'admin-geo' || $profile === 'admin-camera') {
         // AdminLTE が差し込む reduce-motion 用の <style> を通す
         $style[] = "'" . KM_CSP_ADMINLTE_STYLE_HASH . "'";
         // WebSocket の宛先(Soketi の wss)は 2026-11-02 に Soketi ごと外した。管理画面がブラウザから張る WebSocket はもう無い
@@ -172,6 +183,19 @@ function km_csp_policy(string $profile): string
         $worker = ["'self'", 'blob:'];
     }
 
+    $formAction = ["'self'"];
+    if ($profile === 'relay-start') {
+        /*
+         * Web 中継の入口(relay.php。段 17。2026-11-19)。札を POST のフォームで中継(acsess.<ドメイン>)へ送る。
+         * 札を URL に載せないため(指示書「トークンをURLクエリに含めない」)。送り先に足すのは中継のオリジンだけ
+         */
+        require_once __DIR__ . '/relay.php';
+        $relayOrigin = km_relay_config()['publicUrl'];
+        if ($relayOrigin !== '') {
+            $formAction[] = $relayOrigin;
+        }
+    }
+
     $directives = [
         "default-src 'self'",
         'script-src ' . implode(' ', $script),
@@ -182,7 +206,7 @@ function km_csp_policy(string $profile): string
         'frame-src ' . implode(' ', $frame),
         "object-src 'none'",
         "base-uri 'none'",
-        "form-action 'self'",
+        'form-action ' . implode(' ', $formAction),
         "frame-ancestors 'self'",
     ];
     if ($worker !== null) {

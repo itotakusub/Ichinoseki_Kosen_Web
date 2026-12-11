@@ -99,6 +99,7 @@ import { registerProjectCommands } from './commands.js';
 import { registerSync } from './codeSync.js';
 import { registerJapaneseHelp } from './jaExtension.js';
 import { registerWebChecks } from './webChecks.js';
+import { registerMdPublish } from './mdPublish.js';
 
 const lang = globalThis.__kmCodeLang ?? 'ja';
 const mark = (label) => {
@@ -262,6 +263,17 @@ const sync = await registerSync({
   onProjectName: (name) => commands?.setProjectName(name),
 });
 commands = await registerProjectCommands({ store, project, lang, sync });
+// Markdown の記事を書く(段 22-2。2026-11-25)。口に「書けるか」を聞き、管理者でなければ何も登録しない。起動は待たない
+const mdPublishReady = registerMdPublish({
+  lang,
+  csrf: document.querySelector('meta[name="km-csrf"]')?.content ?? '',
+  signedIn: document.querySelector('meta[name="km-signed-in"]')?.content === '1',
+  // 段 22-3: 結び付けたフォルダの中のファイルを並べる(プロジェクトのすべてのパス)
+  listFiles: () => [...fs.files.keys()],
+}).catch((e) => {
+  console.warn('km-md-publish', e);
+  return null;
+});
 await jaHelpReady;
 await webChecksReady;
 
@@ -295,4 +307,4 @@ onExternalChange((msg) => {
     }).catch(() => {});
   }
 });
-globalThis.__kmCode = { project, persistent, fs, sync };
+globalThis.__kmCode = { project, persistent, fs, sync, mdPublishReady };

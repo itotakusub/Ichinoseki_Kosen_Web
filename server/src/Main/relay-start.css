@@ -1,0 +1,12 @@
+/* Web 中継の入口(relay.php。段 17。2026-11-19) */
+:root { color-scheme: light dark; --km-relay-fg: #1f2937; --km-relay-bg: #f8fafc; --km-relay-accent: #2563eb; --km-relay-muted: #64748b; }
+@media (prefers-color-scheme: dark) {
+  :root { --km-relay-fg: #e5e7eb; --km-relay-bg: #0f172a; --km-relay-accent: #60a5fa; --km-relay-muted: #94a3b8; }
+}
+body { margin: 0; font-family: system-ui, sans-serif; background: var(--km-relay-bg); color: var(--km-relay-fg); }
+.km-relay { max-width: 36rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.7; }
+.km-relay h1 { font-size: 1.4rem; }
+.km-relay code { word-break: break-all; }
+.km-relay-form button { padding: .6rem 1.4rem; font-size: 1rem; border: 0; border-radius: .4rem; background: var(--km-relay-accent); color: #fff; cursor: pointer; }
+.km-relay-back { margin-top: 2rem; color: var(--km-relay-muted); }
+.km-relay a { color: var(--km-relay-accent); }

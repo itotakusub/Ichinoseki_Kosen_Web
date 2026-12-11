@@ -33,6 +33,13 @@ $isApp = ($KM_PAGE['layout'] ?? 'app') === 'app';
         scrollbarAutoHide: 'leave',
         scrollbarClickScroll: true,
       };
+      // OverlayScrollbars は環境を調べるとき <style> を差し込む。nonce を渡さないと CSP(style-src)が
+      // 弾いて、ページごとにコンソールへ違反が 2 件出ていた(2026-11-24、手元の Docker Desktop で見つけた)。
+      // この script の nonce をそのまま渡す(currentScript は読み込みの最中にしか取れないので、ここで受ける)
+      const KM_OS_NONCE = document.currentScript?.nonce || '';
+      if (KM_OS_NONCE && OverlayScrollbarsGlobal?.OverlayScrollbars?.nonce) {
+        OverlayScrollbarsGlobal.OverlayScrollbars.nonce(KM_OS_NONCE);
+      }
       document.addEventListener('DOMContentLoaded', function () {
         const sidebarWrapper = document.querySelector(SELECTOR_SIDEBAR_WRAPPER);
 

@@ -8,6 +8,8 @@ declare(strict_types=1);
  *
  *   docker compose exec -T -u www-data web php scripts/local-logto-seed.php -           作るものを並べるだけ(既定)
  *   docker compose exec -T -u www-data web php scripts/local-logto-seed.php - --apply   作る(何度流してもよい。在るものは使い回す)
+ *   docker compose exec -T -u www-data web php scripts/local-logto-seed.php --jinro-only [--apply]
+ *       人狼ゲーム(段 16-5)の分だけ(権限 2 つ・ロール 2 つ・アプリ)。**Console で手で組んだ Logto**(名前が違う)に足すとき。\n *       API リソースは在るものを使う(無ければ止める)。テンプレートは読まない
  *
  * 標準入力はメールのテンプレートの正本(docs/logto-email-templates.json)。`-` の代わりに `--no-templates` なら SMTP のコネクタを作らない。
  * ふつうは scripts/local-logto-seed.sh(ホストで動く包み)から呼ぶ。包みが下の出力を .env と local-state/dummy-accounts.txt に振り分ける。
@@ -31,17 +33,22 @@ declare(strict_types=1);
  * - サイトのアプリ(**自社用**の Traditional。戻り先は callback.php)・Android のネイティブアプリ(戻り先 2 つ)
  * - webhook(User.Deleted → api/logto-webhook.php)・SMTP のコネクタ(mailpit:1025・テンプレートは正本)
  * - ダミーの利用者: 管理者 1・教職員 2(組織に入れる)・一般 3・試験モード 2(km_test_accounts にも入れる)
- */
+ * - 人狼ゲーム(段 16-5、2026-11-16): 同じ API リソースにスコープ jinro:play・jinro:admin、ロール jinro-player(play)と\n *   jinro-admin(play + admin)、アプリ「人狼ゲーム(検証機)」(自社用の Traditional。戻り先 https://jinro.<名前>/auth/callback.php)。\n *   ロールを**この回で作ったときだけ**、ダミーの dummy_admin に jinro-admin、dummy_user1・2 に jinro-player を付ける\n *   (dummy_user3 は付けない = 「参加の権限がありません」を試す人)\n */
 
 require_once dirname(__DIR__) . '/lib/logto-management.php';
 require_once dirname(__DIR__) . '/lib/db.php';
 
 const KM_SEED_PROD_DOMAINS = ['ito4.jp', 'ito8795.com'];
-const KM_SEED_SCOPES = ['admin:users:read', 'admin:users:write', 'admin:api-keys:read', 'admin:api-keys:write', 'staff:event:access'];
+const KM_SEED_SCOPES = ['admin:users:read', 'admin:users:write', 'admin:api-keys:read', 'admin:api-keys:write', 'staff:event:access', 'jinro:play', 'jinro:admin'];
 const KM_SEED_ROLES = [
     'kosenmap-admin' => ['admin:users:read', 'admin:users:write', 'admin:api-keys:read', 'admin:api-keys:write'],
     'kosenmap-staff' => ['staff:event:access'],
+    // 人狼ゲーム(段 16-5)。本番は利用者が Console で同じ名前で作る(docs/21-jinro §1)
+    'jinro-player' => ['jinro:play'],
+    'jinro-admin' => ['jinro:play', 'jinro:admin'],
 ];
+/** 人狼のロールを作った回に付けるダミーの利用者(利用者名 => ロール) */
+const KM_SEED_JINRO_GRANTS = ['dummy_admin' => 'jinro-admin', 'dummy_user1' => 'jinro-player', 'dummy_user2' => 'jinro-player'];
 const KM_SEED_NATIVE_REDIRECTS = [
     'com.ito.kosenmap.auth://com.ito.kosenmap/callback',
     'com.ito.kosenmap.admin.auth://com.ito.kosenmap.admin/callback',
@@ -96,6 +103,20 @@ function km_seed_all(string $path): array
     return array_values(array_filter($rows, 'is_array'));
 }
 
+/**
+ * アプリの秘密。**Logto 1.46 はアプリを作った返事に secret を含めない**(2026-11-16 に検証機で確かめた)ので、
+ * 返事に無ければ applications/{id}/secrets の 1 つ目を読む。値は返すだけで出さない(.env へは包みが書く)。
+ */
+function km_seed_app_secret(array $app): string
+{
+    $secret = (string) ($app['secret'] ?? '');
+    if ($secret !== '') {
+        return $secret;
+    }
+    $secrets = km_logto_management_get('applications/' . $app['id'] . '/secrets');
+    return (string) ($secrets[0]['value'] ?? '');
+}
+
 function km_seed_find(array $rows, string $key, string $value): ?array
 {
     foreach ($rows as $row) {
@@ -109,7 +130,9 @@ function km_seed_find(array $rows, string $key, string $value): ?array
 // ---------------------------------------------------------------- 引数と止まる条件
 $args = array_slice($argv, 1);
 $apply = in_array('--apply', $args, true);
-$noTemplates = in_array('--no-templates', $args, true);
+// 人狼ゲームの分だけ(2026-11-16。検証機 .31 の Logto は利用者が Console で組んだもので、名前が「Test …」。丸ごと流すと二重にできる)
+$jinroOnly = in_array('--jinro-only', $args, true);
+$noTemplates = in_array('--no-templates', $args, true) || $jinroOnly;
 if (!$noTemplates && !in_array('-', $args, true)) {
     km_seed_say('使い方: php scripts/local-logto-seed.php - [--apply](標準入力に docs/logto-email-templates.json)/ --no-templates');
     exit(2);
@@ -121,7 +144,9 @@ if (getenv('KM_ENV') !== 'local') {
 }
 $appUrl = rtrim((string) getenv('APP_URL'), '/');
 $domain = km_seed_host($appUrl);
-$adminUrl = rtrim((string) (getenv('KM_ADMIN_URL') ?: $appUrl), '/');
+// web には ADMIN_URL の名前で渡る(compose.vps.yaml。KM_ADMIN_URL は nginx 側の名前)。2026-11-24、KM_ADMIN_URL だけを
+// 読んでいたため、管理用の名前を分けた手元の環境で admin.… の戻り先が登録されず invalid_redirect_uri になった
+$adminUrl = rtrim((string) (getenv('ADMIN_URL') ?: getenv('KM_ADMIN_URL') ?: $appUrl), '/');
 $endpointHost = km_seed_host((string) getenv('LOGTO_ENDPOINT'));
 foreach ([$domain, km_seed_host($adminUrl), $endpointHost] as $host) {
     if ($host === '' || km_seed_is_prod($host)) {
@@ -148,6 +173,8 @@ if (!$noTemplates) {
 km_seed_say(($apply ? '== 作ります' : '== 作るものを並べるだけ(--apply で作る)') . ': ' . $domain . '(Logto ' . $endpointHost . ')');
 $env = [];
 $accounts = [];
+// 試験モードの利用者(7. で集める)。--jinro-only では 7. を通らないので先に空で用意する
+$testSubs = [];
 $todo = 0;
 
 // 先に Management API に届くかを見る(届かなければ何もしない)
@@ -163,6 +190,10 @@ try {
 $resources = km_seed_all('resources');
 $resource = km_seed_find($resources, 'indicator', $indicator);
 $scopeIds = [];
+if ($resource === null && $jinroOnly) {
+    km_seed_say("★ API リソース {$indicator} がありません(--jinro-only は在るものに足すだけ)。");
+    exit(1);
+}
 if ($resource === null) {
     $todo++;
     km_seed_say("  作る: API リソース {$indicator}(スコープ " . count(KM_SEED_SCOPES) . ' つ)');
@@ -175,6 +206,9 @@ if ($resource === null) {
 if ($resource !== null) {
     $have = km_logto_management_get('resources/' . $resource['id'] . '/scopes');
     foreach (KM_SEED_SCOPES as $name) {
+        if ($jinroOnly && !str_starts_with($name, 'jinro:')) {
+            continue;
+        }
         $found = km_seed_find($have, 'name', $name);
         if ($found === null) {
             $todo++;
@@ -192,13 +226,18 @@ if ($resource !== null) {
 // ---------------------------------------------------------------- 2. ロール
 $roles = km_seed_all('roles');
 $roleIds = [];
+$createdRoles = [];
 foreach (KM_SEED_ROLES as $roleName => $roleScopes) {
+    if ($jinroOnly && !str_starts_with($roleName, 'jinro-')) {
+        continue;
+    }
     $role = km_seed_find($roles, 'name', $roleName);
     if ($role === null) {
         $todo++;
         km_seed_say("  作る: ロール {$roleName}(" . implode(', ', $roleScopes) . ')');
         if ($apply) {
             $role = km_logto_management_post('roles', ['name' => $roleName, 'description' => $roleName, 'type' => 'User']);
+            $createdRoles[$roleName] = true;
         }
     }
     if ($role === null) {
@@ -216,7 +255,8 @@ foreach (KM_SEED_ROLES as $roleName => $roleScopes) {
     }
 }
 
-// ---------------------------------------------------------------- 3. 組織
+// ---------------------------------------------------------------- 3. 組織(--jinro-only では 3〜7 のうち人狼のアプリだけ)
+if (!$jinroOnly) {
 $orgScopeName = trim((string) getenv('KM_LOGTO_STAFF_SCOPE')) ?: 'staff:normal:access';
 $orgRoleName = trim((string) getenv('KM_LOGTO_STAFF_ORG_ROLE')) ?: 'Kosen_Member';
 $orgScope = km_seed_find(km_seed_all('organization-scopes'), 'name', $orgScopeName);
@@ -266,13 +306,31 @@ if ($web === null) {
             'isThirdParty' => false,
             'oidcClientMetadata' => ['redirectUris' => $callbacks, 'postLogoutRedirectUris' => $afterSignOut],
         ]);
-        $env['LOGTO_APP_SECRET'] = (string) ($web['secret'] ?? '');
     }
 } else {
-    km_seed_say('  在る: サイトのアプリ(秘密は .env のものを使う。無くしたら Console で消して流し直す)');
+    km_seed_say('  在る: サイトのアプリ');
+    // 足りない戻り先だけを足す(管理用の名前をあとから分けたとき。Console で足したものは消さない)
+    $haveIn = (array) ($web['oidcClientMetadata']['redirectUris'] ?? []);
+    $haveOut = (array) ($web['oidcClientMetadata']['postLogoutRedirectUris'] ?? []);
+    if (array_diff($callbacks, $haveIn) !== [] || array_diff($afterSignOut, $haveOut) !== []) {
+        $todo++;
+        km_seed_say('  足す: サイトのアプリの戻り先(' . implode(' ', array_diff($callbacks, $haveIn)) . ')');
+        if ($apply) {
+            $web = km_logto_management_patch('applications/' . $web['id'], [
+                'oidcClientMetadata' => [
+                    'redirectUris' => array_values(array_unique(array_merge($haveIn, $callbacks))),
+                    'postLogoutRedirectUris' => array_values(array_unique(array_merge($haveOut, $afterSignOut))),
+                ],
+            ]);
+        }
+    }
 }
 if ($web !== null) {
     $env['LOGTO_APP_ID'] = (string) $web['id'];
+    // 秘密は人狼と同じく**毎回**秘密の一覧から読み直す(2026-11-24、作った回があとの段で止まり、.env に書けずに失くした)
+    if ($apply) {
+        $env['LOGTO_APP_SECRET'] = km_seed_app_secret($web);
+    }
 }
 $native = km_seed_find($apps, 'name', 'KosenMap Android(検証機)');
 if ($native === null) {
@@ -290,8 +348,36 @@ if ($native === null) {
 if ($native !== null) {
     $env['KM_ANDROID_APP_ID'] = (string) $native['id'];
 }
+} else {
+    $apps = km_seed_all('applications');
+}
+// 人狼ゲーム(段 16-5)。本体と別のオリジン jinro.<名前>。秘密は作ったときにだけ受け取れる(無くしたら Console で消して流し直す)
+$jinroUrl = 'https://jinro.' . $domain;
+$jinro = km_seed_find($apps, 'name', '人狼ゲーム(検証機)');
+if ($jinro === null) {
+    $todo++;
+    km_seed_say("  作る: 人狼ゲームのアプリ(自社用・Traditional。戻り先 {$jinroUrl}/auth/callback.php)");
+    if ($apply) {
+        $jinro = km_logto_management_post('applications', [
+            'name' => '人狼ゲーム(検証機)',
+            'type' => 'Traditional',
+            'isThirdParty' => false,
+            'oidcClientMetadata' => ['redirectUris' => [$jinroUrl . '/auth/callback.php'], 'postLogoutRedirectUris' => [$jinroUrl . '/']],
+        ]);
+    }
+} else {
+    km_seed_say('  在る: 人狼ゲームのアプリ');
+}
+if ($jinro !== null) {
+    $env['JINRO_LOGTO_APP_ID'] = (string) $jinro['id'];
+    // 秘密は**毎回**秘密の一覧から読み直して渡す(包みが .env にそろえる。作った回に止まっても、流し直せば揃う)
+    if ($apply) {
+        $env['JINRO_LOGTO_APP_SECRET'] = km_seed_app_secret($jinro);
+    }
+}
 
 // ---------------------------------------------------------------- 5. webhook(利用者の削除)
+if (!$jinroOnly) {
 $hookUrl = $appUrl . '/api/logto-webhook.php';
 $hook = km_seed_find(km_seed_all('hooks'), 'name', 'KosenMap 利用者の削除(検証機)');
 if ($hook === null) {
@@ -303,8 +389,11 @@ if ($hook === null) {
             'events' => ['User.Deleted'],
             'config' => ['url' => $hookUrl],
         ]);
-        $env['LOGTO_WEBHOOK_SIGNING_KEY'] = (string) ($hook['signingKey'] ?? '');
     }
+}
+// 署名鍵も**毎回**渡す(在る webhook は一覧の値。作った回があとの段で止まっても、流し直せば .env に揃う)
+if ($hook !== null && $apply) {
+    $env['LOGTO_WEBHOOK_SIGNING_KEY'] = (string) ($hook['signingKey'] ?? '');
 }
 
 // ---------------------------------------------------------------- 6. メール(mailpit)
@@ -325,6 +414,9 @@ if ($templates !== null) {
                 'config' => [
                     'host' => 'mailpit',
                     'port' => 1025,
+                    // Logto 1.46 の SMTP コネクタは auth が必須(中身はすべて省ける)。空のオブジェクト = 認証なし
+                    // (2026-11-24、手元の Docker Desktop で 400 connector.invalid_config を踏んだ。[] だと配列になるので stdClass)
+                    'auth' => new stdClass(),
                     'fromEmail' => 'noreply@' . $domain,
                     'secure' => false,
                     'templates' => $templates,
@@ -354,7 +446,10 @@ foreach (KM_SEED_ACCOUNTS as [$username, $displayName, $kind]) {
                 'name' => $displayName,
                 'password' => $password,
             ]);
-            $accounts[] = [$username, $email, $password, $kind];
+            // **作ったその場で出す**(最後にまとめて出すと、あとの段で止まったときにパスワードを失う。2026-11-24 に 2 人分失くした)
+            echo 'ACCOUNT' . "\t" . implode("\t", [$username, $email, $password, $kind]) . "\n";
+            fflush(STDOUT);
+            $accounts[] = $username;
             $password = '';
             $created = true;
         }
@@ -375,6 +470,33 @@ foreach (KM_SEED_ACCOUNTS as [$username, $displayName, $kind]) {
         $testSubs[$userId] = $displayName;
     }
 }
+}
+// 人狼のロールを**この回で作ったときだけ**、ダミーの利用者に付ける(段 16-5。Console で外したものを付け直さない)。
+// `--grant-jinro` のときは、作った回でなくても**足りない分だけ**付ける(2026-11-25。ロールを作った回より後に
+// 利用者を作り直した手元の環境で、誰も人狼の管理画面に入れなかった)
+$grantJinro = in_array('--grant-jinro', $args, true);
+foreach (KM_SEED_JINRO_GRANTS as $username => $roleName) {
+    if (!isset($roleIds[$roleName]) || (!isset($createdRoles[$roleName]) && !$grantJinro)) {
+        continue;
+    }
+    $user = km_seed_find(km_seed_all('users'), 'username', $username);
+    if ($user === null) {
+        continue;
+    }
+    if (!isset($createdRoles[$roleName])) {
+        $has = array_column(km_logto_management_get('users/' . $user['id'] . '/roles'), 'id');
+        if (in_array($roleIds[$roleName], $has, true)) {
+            continue;
+        }
+        $todo++;
+        if (!$apply) {
+            km_seed_say("  付ける: {$username} に {$roleName}");
+            continue;
+        }
+    }
+    km_logto_management_post('users/' . $user['id'] . '/roles', ['roleIds' => [$roleIds[$roleName]]]);
+    km_seed_say("  付けた: {$username} に {$roleName}");
+}
 if ($apply && $testSubs !== []) {
     $pdo = km_db();
     $stmt = $pdo->prepare('INSERT IGNORE INTO km_test_accounts (sub, label, marked_by, marked_at) VALUES (?, ?, ?, NOW())');
@@ -390,9 +512,7 @@ foreach ($env as $key => $value) {
         echo "ENV\t{$key}\t{$value}\n";
     }
 }
-foreach ($accounts as $row) {
-    echo 'ACCOUNT' . "\t" . implode("\t", $row) . "\n";
-}
+// ACCOUNT の行は作ったその場で出した(7. ダミーの利用者)
 km_seed_say($apply
     ? ($todo === 0 ? '揃っていました(何も作っていません)。' : "作りました({$todo} 件)。")
     : ($todo === 0 ? '揃っています。' : "作るものが {$todo} 件あります(--apply で作る)。"));

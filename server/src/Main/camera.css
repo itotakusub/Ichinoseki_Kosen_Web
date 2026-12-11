@@ -1,0 +1,148 @@
+/* camera.css
+ *
+ * カメラの景色で今いる場所(/camera.php。段 20-C。2026-11-24)の見た目。
+ * styles.css・document.css の後に読む。色・角丸は styles.css の変数を使う。
+ */
+
+.km-camera {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1rem;
+}
+
+.km-camera-badge {
+    display: inline-block;
+    margin: 0 0 0.75rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--primary);
+    color: var(--primary);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.km-camera-lead {
+    line-height: 1.7;
+    margin: 0 0 0.5rem;
+}
+
+.km-camera-note {
+    color: var(--secondary);
+    font-size: 0.9rem;
+    margin: 0 0 1rem;
+}
+
+.km-camera-stage {
+    position: relative;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: #000;
+    margin: 0 0 0.75rem;
+}
+
+.km-camera-stage[hidden] {
+    display: none;
+}
+
+.km-camera-video {
+    display: block;
+    width: 100%;
+    max-height: 60vh;
+    object-fit: cover;
+}
+
+/* 比べるのは真ん中の正方形(Main/camera-locate.js の frameCanvas)。その枠を見せる */
+.km-camera-stage::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: min(100%, 60vh);
+    aspect-ratio: 1 / 1;
+    max-height: 100%;
+    transform: translate(-50%, -50%);
+    border: 2px dashed rgba(255, 255, 255, 0.8);
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.km-camera-status {
+    min-height: 1.5em;
+    margin: 0 0 0.75rem;
+    font-weight: 600;
+}
+
+.km-camera-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+}
+
+.km-camera-btn {
+    font: inherit;
+    padding: 0.65rem 1.1rem;
+    border-radius: 999px;
+    border: 1px solid var(--primary);
+    background: transparent;
+    color: var(--primary);
+    cursor: pointer;
+}
+
+.km-camera-btn[hidden] {
+    display: none;
+}
+
+.km-camera-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.km-camera-primary {
+    background: var(--primary);
+    color: #fff;
+    font-weight: 700;
+}
+
+.km-camera-results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.km-camera-pick {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    font: inherit;
+    text-align: left;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    background: #fff;
+    color: inherit;
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+}
+
+.km-camera-pick-name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.km-camera-pick-score {
+    flex: none;
+    color: var(--secondary);
+    font-size: 0.9rem;
+}
+
+@media (prefers-color-scheme: dark) {
+    .km-camera-pick {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.15);
+    }
+}

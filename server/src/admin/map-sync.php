@@ -52,6 +52,36 @@ try {
     $dbError = $exception->getMessage();
 }
 
+/*
+ * Website の地図を書き出す(2026-11-23、段 7-7)。中身は配信と同じ組み立て(lib/app-map-publish.php の km_app_map_export)で、
+ * 形は管理アプリの書き出しと同じ kosenmap-map。読むだけの GET(ほかのダウンロードと同じ。admin/backups.php)。
+ * **パスワードはここへ来ない**(付けるときはブラウザが受け取ってから包む。admin/assets/js/map-file-unlock.js)
+ */
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['export'] ?? '') === '1') {
+    require_once dirname(__DIR__) . '/lib/app-map-publish.php';
+    $withLearning = ($_GET['learning'] ?? '0') === '1';
+    $withEvents = ($_GET['events'] ?? '0') === '1';
+    try {
+        if ($dbError !== null || !isset($pdo)) {
+            throw new KmUserError('データベースに接続できないため書き出せません。');
+        }
+        $export = km_app_map_export($pdo, $withLearning, $withEvents);
+        km_admin_log_record('content', 'map.export', sprintf(
+            '地点 %d・線 %d・学習 %s・イベント %s',
+            $export['nodes'], $export['lines'], $withLearning ? $export['fingerprints'] . ' 件' : 'なし', $withEvents ? $export['events'] . ' 件' : 'なし'
+        ));
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $export['fileName'] . '"');
+        header('Cache-Control: no-store');
+        header('X-Content-Type-Options: nosniff');
+        echo $export['json'];
+        exit;
+    } catch (Throwable $exception) {
+        error_log('map-sync.php export failed: ' . $exception->getMessage());
+        $errors[] = $exception instanceof KmUserError ? $exception->getMessage() : '書き出せませんでした。詳しくはサーバーのログを照合してください。';
+    }
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
     // 副作用を起こす前に弾く
     $errors[] = 'セッションの有効期限が切れています。ページを再読み込みしてからやり直してください。';
@@ -115,13 +145,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
                     'map.sync',
                     "追加{$result['added']} / 更新{$result['updated']} / 削除{$result['removed']}"
                     . " / 経路+{$result['edgesAdded']}-{$result['edgesRemoved']}"
+                    . ($result['photosMoved'] > 0 ? " / 写真を点へ移した地点{$result['photosMoved']}" : '')
                 );
                 /*
                  * **取り込んだら置き場を空にする。**
                  * 残すと、次に開いた人が「まだ取り込んでいない」と読む。
                  */
                 km_app_map_import_discard();
-                header('Location: ./map-sync.php?synced=1', true, 302);
+                // 消した地点の 360° 写真を点へ移したら、その数を知らせる(段 28-1。lib/street-view-points.php)
+                header('Location: ./map-sync.php?synced=1' . ($result['photosMoved'] > 0 ? '&photos=' . (int) $result['photosMoved'] : ''), true, 302);
                 exit;
             } catch (Throwable $exception) {
                 error_log('map-sync.php apply failed: ' . $exception->getMessage());
@@ -138,9 +170,29 @@ if ($staged['error'] !== null) {
 }
 $map = $staged['map'];
 
+$details = null;
 if ($map !== null) {
     $converted = km_app_map_to_web($map);
     $diff = km_app_map_diff($converted, $existing);
+    /*
+     * 変わるところを 1 件ずつ(2026-12-04、段 29-3。lib/app-map-convert.php の km_app_map_diff_details)。
+     * 今の経路・区画と扉・階段の向き・企画の番号を**読むだけ**。読めなければ空として比べる(表がまだ無い環境)
+     */
+    $detailsBefore = ['edges' => [], 'area' => ['overrides' => [], 'markers' => []], 'stairs' => [], 'projects' => []];
+    if ($dbError === null && isset($pdo)) {
+        try {
+            $detailsBefore['edges'] = array_map(
+                static fn (array $r): array => [(string) $r['from_node_id'], (string) $r['to_node_id']],
+                $pdo->query('SELECT from_node_id, to_node_id FROM km_map_edges')->fetchAll(PDO::FETCH_ASSOC)
+            );
+            $detailsBefore['area'] = km_map_node_area_all($pdo);
+            $detailsBefore['stairs'] = km_map_node_stairs_all($pdo);
+            $detailsBefore['projects'] = km_map_node_projects_all($pdo);
+        } catch (Throwable $exception) {
+            error_log('map-sync.php details failed: ' . $exception->getMessage());
+        }
+    }
+    $details = km_app_map_diff_details($converted, $existing, $detailsBefore);
 }
 
 /** DB にある氏名の件数。取り込みで消える恐れがあるので出す。 */
@@ -152,7 +204,8 @@ if (isset($_GET['uploaded'])) {
 } elseif (isset($_GET['discarded'])) {
     $notice = '取り込み待ちのファイルを捨てました。';
 } elseif (isset($_GET['synced'])) {
-    $notice = 'アプリの地図を取り込みました。';
+    $notice = 'アプリの地図を取り込みました。'
+        . ((int) ($_GET['photos'] ?? 0) > 0 ? '消した地点のうち ' . (int) $_GET['photos'] . ' か所の 360° 写真は、同じ位置の「ストリートビューの点」へ移しました。' : '');
 }
 
 // 管理アプリのイベントの取り込み(2026-11-02 にイベントモードの画面から移した)。POST は CSRF を通ったときだけ受ける
@@ -202,6 +255,50 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
             </div>
 
+            <?php // Website の地図を書き出す(2026-11-23、段 7-7。パスワードは JS がブラウザの中で付ける・欄に name を付けない) ?>
+            <div class="card mb-4" id="km-map-export">
+              <div class="card-header">
+                <h3 class="card-title" data-i18n="page.mapSync.exportTitle">Website の地図を書き出す</h3>
+              </div>
+              <div class="card-body">
+                <p class="text-body-secondary fs-7" data-i18n="page.mapSync.exportLead">
+                  配信と同じ中身を、管理アプリの書き出しと同じ形(kosenmap-map)の JSON で落とします。管理アプリの取り込みと、この画面の「書き出したファイルを上げる」の両方で読めます。教員室の氏名も入ります。
+                </p>
+                <form method="get" action="./map-sync.php" data-km-map-export class="row g-2 align-items-end">
+                  <input type="hidden" name="export" value="1">
+                  <div class="col-12">
+                    <div class="form-check form-check-inline">
+                      <input class="form-check-input" type="checkbox" name="learning" value="1" id="km-export-learning" checked>
+                      <label class="form-check-label" for="km-export-learning" data-i18n="page.mapSync.exportLearning">Wi-Fi 学習を含める</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                      <input class="form-check-input" type="checkbox" name="events" value="1" id="km-export-events" checked>
+                      <label class="form-check-label" for="km-export-events" data-i18n="page.mapSync.exportEvents">イベントを含める(次に効く会期)</label>
+                    </div>
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label" for="km-export-password" data-i18n="page.mapSync.exportPassword">パスワード(付けないなら空)</label>
+                    <input class="form-control" type="password" id="km-export-password" autocomplete="new-password" data-km-export-password>
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label" for="km-export-password2" data-i18n="page.mapSync.exportPasswordConfirm">パスワードの確認</label>
+                    <input class="form-control" type="password" id="km-export-password2" autocomplete="new-password" data-km-export-confirm>
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <button type="submit" class="btn btn-outline-primary w-100">
+                      <i class="bi bi-download me-1" aria-hidden="true"></i><span data-i18n="page.mapSync.exportButton">書き出す</span>
+                    </button>
+                  </div>
+                  <div class="col-12">
+                    <div class="form-text" data-i18n="page.mapSync.exportPasswordHint">
+                      パスワードは 6 文字以上。付けるとアプリと同じ形で包みます(包むのはこのブラウザの中で、パスワードはサーバーへ送りません)。忘れると開けません。
+                    </div>
+                    <div class="small mt-1" role="status" data-km-export-status></div>
+                  </div>
+                </form>
+              </div>
+            </div>
+
             <div class="card mb-4">
               <div class="card-header">
                 <h3 class="card-title" data-i18n="page.mapSync.uploadTitle">書き出したファイルを上げる</h3>
@@ -215,7 +312,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       管理アプリの「エクスポート」で作った JSON
                     </label>
                     <input class="form-control" type="file" id="map_json" name="map_json"
-                           accept="application/json,.json" required>
+                           accept="application/json,.json" required data-km-unlock>
                   </div>
                   <div class="col-12 col-md-4">
                     <button type="submit" class="btn btn-primary w-100">
@@ -257,11 +354,42 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         ?>
                         <dt class="col-7" data-i18n="page.mapSync.unchanged">変わらない地点</dt>
                         <dd class="col-5 text-end text-body-secondary"><?= (int) $diff['unchanged'] ?></dd>
+                        <?php // 地点の列は変わらないが、区画・扉・階段の向き・企画の番号が変わる地点(段 29-3。上の「変わらない」に含まれる) ?>
+                        <dt class="col-7 fw-normal ps-4 fs-7">うち区画・扉・階段・企画だけが変わる</dt>
+                        <dd class="col-5 text-end fs-7"><?= (int) ($details['extraOnly'] ?? 0) ?></dd>
                         <dt class="col-7" data-i18n="page.mapSync.removed">上げた地図に無い地点</dt>
                         <dd class="col-5 text-end"><?= (int) $diff['removed'] ?></dd>
                         <dt class="col-7" data-i18n="page.mapSync.edges">経路</dt>
                         <dd class="col-5 text-end"><?= count($converted['edges']) ?></dd>
                       </dl>
+                      <?php
+                      /*
+                       * 内訳(2026-11-28、段 28-3。km_app_map_diff の breakdown)。足す・変わる・消える地点を階と種類ごとに。
+                       * 道ノードを消す取り込みでは「消える」が 1〜5F の road だけになっているかを、ここで確かめる
+                       */
+                      $kindLabels = ['added' => '増える', 'updated' => '変わる', 'removed' => '上げた地図に無い'];
+                      $floorLabel = static fn (string $f): string => $f === 'outside' ? '外' : (preg_match('/\A\d+\z/', $f) === 1 ? $f . 'F' : $f);
+                      ?>
+                      <?php if (($diff['breakdown'] ?? []) !== []): ?>
+                        <details class="mt-3" <?= (int) $diff['removed'] > 0 ? 'open' : '' ?>>
+                          <summary class="fs-7">階と種類ごとの内訳</summary>
+                          <div class="table-responsive mt-2">
+                            <table class="table table-sm fs-7 mb-0">
+                              <thead><tr><th>どうなる</th><th>階</th><th>種類</th><th class="text-end">数</th></tr></thead>
+                              <tbody>
+                                <?php foreach ($diff['breakdown'] as $row): ?>
+                                  <tr class="<?= $row['kind'] === 'removed' && $row['type'] !== 'road' ? 'table-danger' : '' ?>">
+                                    <td><?= km_e($kindLabels[$row['kind']] ?? $row['kind']) ?></td>
+                                    <td><?= km_e($floorLabel((string) $row['floor'])) ?></td>
+                                    <td><code><?= km_e((string) $row['type']) ?></code></td>
+                                    <td class="text-end"><?= (int) $row['count'] ?></td>
+                                  </tr>
+                                <?php endforeach; ?>
+                              </tbody>
+                            </table>
+                          </div>
+                        </details>
+                      <?php endif; ?>
                     </div>
                   </div>
                 </div>
@@ -302,6 +430,99 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 </div>
               </div>
               <!--end::Row-->
+
+              <?php
+              /*
+               * 変わるところ(1 件ずつ)(2026-12-04、段 29-3。利用者「何が変わるのか具体的に表示されるように」)。
+               * 節ごとの表。階と文字で絞るのは assets/js/map-sync-details.js(CSP のため inline にしない)。氏名は値を出さない
+               */
+              $detailSections = ['node' => '地点', 'edge' => '経路', 'area' => '区画・扉', 'stairs' => '階段の向き', 'project' => '企画の番号'];
+              $detailKinds = ['added' => '増える', 'updated' => '変わる', 'removed' => '消える'];
+              $detailRowsBySection = [];
+              $detailFloors = [];
+              foreach ($details['rows'] as $row) {
+                  $detailRowsBySection[$row['section']][] = $row;
+                  if ($row['floor'] !== '') {
+                      $detailFloors[$row['floor']] = true;
+                  }
+              }
+              $detailFloors = array_keys($detailFloors);
+              sort($detailFloors, SORT_NATURAL);
+              $detailCounts = [];
+              foreach ($details['counts'] as $c) {
+                  $detailCounts[$c['section']][] = $c['what'] . ' ' . $c['count'];
+              }
+              $editorLink = static fn (string $id): string => './map-editor.php?' . http_build_query(['node' => $id]);
+              ?>
+              <div class="card mb-4" id="km-map-sync-details" data-km-sync-details>
+                <div class="card-header">
+                  <h3 class="card-title">変わるところ(1 件ずつ)</h3>
+                </div>
+                <div class="card-body">
+                  <?php if ($details['rows'] === []): ?>
+                    <p class="mb-0 text-body-secondary">取り込んでも変わるところはありません(地点・経路・区画と扉・階段の向き・企画の番号)。</p>
+                  <?php else: ?>
+                    <ul class="fs-7 mb-3">
+                      <?php foreach ($detailSections as $section => $label): ?>
+                        <?php if (isset($detailCounts[$section])): ?>
+                          <li><strong><?= km_e($label) ?></strong>: <?= km_e(implode('・', $detailCounts[$section])) ?></li>
+                        <?php endif; ?>
+                      <?php endforeach; ?>
+                    </ul>
+                    <p class="fs-7 text-body-secondary">
+                      位置は Website の地図の座標(画素)、区画・扉・区画の印はアプリの見取り図の画素です。経路と地点の「消える」は、下の「上げた地図に無い地点と経路を消す」を選んだときだけ起きます。
+                      区画・扉と企画の番号は取り込みで表ごと入れ替わるので、上げた地図に無い地点の指定も消えます。教職員の氏名は値を出しません。
+                    </p>
+                    <?php if ((int) $details['truncated'] > 0): ?>
+                      <div class="alert alert-warning fs-7" role="alert">多いので最初の <?= count($details['rows']) ?> 件だけ出しています(ほか <?= (int) $details['truncated'] ?> 件。上の数はすべてを数えています)。</div>
+                    <?php endif; ?>
+                    <div class="row g-2 align-items-end mb-2">
+                      <div class="col-6 col-md-3">
+                        <label class="form-label fs-7" for="km-details-floor">階</label>
+                        <select class="form-select form-select-sm" id="km-details-floor" data-km-details-floor>
+                          <option value="">すべての階</option>
+                          <?php foreach ($detailFloors as $floor): ?>
+                            <option value="<?= km_e((string) $floor) ?>"><?= km_e((string) $floor) ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                      </div>
+                      <div class="col-6 col-md-5">
+                        <label class="form-label fs-7" for="km-details-text">文字で絞る(名前・項目・値)</label>
+                        <input class="form-control form-control-sm" type="search" id="km-details-text" data-km-details-text autocomplete="off">
+                      </div>
+                      <div class="col-12 col-md-4 fs-7 text-body-secondary" role="status" data-km-details-status></div>
+                    </div>
+                    <?php foreach ($detailSections as $section => $label): ?>
+                      <?php if (!isset($detailRowsBySection[$section])) { continue; } ?>
+                      <h4 class="fs-6 mt-3" data-km-details-heading="<?= km_e($section) ?>"><?= km_e($label) ?>(<?= count($detailRowsBySection[$section]) ?>)</h4>
+                      <div class="table-responsive km-sync-details-scroll border rounded" data-km-details-section="<?= km_e($section) ?>">
+                        <table class="table table-sm fs-7 mb-0">
+                          <thead><tr><th>どうなる</th><th>階</th><th>名前</th><th>種類</th><th>何が</th><th>前</th><th>後</th></tr></thead>
+                          <tbody>
+                            <?php foreach ($detailRowsBySection[$section] as $row): ?>
+                              <tr data-km-details-row data-floor="<?= km_e($row['floor']) ?>" class="<?= $row['kind'] === 'removed' ? 'table-danger' : ($row['kind'] === 'added' ? 'table-success' : '') ?>">
+                                <td class="text-nowrap"><?= km_e($detailKinds[$row['kind']] ?? $row['kind']) ?></td>
+                                <td class="text-nowrap"><?= km_e($row['floor']) ?></td>
+                                <td>
+                                  <?php if ($row['id'] !== '' && $section !== 'edge' && isset($existing[$row['id']])): ?>
+                                    <a href="<?= km_e($editorLink($row['id'])) ?>"><?= km_e($row['name']) ?></a>
+                                  <?php else: ?>
+                                    <?= km_e($row['name']) ?>
+                                  <?php endif; ?>
+                                </td>
+                                <td><code><?= km_e($row['type']) ?></code></td>
+                                <td class="text-nowrap"><?= km_e($row['what']) ?></td>
+                                <td><?= km_e($row['before']) ?></td>
+                                <td><?= km_e($row['after']) ?></td>
+                              </tr>
+                            <?php endforeach; ?>
+                          </tbody>
+                        </table>
+                      </div>
+                    <?php endforeach; ?>
+                  <?php endif; ?>
+                </div>
+              </div>
 
               <div class="card mb-4">
                 <div class="card-header">
@@ -383,6 +604,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         既定では消しません。Website 側だけで作った地点があると、
                         これを選んだ時点で一緒に消えます。
                       </div>
+                      <?php
+                      /*
+                       * 消えるものの注意(2026-11-28、段 28-3)。道(road)でない地点が消える・数が多いときは、選ぶ前に赤で知らせる。
+                       * 消える地点の 360° 写真は、同じ位置の「ストリートビューの点」へ移す(lib/app-map-sync.php)
+                       */
+                      ?>
+                      <?php if ((int) ($diff['removedNonRoad'] ?? 0) > 0 || (int) $diff['removed'] > 30): ?>
+                        <div class="alert alert-danger fs-7 mt-2 mb-0" role="alert">
+                          これを選ぶと <strong><?= (int) $diff['removed'] ?></strong> 個の地点が消えます
+                          <?php if ((int) ($diff['removedNonRoad'] ?? 0) > 0): ?>(そのうち道でない地点 <strong><?= (int) $diff['removedNonRoad'] ?></strong> 個)<?php endif; ?>。
+                          上の「階と種類ごとの内訳」で、消えてよいものだけかを確かめてください。消える地点の 360° 写真は、同じ位置の「ストリートビューの点」へ移します。
+                        </div>
+                      <?php endif; ?>
                     </div>
 
                     <div class="form-check mb-3">
@@ -423,4 +657,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
           <!--end::Container-->
         </div>
         <!--end::App Content-->
+<?php // パスワード付きのファイルをブラウザの中で開いてから上げる(2026-11-23、段 7-4。data-km-unlock の欄。パスワードはサーバーへ送らない) ?>
+<script src="<?= km_e(km_asset('./assets/js/map-file-unlock.js')) ?>"></script>
+<?php // 変わるところ(1 件ずつ)を階と文字で絞る(2026-12-04、段 29-3) ?>
+<script src="<?= km_e(km_asset('./assets/js/map-sync-details.js')) ?>"></script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

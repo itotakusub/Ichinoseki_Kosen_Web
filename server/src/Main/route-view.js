@@ -157,13 +157,20 @@
         const list = Array.isArray(points) ? points : [];
         const o = opts || {};
         const minSegment = o.minSegment === undefined ? 3 : o.minSegment;
+        /*
+         * 行き止まりの往復(2026-11-22、検証 #33)。通路の点が枝の先にあり、経路がそこへ入ってすぐ戻るとき
+         * (曲がる前の点と曲がった先の点がほぼ同じ所)は、「引き返す」と言わない。人は枝の先まで行かない
+         */
+        const spurDistance = o.spurDistance === undefined ? 30 : o.spurDistance;
         const turns = [];
         let bearing = null;
+        let from = null;   // いまの向きを決めた区間の始まり
         for (let i = 0; i < list.length - 1; i++) {
             const a = list[i];
             const b = list[i + 1];
             if (String(a.floor) !== String(b.floor)) {
                 bearing = null;
+                from = null;
                 continue;
             }
             const dx = b.x - a.x;
@@ -180,23 +187,143 @@
                     if (magnitude > TURN_BACK_DEGREES) kind = 'back';
                     else if (magnitude > SLIGHT_TURN_DEGREES) kind = right ? 'right' : 'left';
                     else kind = right ? 'slight-right' : 'slight-left';
-                    turns.push({ index: i, id: a.id, turn: kind, degrees: Math.round(turn) });
+                    const spur = kind === 'back' && from && Math.hypot(b.x - from.x, b.y - from.y) < spurDistance;
+                    if (!spur) turns.push({ index: i, id: a.id, turn: kind, degrees: Math.round(turn) });
                 }
             }
             bearing = next;
+            from = a;
         }
         return turns;
     }
 
+    /*
+     * ======== 線の引き方(地図に描く点と、曲がる所を数える点)========
+     *
+     * 2026-11-22(検証 #34)に app.js の routeEndLineOverrides として作り、2026-11-23(段 8-2、再検証 #33・#34・段 7 の 7号棟)に
+     * ここへ移した。**描く線と曲がる所を同じ点で決める** —— それまで曲がる所は地点の元の座標で数えていたので、
+     * 線では真っ直ぐ出ていくのに「管理・教育棟 階段で引き返す」と言っていた(玄関・ホールの点が、南の通路の点と北の出入口の間の線の上にある)。
+     *
+     *   1. 端の地点(部屋など)の隣の通路の点は、端の地点から通路の線へ下ろした足に置き換える(足が線の内側に落ちるとき)。
+     *      線の先は通路のほか出入口・階段でもよい(玄関・ホール → 通路の点 → 出入口)。
+     *      端が通路の端より先(斜め後ろ)にあるときは、通路の線を延ばした所で曲げる(L 字。先も通路のときだけ。1 区間ぶんまで)
+     *   2. 階を移る地点(階段・出入口)も端と同じに扱う(足が線の内側に落ちるときだけ)。階段が少し先の通路の点にだけ
+     *      つながっていると、通り過ぎてから戻る形になり「女WC 1号棟で引き返す」と言っていた
+     *   3. 建物を出発地・目的地にして出入口まで案内するとき(dijkstra.js の findRoute)、建物の点は描かない(線は出入口で止める)。
+     *      出入口から建物の中の印まで線が続いて、建物の中を歩くように見えた(段 7 の 7号棟)
+     *
+     *   4. 入れない場所(noEntry: true)の端は描かない(段 33-5)
+     *
+     * @param points [{id, x, y, floor, type, noEntry?}] 経路の地点の並び
+     * @return 同じ長さの並び。それぞれ「その地点の代わりに引く点 [{x, y}]」(置き換えない地点は自分 1 つ・描かない地点は空)
+     */
+    function routeLinePoints(points) {
+        const list = Array.isArray(points) ? points : [];
+        const n = list.length;
+        const out = list.map(function (p) { return [{ x: p.x, y: p.y }]; });
+        const touched = new Array(n).fill(false);
+        const sameFloor = function (a, b) { return !!a && !!b && String(a.floor) === String(b.floor); };
+        const passable = function (p) { return !!p && (p.type === 'road' || p.type === 'entrance' || p.type === 'stairs'); };
+        // a→b の線の上で p にいちばん近い所の割合 t(0 = a、1 = b)
+        const along = function (p, a, b) {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len2 = dx * dx + dy * dy;
+            if (len2 === 0) return null;
+            return ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+        };
+        const pointAt = function (a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; };
+        /*
+         * 通路の端から端の地点へ、もう横か縦に真っ直ぐ引けるか(15° 以内)。そのときは L 字にしない(段 8-2。再検証 #34 の後半:
+         * 斜めの通路を延ばした先で曲げてから部屋へ戻るジグザグになり、壁を横切っていた。ゼミ室1 専-201)
+         */
+        const axisAligned = function (a, p) {
+            const angle = Math.abs(Math.atan2(p.y - a.y, p.x - a.x) * 180 / Math.PI) % 90;
+            return angle <= 15 || angle >= 75;
+        };
+        // end: 端の番号, road: 隣の通路の点, far: その先, atStart: 経路の始め側か(L 字の点の並び), elbow: L 字を許すか
+        const tryFoot = function (end, road, far, atStart, elbow) {
+            const p = list[end];
+            const a = list[road];
+            const b = list[far];
+            if (!p || !a || !b || touched[road] || a.type !== 'road' || !passable(b)) return;
+            if (!sameFloor(p, a) || !sameFloor(a, b)) return;
+            const t = along(p, a, b);
+            if (t === null) return;
+            if (t > 0 && t < 1) {
+                out[road] = [pointAt(a, b, t)];
+                touched[road] = true;
+            } else if (elbow && b.type === 'road' && t < 0 && t >= -1 && !axisAligned(a, p)) {
+                const bend = pointAt(a, b, t);
+                out[road] = atStart ? [bend, { x: a.x, y: a.y }] : [{ x: a.x, y: a.y }, bend];
+                touched[road] = true;
+            }
+        };
+        // 3. 建物の端(隣が出入口)は描かない。隣が別の階の出入口なら、建物の中の出入口で着いた(発った)ことにしている(routeNodeFloors)
+        const facilityEnd = function (i, j) {
+            return list[i] && list[i].type === 'facility' && list[j] && list[j].type === 'entrance';
+        };
+        let first = 0;
+        let last = n - 1;
+        /*
+         * 4. 入れない場所(段 33-5。色分けの画像の赤・網の noEntry。app.js が noEntry を付ける)の端は描かない(線は近い道で止める)。
+         *    利用者の決め(12-06)「検索に出し、近くの道まで案内する」
+         */
+        const noEntryEnd = function (i, j) { return !!list[i] && list[i].noEntry === true && sameFloor(list[i], list[j]); };
+        if (n >= 2 && noEntryEnd(0, 1)) { out[0] = []; first = 1; }
+        if (n >= 2 && last > first && noEntryEnd(n - 1, n - 2)) { out[n - 1] = []; last = n - 2; }
+        if (n >= 2 && first === 0 && facilityEnd(0, 1)) { out[0] = []; first = 1; }
+        if (n >= 2 && last === n - 1 && last > first && facilityEnd(n - 1, n - 2)) { out[n - 1] = []; last = n - 2; }
+        // 1. 端の地点(通路の点でないとき)
+        if (last - first >= 2) {
+            if (list[first].type !== 'road') tryFoot(first, first + 1, first + 2, true, true);
+            if (list[last].type !== 'road' && last - 1 !== first + 1) tryFoot(last, last - 1, last - 2, false, true);
+        }
+        // 2. 階を移る地点(前か後ろが別の階)。足が内側に落ちるときだけ
+        for (let i = first + 1; i < last; i++) {
+            const p = list[i];
+            if (!p || (p.type !== 'stairs' && p.type !== 'entrance')) continue;
+            if (!sameFloor(p, list[i - 1]) && i + 2 <= last) tryFoot(i, i + 1, i + 2, true, false);
+            if (!sameFloor(p, list[i + 1]) && i - 2 >= first) tryFoot(i, i - 1, i - 2, false, false);
+        }
+        return out;
+    }
+
+    /**
+     * 経路の地点ごとの「その地点を描く階」(2026-11-23、段 8-2 の本番の確かめ。利用者の選択「中の出入口で到着にする」)。
+     *
+     * 建物を行き先にすると、dijkstra.js の findRoute は建物の出入口と同じ組の**中の出入口**(2号棟の 1F の出入り口など)で
+     * 止めることがある。中から来た人は、そこでもう建物に着いている(外へ出て外の出入口へ回らせない)。
+     * そのとき経路は「…→ 中の出入口(1F)→ 建物(外)」になる。建物の点は描かず(routeLinePoints)、階は中の出入口の階として数える
+     * —— 案内の区間・使う階のチップ・「到着」の印を、外の図へ移さないため。出発が建物のときも同じ。
+     *
+     * @param points [{id, x, y, floor, type}]
+     * @return 同じ長さの階の並び(文字)
+     */
+    function routeNodeFloors(points) {
+        const list = Array.isArray(points) ? points : [];
+        const floors = list.map(function (p) { return p ? String(p.floor) : ''; });
+        const n = list.length;
+        const inside = function (i, j) {
+            return list[i] && list[j] && list[i].type === 'facility' && list[j].type === 'entrance' && floors[i] !== floors[j];
+        };
+        if (n >= 2 && inside(0, 1)) floors[0] = floors[1];
+        if (n >= 2 && inside(n - 1, n - 2)) floors[n - 1] = floors[n - 2];
+        return floors;
+    }
+
     /**
      * 曲がる所の目印。曲がる地点そのものに名前があればそれ、無ければ同じ階で maxDist 以内のいちばん近い名前のある地点。
-     * candidates は [{id, name, x, y, floor}](名前のある、人が見て分かる地点だけを渡す)。無ければ null
+     * candidates は [{id, name, x, y, floor}](名前のある、人が見て分かる地点だけを渡す)。無ければ null。
+     * exclude(段 8-2)は使わない地点の id の集まり(通り過ぎた地点・直前の曲がり角の目印。再検証 #34「降りたエレベーターを続けて目印にする」)
      */
-    function turnLandmark(point, candidates, maxDist) {
+    function turnLandmark(point, candidates, maxDist, exclude) {
         let best = null;
         let bestDistance = Infinity;
+        const skip = exclude && typeof exclude.has === 'function' ? exclude : null;
         (Array.isArray(candidates) ? candidates : []).forEach(function (c) {
             if (!c || !String(c.name || '').trim() || String(c.floor) !== String(point.floor)) return;
+            if (skip && skip.has(c.id)) return;
             if (c.id === point.id) {
                 best = c;
                 bestDistance = -1;
@@ -357,12 +484,54 @@
         return marks;
     }
 
+    /**
+     * 矢印だけの経路(2026-11-24、段 20。Beta「矢印だけで経路を出す」)の矢じりの位置と向き。**純粋関数**。
+     * 画面の座標の線 [points] を頭から辿り、[spacing] ごとに 1 つ、最後の点(終点)に 1 つ置く。
+     * 終点のすぐ手前(spacing の半分より近い)の途中の矢じりは省く(終点の矢じりと重ならないように)。
+     * 向き angle は度(右が 0・下が 90。画面の y は下向き)。長さ 0 の線分は飛ばす。アプリの RouteArrows.kt と同じ決め方
+     *
+     * @param {Array<{x:number,y:number}>} points
+     * @param {number} spacing
+     * @return {Array<{x:number,y:number,angle:number,end:boolean}>}
+     */
+    function routeArrowMarks(points, spacing) {
+        const list = (Array.isArray(points) ? points : []).filter(function (p) { return p && isFinite(p.x) && isFinite(p.y); });
+        const marks = [];
+        if (list.length < 2 || !(spacing > 0)) return marks;
+        let total = 0;
+        const segments = [];
+        for (let i = 0; i < list.length - 1; i++) {
+            const a = list[i];
+            const b = list[i + 1];
+            const length = Math.hypot(b.x - a.x, b.y - a.y);
+            if (length <= 0) continue;
+            segments.push({ a: a, b: b, length: length, start: total, angle: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI });
+            total += length;
+        }
+        if (segments.length === 0) return marks;
+        let at = spacing;
+        let index = 0;
+        while (at < total - spacing / 2) {
+            while (index < segments.length - 1 && segments[index].start + segments[index].length < at) index++;
+            const s = segments[index];
+            const t = (at - s.start) / s.length;
+            marks.push({ x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t, angle: s.angle, end: false });
+            at += spacing;
+        }
+        const last = segments[segments.length - 1];
+        marks.push({ x: last.b.x, y: last.b.y, angle: last.angle, end: true });
+        return marks;
+    }
+
     const api = {
+        routeArrowMarks: routeArrowMarks,
         clipSegment: clipSegment,
         splitRouteByObstacles: splitRouteByObstacles,
         routeFloorSequence: routeFloorSequence,
         routeTurns: routeTurns,
         turnLandmark: turnLandmark,
+        routeLinePoints: routeLinePoints,
+        routeNodeFloors: routeNodeFloors,
         turnPhrase: turnPhrase,
         turnArrow: turnArrow,
         floorNumber: floorNumber,

@@ -59,6 +59,8 @@
         b.type = 'button';
         if (icon) b.appendChild(el('span', 'km-entry-icon', icon)).setAttribute('aria-hidden', 'true');
         b.appendChild(el('span', 'km-entry-label', label));
+        // 読み上げの名前を明示する(2026-11-22、検証 #22。スクリーンリーダーで名前の無いボタンになっていた)
+        if (label) b.setAttribute('aria-label', label);
         b.addEventListener('click', onClick);
         return b;
     }
@@ -77,6 +79,8 @@
 
     /** 画面を入れ替える。見出し・戻る・閉じるはどの画面にも付ける */
     function show(title, body, backTo) {
+        // 画面を替えたらカメラは止める(下の startQrCamera。検証 #46)
+        stopQrCamera();
         panel.replaceChildren();
         const head = el('div', 'km-entry-head');
         if (backTo) {
@@ -100,12 +104,29 @@
         // 現在地の QR から来た人には、どこにいることになっているかを見せる(道順の出発地になる)
         const here = typeof window.kmHere === 'function' ? window.kmHere() : null;
         if (here) body.appendChild(el('p', 'km-entry-here', '📍 今いる場所: ' + here.name));
+        /*
+         * Beta「カメラの景色で今いる場所を探す」(段 20-C。2026-11-24)。カメラと WASM は別のページ /camera.php で使う
+         * (地図本体の CSP は変えない)。選んだ場所で /?here= に戻ると、上の「今いる場所」が出る
+         */
+        if (typeof window.kmBeta === 'function' && window.kmBeta('betaCamera')) {
+            const camera = el('div', 'km-entry-actions');
+            camera.appendChild(button('km-entry-action', '🏞', '景色で今いる場所を探す(Beta)', function () {
+                window.location.href = '/camera.php';
+            }));
+            body.appendChild(camera);
+        }
         body.appendChild(el('p', 'km-entry-lead', 'どうやって探しますか?'));
         const grid = el('div', 'km-entry-choices');
-        grid.appendChild(button('km-entry-choice', '🔢', 'ポスター・企画の番号から', function () { finder('number'); }));
+        /*
+         * 会期の外は「ポスター・企画の番号から」を後ろに回し、先頭(最初にフォーカスが入る所)はキーワードにする
+         * (2026-11-22、検証 #21。使えない番号のボタンが一番目にあり、選ばれた状態で開いていた)
+         */
+        const numberChoice = button('km-entry-choice', '🔢', 'ポスター・企画の番号から', function () { finder('number'); });
+        if (inEvent()) grid.appendChild(numberChoice);
         grid.appendChild(button('km-entry-choice', '🔤', 'キーワードから', function () { finder('keyword'); }));
         grid.appendChild(button('km-entry-choice', '🚪', '部屋の名前から', function () { finder('room'); }));
         grid.appendChild(button('km-entry-choice', '🗂', 'ジャンルから', genres));
+        if (!inEvent()) grid.appendChild(numberChoice);
         grid.appendChild(button('km-entry-choice km-entry-choice-map', '🗺', 'すぐ地図へ', function () { closeToMap(true); }));
         body.appendChild(grid);
 
@@ -148,9 +169,18 @@
         show('どこへ行きますか?', body, null);
     }
 
+    /** 文字で探したときに並べる上限(検証 #5) */
+    const KM_ENTRY_RESULT_LIMIT = 80;
+
+    /** いまイベントの会期か(地図データの event。app.js が window.graphData に置く) */
+    function inEvent() {
+        return Boolean(window.graphData && window.graphData.event);
+    }
+
     const MODES = {
         number: { title: 'ポスター・企画の番号', placeholder: '例: 12', inputmode: 'numeric', types: null },
-        keyword: { title: 'キーワード', placeholder: '例: 電算部、たこ焼き、受付', inputmode: 'text', types: null },
+        // 例の言葉は会期の外でも当たるものにする(2026-11-22、検証 #4。「受付」は会期の外は 0 件だった)。会期中だけ企画の言葉
+        keyword: { title: 'キーワード', placeholder: '例: トイレ、食堂、図書館', eventPlaceholder: '例: 電算部、たこ焼き、受付', inputmode: 'text', types: null },
         room: { title: '部屋の名前', placeholder: '例: 2-1、物理実験室', inputmode: 'text', types: ['room'] },
     };
 
@@ -161,7 +191,7 @@
         const body = el('div', 'km-entry-body');
         const input = el('input', 'km-entry-input');
         input.type = 'search';
-        input.placeholder = conf.placeholder;
+        input.placeholder = conf.eventPlaceholder && inEvent() ? conf.eventPlaceholder : conf.placeholder;
         input.setAttribute('inputmode', conf.inputmode);
         input.setAttribute('aria-label', conf.title);
         input.autocomplete = 'off';
@@ -172,7 +202,8 @@
             list.replaceChildren();
             const query = input.value.trim();
             if (query === '' || !api) return;
-            let items = api.search(query, { types: conf.types, onlyRoutable: !!(opts && opts.onlyRoutable) });
+            // 上限は広く取る(2026-11-22、検証 #5。12 件で切ると、1F と外のトイレだけで埋まり 2F より上が出なかった。一覧は送れる)
+            let items = api.search(query, { types: conf.types, onlyRoutable: !!(opts && opts.onlyRoutable), limit: KM_ENTRY_RESULT_LIMIT });
             if (items.length === 0) {
                 // もしかして(2026-10-30、振り返りのフェーズ 4 の 2)。近いものが 1 件あれば、それを候補に出す
                 const guess = typeof api.suggest === 'function' ? api.suggest(query, { types: conf.types, onlyRoutable: !!(opts && opts.onlyRoutable) }) : null;
@@ -279,12 +310,135 @@
     }
 
     /*
-     * QR の読み方。**この画面ではカメラを使わない**(サイトはカメラを止めている: nginx の Permissions-Policy camera=())。
-     * スマホのカメラで校内の「現在地の QR」を読むと、その場所を今いる場所にした地図が開く(index.php の ?here=)。
-     * 行き先を選び直さなくて済むよう、いま選んだ行き先を覚えておく必要は無い(QR の地図は最初の画面から始まる)
+     * 画面の中で QR を読む(2026-11-23、検証 #46。PC やタブレットで地図を開いている人は、この画面から QR を読めなかった)。
+     *   - カメラは地図のページ(/)だけ許してある(nginx の Permissions-Policy camera=(self)。ほかのページは camera=())
+     *   - 読むのはブラウザの BarcodeDetector。無いブラウザ(iPhone の Safari など)は、今までどおりスマホのカメラで読む手順だけ
+     *   - カメラは「カメラで読む」を押したときだけ起こし、画面を替える・閉じる・タブを隠すと必ず止める(stopQrCamera)
+     *   - 読めた QR は同じサイトの `?here=<地点の id>` だけ受ける。地点を今いる場所にして(app.js の kmUseHere)、選んだ行き先への経路を出す
+     */
+    // var にする(show・closeToMap がこの行より前の位置にあり、起動の順によっては宣言前に呼ばれうる)
+    var qrStream = null;
+    var qrTimer = null;
+    function stopQrCamera() {
+        if (qrTimer) window.clearTimeout(qrTimer);
+        qrTimer = null;
+        if (qrStream) qrStream.getTracks().forEach(function (track) { track.stop(); });
+        qrStream = null;
+    }
+    document.addEventListener('visibilitychange', function () { if (document.hidden) stopQrCamera(); });
+
+    /** QR の中身から地点の id(32 字の 16 進)。このサイトの `?here=` でなければ null(index.php の $kmNodeIdParam と同じ形) */
+    function hereIdFromQr(text) {
+        let url;
+        try {
+            url = new URL(String(text || ''), window.location.href);
+        } catch (e) {
+            return null;
+        }
+        if (url.origin !== window.location.origin) return null;
+        const raw = url.searchParams.get('here') || '';
+        if (!/^[0-9A-Fa-f-]{32,36}$/.test(raw)) return null;
+        const id = raw.replace(/-/g, '').toLowerCase();
+        return id.length === 32 ? id : null;
+    }
+
+    function canScanQr() {
+        return typeof window.BarcodeDetector === 'function' && !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function';
+    }
+
+    function startQrCamera(target, box) {
+        stopQrCamera();
+        box.replaceChildren();
+        const video = el('video', 'km-qr-video');
+        video.setAttribute('playsinline', '');
+        video.muted = true;
+        const status = el('p', 'km-entry-note km-qr-status', 'カメラを起こしています…');
+        status.setAttribute('role', 'status');
+        const retry = function () {
+            box.appendChild(button('km-entry-action', '📷', 'もう一度カメラで読む', function () { startQrCamera(target, box); }));
+        };
+        const stop = button('km-entry-link', '⏹', 'カメラを止める', function () {
+            stopQrCamera();
+            video.remove();
+            status.textContent = 'カメラを止めました。';
+            stop.remove();
+            retry();
+        });
+        box.append(video, status, stop);
+        const fail = function (text) {
+            stopQrCamera();
+            video.remove();
+            stop.remove();
+            status.textContent = text;
+            retry();
+        };
+        (async function () {
+            try {
+                if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+                    const formats = await window.BarcodeDetector.getSupportedFormats();
+                    if (formats.indexOf('qr_code') < 0) return fail('このブラウザは QR を読めません。スマホのカメラで読んでください。');
+                }
+                const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+                // 起こしている間に画面を替えた・閉じた
+                if (!box.isConnected || !layer || layer.hidden) {
+                    stream.getTracks().forEach(function (track) { track.stop(); });
+                    return;
+                }
+                qrStream = stream;
+                video.srcObject = stream;
+                await video.play();
+                status.textContent = '「現在地の QR」をカメラに映してください。';
+                const tick = async function () {
+                    if (!qrStream) return;
+                    try {
+                        const codes = await detector.detect(video);
+                        for (let i = 0; i < codes.length; i++) {
+                            const id = hereIdFromQr(codes[i].rawValue);
+                            if (!id) {
+                                status.textContent = 'この QR は校内の「現在地の QR」ではありません。';
+                                continue;
+                            }
+                            const here = typeof window.kmUseHere === 'function' ? window.kmUseHere(id) : null;
+                            if (!here) {
+                                status.textContent = 'この QR の場所は今は案内していません。名前で探してください。';
+                                continue;
+                            }
+                            stopQrCamera();
+                            if (here.id === target.id) {
+                                fail('ここが行き先です(' + here.name + ')。');
+                                return;
+                            }
+                            closeToMap(false);
+                            window.kmEntryApi.route(target, here);
+                            return;
+                        }
+                    } catch (e) {
+                        // 映像がまだ来ていないコマなど。次のコマで読み直す
+                    }
+                    if (qrStream) qrTimer = window.setTimeout(tick, 300);
+                };
+                tick();
+            } catch (err) {
+                fail(err && err.name === 'NotAllowedError'
+                    ? 'カメラを使えませんでした(許可されていません)。スマホのカメラで読んでください。'
+                    : 'カメラを使えませんでした。スマホのカメラで読んでください。');
+            }
+        }());
+    }
+
+    /*
+     * QR の読み方。スマホのカメラで校内の「現在地の QR」を読むと、その場所を今いる場所にした地図が開く(index.php の ?here=)。
+     * 読めるブラウザなら、この画面のカメラでも読める(上の startQrCamera)
      */
     function qrHelp(target) {
         const body = el('div', 'km-entry-body');
+        if (canScanQr()) {
+            const scan = el('div', 'km-qr-scan');
+            scan.appendChild(button('km-entry-action km-entry-action-route', '📷', 'この画面のカメラで読む', function () { startQrCamera(target, scan); }));
+            body.appendChild(scan);
+            body.appendChild(el('p', 'km-entry-lead', 'スマホのカメラで読むときは:'));
+        }
         body.appendChild(el('p', 'km-entry-lead', '近くの壁や柱に貼ってある「現在地の QR」を、スマホのカメラで読んでください。'));
         const steps = el('ol', 'km-entry-steps');
         ['スマホのカメラ(または QR を読むアプリ)を開く', 'QR に向けて、出てきたリンクを開く', '開いた地図で、もう一度行き先を選ぶ(出発地は「今いる場所」になります)'].forEach(function (text) {
@@ -309,6 +463,7 @@
 
     /** 閉じる。toMap は「すぐ地図へ」「✕」(行き先を選ばずに閉じた)。そのときだけ広告を出す */
     function closeToMap(toMap) {
+        stopQrCamera();
         if (!layer || layer.hidden) return;
         layer.hidden = true;
         document.body.classList.remove('km-entry-open');

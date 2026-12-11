@@ -49,10 +49,21 @@ function km_map_floor_ids(PDO $pdo): array
     return $pdo->query('SELECT id FROM km_map_floors ORDER BY sort_order')->fetchAll(PDO::FETCH_COLUMN);
 }
 
-function km_map_assert_type(string $type): void
+/**
+ * 新しくは選べない種類(段 33-7、2026-12-06)。出入口は「通路の網」の扉(lib/map-doors.php)へ、壁は網へ移した。
+ * 古いデータと古いアプリのため種類の一覧(KM_APP_MAP_NODE_TYPES)には残し、**今その種類の地点はそのまま直せる**。
+ * 管理アプリからの取り込み(app-map-sync)は断らない
+ */
+const KM_MAP_RETIRED_NODE_TYPES = ['entrance', 'wall'];
+
+/** @param ?string $current 今の種類(作るときは null)。廃止した種類へは、今その種類のときだけ */
+function km_map_assert_type(string $type, ?string $current = null): void
 {
     if (!in_array($type, KM_MAP_NODE_TYPES, true)) {
         throw new InvalidArgumentException('種類の指定が不正です(' . implode(' / ', KM_MAP_NODE_TYPES) . ')。');
+    }
+    if (in_array($type, KM_MAP_RETIRED_NODE_TYPES, true) && $type !== $current) {
+        throw new InvalidArgumentException('出入口(entrance)と壁(wall)の地点はやめました。出入口は「通路の網」の扉で、壁は網で表します。');
     }
 }
 
@@ -214,9 +225,9 @@ function km_map_node_update(
     string $subtitle,
     string $type
 ): void {
-    km_map_node_require($pdo, $id);
+    $current = km_map_node_require($pdo, $id);
     km_map_assert_name($title);
-    km_map_assert_type($type);
+    km_map_assert_type($type, (string) ($current['type'] ?? ''));
 
     require_once __DIR__ . '/app-map-sync.php';
     $name = km_app_map_node_name($title, $subtitle);
@@ -230,6 +241,30 @@ function km_map_node_update(
 
     $pdo->prepare('UPDATE km_map_nodes SET name = ?, type = ? WHERE id = ?')
         ->execute([$name, $type, $id]);
+}
+
+/**
+ * 外の図の建物を部屋にする(2026-12-07、段 33-8。候補は lib/map-check.php の km_map_check_outdoor_rooms。admin/map-check.php から)。
+ * **種類だけを書く**(名前・氏名・座標には触らない)。外の図の建物(facility)のままのものだけを、1 つの取引で書く。返すのは書いた数
+ *
+ * @param list<string> $ids
+ */
+function km_map_nodes_outdoor_to_room(PDO $pdo, array $ids): int
+{
+    $statement = $pdo->prepare("UPDATE km_map_nodes SET type = 'room' WHERE id = ? AND floor_id = 'outside' AND type = 'facility'");
+    $written = 0;
+    $pdo->beginTransaction();
+    try {
+        foreach (array_values(array_unique(array_map('strval', $ids))) as $id) {
+            $statement->execute([$id]);
+            $written += $statement->rowCount();
+        }
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        throw $exception;
+    }
+    return $written;
 }
 
 /**

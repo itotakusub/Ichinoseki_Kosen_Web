@@ -46,6 +46,15 @@ const KM_TASK_PLAN_REF_MAX = 32;
 const KM_TASK_NOTE_MAX = 2000;
 
 /**
+ * タブ(2026-11-24、利用者「プロジェクト状況で、タブでまとめられるように」「ストリートビュー関係を包んで」)。
+ * 1 つのタスクは 0 か 1 つのタブに入る。タブの名前は自由な 1 行(32 字まで)。名前を付けたタスクが無くなればタブも消える。
+ * **既存の表には列を足さない**(補足と同じ考え)。新しい表 km_task_tabs に task_id で 1 行ずつ置く。
+ * 画面の「タブなし」は ?tab=- で選ぶので、名前「-」だけは使えない。
+ */
+const KM_TASK_TAB_MAX = 32;
+const KM_TASK_TAB_NONE = '-';
+
+/**
  * サービス監視の「今後の拡張」に、以前 monitor.php へ直接書いていた 3 行。
  * 分類の列を足したとき(と表を新しく作ったとき)に 1 回だけ入れる。消したら戻さない。
  */
@@ -65,6 +74,7 @@ function km_tasks_ensure_table(PDO $pdo): void
     if (km_db_table_exists($pdo, 'km_tasks')) {
         km_tasks_ensure_topic_column($pdo);
         km_task_details_ensure_table($pdo);
+        km_task_tabs_ensure_table($pdo);
         $ready = true;
         return;
     }
@@ -88,7 +98,96 @@ function km_tasks_ensure_table(PDO $pdo): void
     km_tasks_seed_once($pdo);
     km_tasks_seed_monitor($pdo);
     km_task_details_ensure_table($pdo);
+    km_task_tabs_ensure_table($pdo);
     $ready = true;
+}
+
+/** タブの表(2026-11-24)。**新しい表だけ**。外部キーは張らない(補足と同じ。消す・付け替えるときに一緒に直す) */
+function km_task_tabs_ensure_table(PDO $pdo): void
+{
+    if (km_db_table_exists($pdo, 'km_task_tabs')) {
+        return;
+    }
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE IF NOT EXISTS km_task_tabs (
+            task_id INT NOT NULL PRIMARY KEY,
+            tab VARCHAR(32) NOT NULL,
+            updated_at DATETIME NOT NULL,
+            INDEX (tab)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        SQL);
+}
+
+/** タブの名前を確かめる。1 行(改行・制御文字なし)・32 字まで・「-」は使えない。空は「タブなし」。**純粋関数** */
+function km_task_tab_validate(string $tab): void
+{
+    if (preg_match('//u', $tab) !== 1) {
+        throw new InvalidArgumentException('タブの名前の文字コードが UTF-8 ではありません。');
+    }
+    if (mb_strlen($tab) > KM_TASK_TAB_MAX || preg_match('/[\x00-\x1F\x7F]/u', $tab) === 1) {
+        throw new InvalidArgumentException('タブの名前は改行なしの ' . KM_TASK_TAB_MAX . ' 文字以内にしてください。');
+    }
+    if ($tab === KM_TASK_TAB_NONE) {
+        throw new InvalidArgumentException('タブの名前に「' . KM_TASK_TAB_NONE . '」だけは使えません(「タブなし」の印です)。');
+    }
+}
+
+/** タスクをタブに入れる。**空ならタブから出す**(行を消す) */
+function km_task_tab_set(PDO $pdo, int $taskId, string $tab): void
+{
+    km_tasks_ensure_table($pdo);
+    $tab = trim($tab);
+    km_task_tab_validate($tab);
+    if ($tab === '') {
+        $pdo->prepare('DELETE FROM km_task_tabs WHERE task_id = ?')->execute([$taskId]);
+        return;
+    }
+    $pdo->prepare(
+        'INSERT INTO km_task_tabs (task_id, tab, updated_at) VALUES (?, ?, NOW())
+         ON DUPLICATE KEY UPDATE tab = VALUES(tab), updated_at = NOW()'
+    )->execute([$taskId, $tab]);
+}
+
+/**
+ * 画面に並べるタブ(名前と件数)。並びは、そのタブのいちばん小さい番号の順(先に作ったタブが左)。**純粋関数**
+ *
+ * @param array<int, array<string, mixed>> $rows km_tasks_all の行
+ * @return array<int, array{name:string, count:int}>
+ */
+function km_tasks_tab_list(array $rows): array
+{
+    $tabs = [];
+    foreach ($rows as $row) {
+        $name = (string) ($row['tab'] ?? '');
+        if ($name === '') {
+            continue;
+        }
+        $id = (int) $row['id'];
+        if (!isset($tabs[$name])) {
+            $tabs[$name] = ['name' => $name, 'count' => 0, 'first' => $id];
+        }
+        $tabs[$name]['count']++;
+        $tabs[$name]['first'] = min($tabs[$name]['first'], $id);
+    }
+    usort($tabs, static fn (array $a, array $b): int => [$a['first'], $a['name']] <=> [$b['first'], $b['name']]);
+
+    return array_map(static fn (array $t): array => ['name' => $t['name'], 'count' => $t['count']], $tabs);
+}
+
+/**
+ * タブで絞る。'' はすべて・KM_TASK_TAB_NONE はタブなしだけ・ほかはその名前のタブだけ。**純粋関数**
+ *
+ * @param array<int, array<string, mixed>> $rows
+ * @return array<int, array<string, mixed>>
+ */
+function km_tasks_filter_tab(array $rows, string $tab): array
+{
+    if ($tab === '') {
+        return array_values($rows);
+    }
+    $want = $tab === KM_TASK_TAB_NONE ? '' : $tab;
+
+    return array_values(array_filter($rows, static fn (array $row): bool => (string) ($row['tab'] ?? '') === $want));
 }
 
 /**
@@ -218,23 +317,23 @@ function km_tasks_seed_once(PDO $pdo): void
  * 時刻は UNIX_TIMESTAMP() の epoch で返す(フェーズ5・9・13の教訓。DB と PHP は
  * Asia/Tokyo に揃えたが、epoch なら設定が食い違っても表示がずれない)。
  *
- * 段の番号(planRef)とメモ(note)は補足の表から。無ければ空文字。
+ * 段の番号(planRef)とメモ(note)は補足の表から、タブ(tab)はタブの表から。無ければ空文字。
  *
  * @return array<int, array{id:int, title:string, status:string, progress:int, topic:string,
- *                          sortOrder:int, updatedAtEpoch:int, planRef:string, note:string}>
+ *                          sortOrder:int, updatedAtEpoch:int, planRef:string, note:string, tab:string}>
  */
 function km_tasks_all(PDO $pdo): array
 {
     km_tasks_ensure_table($pdo);
 
-    return $pdo->query(
-        'SELECT t.id, t.title, t.status, t.progress, t.topic, t.sort_order AS sortOrder,
-                UNIX_TIMESTAMP(GREATEST(t.updated_at, COALESCE(d.updated_at, t.updated_at))) AS updatedAtEpoch,
-                COALESCE(d.plan_ref, \'\') AS planRef, COALESCE(d.note, \'\') AS note
-         FROM km_tasks t LEFT JOIN km_task_details d ON d.task_id = t.id
-         ORDER BY t.sort_order, t.id'
-    )->fetchAll();
+    return $pdo->query('SELECT ' . KM_TASK_SELECT_COLUMNS . ' FROM ' . KM_TASK_SELECT_FROM . ' ORDER BY t.sort_order, t.id')->fetchAll();
 }
+
+/** km_tasks_all と km_tasks_find が読む列と表(2 か所で同じにする) */
+const KM_TASK_SELECT_COLUMNS = 't.id, t.title, t.status, t.progress, t.topic, t.sort_order AS sortOrder,
+    UNIX_TIMESTAMP(GREATEST(t.updated_at, COALESCE(d.updated_at, t.updated_at), COALESCE(g.updated_at, t.updated_at))) AS updatedAtEpoch,
+    COALESCE(d.plan_ref, \'\') AS planRef, COALESCE(d.note, \'\') AS note, COALESCE(g.tab, \'\') AS tab';
+const KM_TASK_SELECT_FROM = 'km_tasks t LEFT JOIN km_task_details d ON d.task_id = t.id LEFT JOIN km_task_tabs g ON g.task_id = t.id';
 
 /**
  * 一覧の並べ方(2026-11-07、利用者「プロジェクト状況を番号順にソートできるように」)。画面の「並び」の選択肢
@@ -284,19 +383,13 @@ function km_tasks_sort(array $rows, string $sort): array
  * 1 件(API の読み直し)。無ければ null。
  *
  * @return array{id:int, title:string, status:string, progress:int, topic:string,
- *               sortOrder:int, updatedAtEpoch:int, planRef:string, note:string}|null
+ *               sortOrder:int, updatedAtEpoch:int, planRef:string, note:string, tab:string}|null
  */
 function km_tasks_find(PDO $pdo, int $id): ?array
 {
     km_tasks_ensure_table($pdo);
 
-    $stmt = $pdo->prepare(
-        'SELECT t.id, t.title, t.status, t.progress, t.topic, t.sort_order AS sortOrder,
-                UNIX_TIMESTAMP(GREATEST(t.updated_at, COALESCE(d.updated_at, t.updated_at))) AS updatedAtEpoch,
-                COALESCE(d.plan_ref, \'\') AS planRef, COALESCE(d.note, \'\') AS note
-         FROM km_tasks t LEFT JOIN km_task_details d ON d.task_id = t.id
-         WHERE t.id = ?'
-    );
+    $stmt = $pdo->prepare('SELECT ' . KM_TASK_SELECT_COLUMNS . ' FROM ' . KM_TASK_SELECT_FROM . ' WHERE t.id = ?');
     $stmt->execute([$id]);
     $row = $stmt->fetch();
 
@@ -413,8 +506,10 @@ function km_tasks_renumber(PDO $pdo, int $id, int $newId): void
     }
     try {
         $pdo->prepare('DELETE FROM km_task_details WHERE task_id = ?')->execute([$newId]);
+        $pdo->prepare('DELETE FROM km_task_tabs WHERE task_id = ?')->execute([$newId]);
         $pdo->prepare('UPDATE km_tasks SET id = ?, updated_at = NOW() WHERE id = ?')->execute([$newId, $id]);
         $pdo->prepare('UPDATE km_task_details SET task_id = ? WHERE task_id = ?')->execute([$newId, $id]);
+        $pdo->prepare('UPDATE km_task_tabs SET task_id = ? WHERE task_id = ?')->execute([$newId, $id]);
         if ($own) {
             $pdo->commit();
         }
@@ -446,8 +541,9 @@ function km_tasks_delete(PDO $pdo, int $id): void
 {
     km_tasks_ensure_table($pdo);
     $pdo->prepare('DELETE FROM km_tasks WHERE id = ?')->execute([$id]);
-    // 補足も消す(外部キーを張っていないので、ここで消さないと残る)
+    // 補足とタブも消す(外部キーを張っていないので、ここで消さないと残る)
     $pdo->prepare('DELETE FROM km_task_details WHERE task_id = ?')->execute([$id]);
+    $pdo->prepare('DELETE FROM km_task_tabs WHERE task_id = ?')->execute([$id]);
 }
 
 /**

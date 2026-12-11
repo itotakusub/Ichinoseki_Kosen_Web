@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  *   GET    ?h=<sha256>                 写真そのもの(**ハッシュを知っている人だけ**。地図の配信で一覧を受け取った人)
  *   GET    ?list=1                     全地点の一覧(管理者だけ)
- *   POST   multipart: node, heading?, photo   1 枚足す(管理者だけ。JPEG / WebP・10MB まで)
+ *   POST   multipart: node, heading?, photo   1 枚足す(管理者だけ。JPEG / WebP・KM_PANORAMA_MAX_BYTES(5MB)まで)
  *   DELETE ?id=<数>                     1 枚外す(管理者だけ)
  *
  * 写真は中身のハッシュで呼ぶので、中身は変わらない。**長くキャッシュしてよい**(private・1 年・immutable)。
@@ -91,11 +91,11 @@ if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ER
     $code = is_array($upload) ? (int) ($upload['error'] ?? 0) : UPLOAD_ERR_NO_FILE;
     respond([
         'success' => false,
-        'message' => in_array($code, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? '写真が大きすぎます(10MB まで)。' : '写真を受け取れませんでした。',
+        'message' => in_array($code, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? '写真が大きすぎます(' . KM_PANORAMA_MAX_LABEL . ' まで)。' : '写真を受け取れませんでした。',
     ], 400);
 }
 if ((int) $upload['size'] > KM_PANORAMA_MAX_BYTES) {
-    respond(['success' => false, 'message' => '写真が大きすぎます(10MB まで)。'], 413);
+    respond(['success' => false, 'message' => '写真が大きすぎます(' . KM_PANORAMA_MAX_LABEL . ' まで)。'], 413);
 }
 $bytes = (string) file_get_contents((string) $upload['tmp_name']);
 $nodeUuid = (string) ($_POST['node'] ?? '');

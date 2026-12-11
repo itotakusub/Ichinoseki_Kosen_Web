@@ -30,6 +30,14 @@ const KM_VISIT_LOG_MAX_BYTES = 8 * 1024 * 1024;
 const KM_VISIT_LOG_MAX_DAYS = 30;
 
 /**
+ * 記録の種類 → ファイル名の頭(2026-12-05)。
+ *   visit  … 公開のページの訪問(nginx の log_format km_visit)
+ *   attack … 攻撃文が UA か URL に入った要求(全部のページ。nginx/km/attack-map.conf の km_attack)。
+ *            名前が visit- で始まるので、30 日で消す cron(visit-*.jsonl)にそのまま乗る
+ */
+const KM_VISIT_LOG_KINDS = ['visit' => 'visit-', 'attack' => 'visit-attack-'];
+
+/**
  * 閲覧者の種別をヘッダで出す。**出力が始まる前に呼ぶこと。** 失敗しても画面は止めない(記録が粗くなるだけ)。
  *
  * @param string      $kind 'anon' | 'guest' | 'user' | 'app'
@@ -58,18 +66,20 @@ function km_visit_mark_viewer(string $kind, ?string $id = null): void
 }
 
 /**
- * 直近 $days 日分のファイル(古い順)。名前は nginx が付ける visit-YYYY-MM-DD.jsonl だけを拾う。
+ * 直近 $days 日分のファイル(古い順)。名前は nginx が付ける visit-YYYY-MM-DD.jsonl だけを拾う
+ * ($kind = 'attack' なら visit-attack-YYYY-MM-DD.jsonl。知らない種類は visit)。
  *
  * @return list<string> フルパス
  */
-function km_visit_log_files(int $days, ?string $dir = null): array
+function km_visit_log_files(int $days, ?string $dir = null, string $kind = 'visit'): array
 {
     $dir ??= KM_VISIT_LOG_DIR;
+    $prefix = KM_VISIT_LOG_KINDS[$kind] ?? KM_VISIT_LOG_KINDS['visit'];
     $days = max(1, min(KM_VISIT_LOG_MAX_DAYS, $days));
     $files = [];
     $today = new DateTimeImmutable('today');
     for ($i = $days - 1; $i >= 0; $i--) {
-        $path = $dir . '/visit-' . $today->modify("-{$i} days")->format('Y-m-d') . '.jsonl';
+        $path = $dir . '/' . $prefix . $today->modify("-{$i} days")->format('Y-m-d') . '.jsonl';
         if (is_file($path) && is_readable($path)) {
             $files[] = $path;
         }

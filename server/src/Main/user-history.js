@@ -277,7 +277,14 @@
         });
     }
 
-    const routeLabel = (route) => (nodeName(route.from) || '(地図に無い地点)') + ' → ' + (nodeName(route.to) || '(地図に無い地点)');
+    // 経路の札に階を添える(2026-11-22、検証 #38。同じ名前の地点がどの階か分からなかった)
+    const placeLabel = (id) => {
+        const name = nodeName(id);
+        if (!name) return '(地図に無い地点)';
+        const floor = floorName(id);
+        return floor ? name + '(' + floor + ')' : name;
+    };
+    const routeLabel = (route) => placeLabel(route.from) + ' → ' + placeLabel(route.to);
 
     function showRoute(route) {
         if (!nodes()[route.from] || !nodes()[route.to] || typeof window.setAsLocation !== 'function') {
@@ -331,6 +338,15 @@
         panel.appendChild(el('p', 'km-history-note', signedIn
             ? (routeChoice() === 'local' ? 'アカウントで揃えています(経路はこの端末だけ)。' : 'アカウントで同じアカウントの端末と揃えています。')
             : 'この端末の中だけに残ります(サインインすると端末どうしで揃えられます)。'));
+        // 開いたときに前回の経路を聞くか(2026-11-22、利用者の指示「設定で ON/OFF。既定は OFF」)。この端末だけ
+        const resume = el('label', 'km-history-resume');
+        const resumeBox = document.createElement('input');
+        resumeBox.type = 'checkbox';
+        resumeBox.checked = routeResumeEnabled();
+        resumeBox.addEventListener('change', function () { setRouteResumeEnabled(resumeBox.checked); });
+        resume.appendChild(resumeBox);
+        resume.appendChild(el('span', '', '開いたときに前回の経路を聞く'));
+        panel.appendChild(resume);
         const tabs = el('div', 'km-history-tabs');
         TABS.forEach(function (entry) {
             const b = button(entry[1] + '(' + doc[entry[0]].length + ')', 'km-history-tab' + (tab === entry[0] ? ' active' : ''), function () { tab = entry[0]; renderPanel(); });
@@ -436,15 +452,16 @@
         add('searches', { q: text.trim().slice(0, 64) });
     });
 
-    // 経路を引いた → 経路と、入れた言葉を残す
+    /*
+     * 経路を引いた → 経路を残す。
+     * 欄の文字(「[3F] 1-3 専-303」のような選んだ地点の札)は「検索した言葉」に入れない(2026-11-22、検証 #38。
+     * 打った言葉ではなく選んだ場所が並んでいた)。打った言葉は、経路の欄で候補を選んだときの km:search で残る(app.js)
+     */
     window.addEventListener('km:route', function (event) {
         const d = event.detail || {};
         if (!isId(d.from) || !isId(d.to) || d.from === d.to) return;
         // 共有のリンクから開いた経路は残さない(2026-10-29)。残すと、次に普通に開いたとき「前回の経路」として聞いていた
         if (d.shared) return;
-        [d.fromText, d.toText].forEach(function (text) {
-            if (typeof text === 'string' && text.trim() !== '') doc.searches = [{ q: text.trim().slice(0, 64), at: Date.now() }].concat(doc.searches);
-        });
         add('routes', { from: d.from, to: d.to });
     });
 
@@ -471,7 +488,8 @@
     // 左下の操作に「履歴」を足す(map-tuning.js の「表示調整」と同じ形)
     const bar = document.getElementById('km-action-bar');
     if (bar) {
-        const historyButton = el('button', 'km-action-btn');
+        // km-history-open は Beta「アプリと同じ画面」(段 36-3)の並べ替えの目印
+        const historyButton = el('button', 'km-action-btn km-history-open');
         historyButton.type = 'button';
         historyButton.title = '履歴とブックマーク';
         historyButton.appendChild(el('span', 'km-action-icon', '🕘'));
@@ -480,6 +498,25 @@
         historyButton.addEventListener('click', openPanel);
         bar.appendChild(historyButton);
     }
+
+    /*
+     * 「開いたときに前回の経路を聞く」(2026-11-22、利用者の指示「前回の経路の表示を設定で ON/OFF。既定は OFF」)。
+     * 値はこの端末の localStorage の km-route-resume('1' のときだけ聞く)。読めない環境では聞かない
+     */
+    const RESUME_KEY = 'km-route-resume';
+    function routeResumeEnabled() {
+        try { return window.localStorage.getItem(RESUME_KEY) === '1'; } catch (e) { return false; }
+    }
+    function setRouteResumeEnabled(on) {
+        try {
+            if (on) window.localStorage.setItem(RESUME_KEY, '1'); else window.localStorage.removeItem(RESUME_KEY);
+        } catch (e) { /* 覚えられない */ }
+    }
+    /*
+     * 開いた時点の「前回の経路」(検証 #47)。尋ねるのは地図が組み上がってから(少し後)なので、その間に引いた経路が
+     * doc.routes[0] に入り、「今引いた経路を表示しますか」と聞いていた。開いたときの値を先に覚えておく
+     */
+    const lastRouteAtLoad = doc.routes[0] || null;
 
     // 地図が組み上がってから: サインイン後の確かめ → 前回の経路を出すかの確かめ → 同期
     async function onReady() {
@@ -511,8 +548,15 @@
         }
         let asked = false;
         try { asked = window.sessionStorage.getItem('km-route-resume-asked') === '1'; } catch (e) { /* 読めない */ }
-        const last = doc.routes[0];
-        if (!asked && last && nodes()[last.from] && nodes()[last.to]) {
+        const last = lastRouteAtLoad;
+        /*
+         * 聞かないとき(2026-11-22): 切り替えが OFF(既定)・もう経路が出ている(開いてすぐ引いた。検証 #47)・
+         * 現在地の QR(?here=)から開いた(今いる所から引き直すので、前回の経路は要らない)
+         */
+        let fromHere = false;
+        try { fromHere = new URLSearchParams(window.location.search).has('here'); } catch (e) { /* 読めない */ }
+        const routeShown = document.body.classList.contains('km-route-active');
+        if (routeResumeEnabled() && !fromHere && !routeShown && !asked && last && nodes()[last.from] && nodes()[last.to]) {
             try { window.sessionStorage.setItem('km-route-resume-asked', '1'); } catch (e) { /* 覚えられない */ }
             const answer = await ask('前回の経路', '前回の経路(' + routeLabel(last) + ')を表示しますか？', [
                 { label: '表示する', value: true, primary: true },
@@ -526,5 +570,9 @@
     if (Object.keys(nodes()).length > 0) onReady(); else window.addEventListener('km:map-ready', onReady, { once: true });
 
     // 検査(src/scripts/js/)から呼ぶ
-    window.KmUserHistory = { enabled: true, normalize: normalize, merge: merge, isBookmarked: isBookmarked };
+    window.KmUserHistory = {
+        enabled: true, normalize: normalize, merge: merge, isBookmarked: isBookmarked,
+        /** 前に探した言葉(新しい順。段 36-3 の Beta「アプリと同じ画面」の検索の窓が、空のときに出す。アプリの NodeSearchDialog と同じ 8 件) */
+        recentSearches: function (limit) { return (doc.searches || []).slice(0, limit || 8).map(function (s) { return s.q; }); },
+    };
 })();

@@ -107,10 +107,15 @@ function km_map_floor_image_content_type(string $path): ?string
  * @param bool $forAdmin 管理画面の地図編集から呼ぶときだけ true。地図の錠を素通りする。
  *        **公開ページからは絶対に渡さない** —— 渡すと錠が意味を失う。
  *        呼ぶ側は admin/_inc/guard.php の内側であること(= 管理者だと確かめ済み)。
+ * @param bool $embedViewBypass 地図の埋め込み(lib/map-embed.php)だけが使う。**地図を見る錠(パスワード)だけ**を外す
+ *        (2026-11-14、利用者「錠はそのまま、埋め込みだけ出す」「チェックマークで調整」)。$forAdmin と違い、
+ *        氏名・隠した地点・管理者だけのものは今までどおり出さない(来場者として読む)。管理画面で札にチェックを付けたときだけ渡す
+ * @param bool $panoramasAlways ストリートビューの写真を、公開の設定が OFF でも付ける(2026-11-24、段 20。Beta)。
+ *        api/map-data.php?panoramas=1 だけが渡す。地点の絞り込み・錠は来場者のまま
  * @return array{floors:array,nodes:array,edges:array,namesUnlocked:bool,mode:string,
  *               event:?array,eventPois:array}
  */
-function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = false): array
+function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = false, bool $embedViewBypass = false, bool $panoramasAlways = false): array
 {
     $config = km_map_access_config();
     $overlay = km_map_event_overlay($pdo, $previewEventId);
@@ -246,17 +251,44 @@ function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = fal
     require_once __DIR__ . '/map-node-stairs.php';
     $stairHeadings = km_map_node_stairs_all($pdo);
     /*
+     * 部屋の通り抜け(2026-12-06、段 32-4。lib/map-node-area.php。管理アプリの部屋の窓で決める)。決めてある部屋だけに passThrough を付ける。
+     * 経路(Main/dijkstra.js の isAvoidedRoom)が、通れない部屋を探し直しでも通らず、通れる部屋は最初から通る。表が無ければ空
+     */
+    require_once __DIR__ . '/map-node-area.php';
+    $passThroughByUuid = [];
+    foreach (km_map_node_area_all($pdo)['overrides'] as $areaUuid => $areaOverride) {
+        if (isset($areaOverride['passThrough'])) {
+            $passThroughByUuid[strtolower((string) $areaUuid)] = (bool) $areaOverride['passThrough'];
+        }
+    }
+    /*
      * ストリートビューの写真(2026-11-07、段 6。lib/panorama.php)。地図編集にはいつも・公開の地図は設定が ON のときだけ。
      * uuid で引き、出している地点にだけ付ける(下の uuid の所)。読めなければ付けない(地図は止めない)
      */
     $panoramaIndex = [];
     if (in_array('uuid', $available, true)) {
         require_once __DIR__ . '/panorama.php';
-        $panoramaIndex = km_panorama_map_index($pdo, $forAdmin);
+        $panoramaIndex = km_panorama_map_index($pdo, $forAdmin, $panoramasAlways);
+    }
+    /*
+     * 扉(2026-12-06、段 33-2。lib/map-doors.php。色分けの画像から作り、通路の網と一緒に置く)。
+     * 外へ出る扉と名前のある扉を、出入口の地点として合成する(札・検索・QR・経路の乗り継ぎが今のまま動く)。
+     * **地図編集と網の材料($forAdmin)では合成しない**(地点として保存され二重になる)。表が無ければ空
+     */
+    require_once __DIR__ . '/map-doors.php';
+    $doorsByFloor = $forAdmin ? [] : km_map_doors_all($pdo);
+    $nodeRows = $nodeStmt->fetchAll();
+    if ($doorsByFloor !== []) {
+        $nodeRows = km_map_doors_merge_node_rows($nodeRows, $doorsByFloor, array_values(array_map(
+            static fn (string $column): string => $optionalColumns[$column] ?? $column,
+            array_values(array_filter(array_keys($optionalColumns), static fn (string $column): bool => in_array($column, $available, true)))
+        )));
     }
     $nodesById = [];
     $nodeTypes = [];
-    foreach ($nodeStmt->fetchAll() as $node) {
+    // 地点の uuid(表示の設定を引くため。地点からは外して返す)
+    $uuidOfNode = [];
+    foreach ($nodeRows as $node) {
         /*
          * **階の無い地点は出さない**(2026-10-21)。管理画面で階を消したあと、アプリの地図を取り込むと
          * その階の地点がまた入りうる。描く階が無いのに経路探索にだけ残ると、見えない階を通る案内になる。
@@ -302,6 +334,11 @@ function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = fal
             if ($panoramas !== []) {
                 $node['panoramas'] = $panoramas;
             }
+            $pass = (string) ($node['type'] ?? '') === 'room' ? ($passThroughByUuid[strtolower((string) $node['uuid'])] ?? null) : null;
+            if ($pass !== null) {
+                $node['passThrough'] = $pass;
+            }
+            $uuidOfNode[(string) $node['id']] = (string) $node['uuid'];
             unset($node['uuid']);
         }
         $id = (string) $node['id'];
@@ -338,6 +375,12 @@ function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = fal
         }
         $nodesById[$id] = $node;
     }
+    /*
+     * 地点ごとの表示の設定(2026-11-23、段 7。lib/map-node-display.php)。非表示・優先度・部屋の大きさ・建物の出入口。
+     * 公開の地図では非表示を hidden(イベント中の非表示と同じ印)にもする。表が無ければ何もしない
+     */
+    require_once __DIR__ . '/map-node-display.php';
+    km_map_node_display_apply_web($nodesById, $uuidOfNode, km_map_node_display_all($pdo), $forAdmin);
 
     $edges = array_values(array_filter(
         $pdo->query('SELECT from_node_id AS source, to_node_id AS target, distance FROM km_map_edges')->fetchAll(),
@@ -411,7 +454,7 @@ function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = fal
     // 一時地点(臨時の地点)の名前が番号なら、その地点にも付ける(2026-10-23、利用者の運用「一時ノードの名前にポスター番号を明記」)
     $projectPois = km_map_project_pois($overlay['pois']);
 
-    $viewUnlocked = $forAdmin || km_map_view_unlocked($config);
+    $viewUnlocked = $forAdmin || $embedViewBypass || km_map_view_unlocked($config);
     if (!$viewUnlocked) {
         return [
             'floors' => [],
@@ -425,6 +468,18 @@ function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = fal
             'eventPois' => [],
         ];
     }
+
+    /*
+     * 部屋の真ん中(2026-11-26、段 24。Beta「場所の印を部屋の真ん中に」。lib/area-paint.php)。
+     * 作ったときの床の画像が今と同じ階だけ。**この人に出している地点の分だけ**(配らない地点の id と位置を漏らさない)
+     */
+    $centerRecords = km_area_centers_records($pdo);
+    foreach ($floors as &$floor) {
+        $centers = km_area_centers_for($floor['svgPath'], $centerRecords[(string) $floor['id']] ?? null);
+        $centers = $centers !== null ? array_intersect_key($centers, $nodesById) : [];
+        $floor['roomCenters'] = $centers !== [] ? $centers : null;
+    }
+    unset($floor);
 
     /*
      * 読み・別名(2026-10-30、振り返りのフェーズ 4 の 1。lib/search-aliases.php)を、出している地点・一時地点・ポスターにだけ付ける。表が無ければ付けない
@@ -442,6 +497,28 @@ function km_map_data(PDO $pdo, ?int $previewEventId = null, bool $forAdmin = fal
         'passwordRequested' => km_map_password_requested($config),
         'event' => $event,
         'eventPois' => $overlay['pois'],
+        // 扉の線(段 33-2。来場者の地図に描く・段 33-6)。出している階のものだけ。地図編集では空
+        'doors' => km_map_doors_public($doorsByFloor, $floorIds),
+    ] + ($forAdmin ? [
+        // 地図編集の「建物の出入口」の候補にする扉(段 33-7。出入口ノードをやめたあとも扉で選べるように)。地図編集だけ
+        'entranceDoors' => km_map_doors_entrance_choices(km_map_doors_all($pdo), $floorIds),
+    ] : []) + [
+        /*
+         * ストリートビューの点(2026-11-28、段 28-1。lib/street-view-points.php)。地点とは別の「360° を見られる点」。
+         * 写真を付ける時(上の $panoramaIndex。地図編集はいつも・公開の地図は設定が ON か Beta)だけ・写真のある点だけ・出している階の点だけ
+         */
+        'streetViewPoints' => (static function () use ($pdo, $panoramaIndex, $floors): array {
+            if ($panoramaIndex === []) {
+                return [];
+            }
+            try {
+                require_once __DIR__ . '/street-view-points.php';
+                return km_street_view_for_web(km_street_view_list($pdo), $panoramaIndex, array_map('strval', array_column($floors, 'id')));
+            } catch (Throwable $exception) {
+                error_log('km_map_data streetViewPoints: ' . $exception->getMessage());
+                return [];
+            }
+        })(),
         /*
          * ポスター(2026-10-21、lib/posters.php)。**出し方の 3 段階**(表示しない / イベント中のみ / 常に表示)を見て、
          * 出さないときは空。地点は上の一覧に在って出しているものだけ指す(錠・イベントで隠した地点を漏らさない)。

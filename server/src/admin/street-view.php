@@ -1,0 +1,356 @@
+<?php
+
+declare(strict_types=1);
+
+define('KM_ADMIN', true);
+require __DIR__ . '/_inc/guard.php';
+require_once dirname(__DIR__) . '/lib/db.php';
+require_once dirname(__DIR__) . '/lib/map-floors.php';
+require_once dirname(__DIR__) . '/lib/street-view-points.php';
+require_once dirname(__DIR__) . '/lib/admin-log.php';
+
+/**
+ * ストリートビューの点(2026-11-28、段 28-1。lib/street-view-points.php)。
+ *
+ * 利用者の答え「道ノードは無いが画像はある感じで。ストリートビューの見れる点みたいなのを表示させる」。
+ * - 階を選び、見取り図を押して点を置く(名前は任意)
+ * - 点ごとに 360° 写真を上げる・外す(地点の写真と同じ表・同じ上限。lib/panorama.php)
+ * - 点を動かす・名前を直す・消す(消すと写真も外す)
+ * - 道ノードに付いた写真をまとめて点へ移す(段 28-4 で道ノードを消す前に)
+ *
+ * 公開の地図とアプリには、写真のある点だけが出る(管理画面「地図の公開設定」の「ストリートビューを来場者にも出す」に従う)。
+ */
+
+$errors = [];
+$notice = null;
+$dbError = null;
+$floors = [];
+$points = [];
+$photosByPoint = [];
+$roadPhotos = 0;
+$floorId = isset($_GET['floor']) && is_string($_GET['floor']) && km_map_floor_id_valid($_GET['floor']) ? $_GET['floor'] : '1';
+$actorName = (string) ($GLOBALS['KM_USER']['name'] ?? '');
+
+try {
+    $pdo = km_db();
+    km_map_floors_ensure_tables($pdo);
+    km_street_view_ensure_table($pdo);
+    km_panorama_ensure_table($pdo);
+
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
+        $errors[] = 'セッションの有効期限が切れています。ページを再読み込みしてからやり直してください。';
+    } elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        $formAction = (string) ($_POST['form_action'] ?? '');
+        $uuid = (string) ($_POST['uuid'] ?? '');
+        $postFloor = (string) ($_POST['floor_id'] ?? $floorId);
+        $back = './street-view.php?floor=' . rawurlencode(km_map_floor_id_valid($postFloor) ? $postFloor : $floorId);
+        try {
+            if ($formAction === 'create') {
+                $made = km_street_view_create($pdo, $postFloor, $_POST['x'] ?? '', $_POST['y'] ?? '', (string) ($_POST['label'] ?? ''), $actorName);
+                km_admin_log_record('content', 'map.street_view_add', $made . '(' . $postFloor . ')');
+                header('Location: ' . $back . '&saved=created#sv-' . rawurlencode($made), true, 303);
+                exit;
+            }
+            if ($formAction === 'update') {
+                if (!km_street_view_update($pdo, $uuid, $postFloor, $_POST['x'] ?? '', $_POST['y'] ?? '', (string) ($_POST['label'] ?? ''))) {
+                    throw new InvalidArgumentException('その点はありません。');
+                }
+                km_admin_log_record('content', 'map.street_view_update', $uuid . '(' . $postFloor . ')');
+                header('Location: ' . $back . '&saved=updated#sv-' . rawurlencode($uuid), true, 303);
+                exit;
+            }
+            if ($formAction === 'delete') {
+                $removed = km_street_view_delete($pdo, $uuid);
+                if ($removed === null) {
+                    throw new InvalidArgumentException('その点はありません。');
+                }
+                km_admin_log_record('content', 'map.street_view_delete', $uuid . '(写真 ' . $removed . ' 枚)');
+                header('Location: ' . $back . '&saved=deleted', true, 303);
+                exit;
+            }
+            if ($formAction === 'photo_add') {
+                if (!km_street_view_is_point_uuid($uuid) || km_street_view_find($pdo, $uuid) === null) {
+                    throw new InvalidArgumentException('その点はありません。');
+                }
+                $upload = $_FILES['photo'] ?? null;
+                if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $upload['tmp_name'])) {
+                    $code = is_array($upload) ? (int) ($upload['error'] ?? 0) : UPLOAD_ERR_NO_FILE;
+                    throw new InvalidArgumentException(in_array($code, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                        ? '写真が大きすぎます(' . KM_PANORAMA_MAX_LABEL . ' まで)。' : '写真を受け取れませんでした。');
+                }
+                if ((int) $upload['size'] > KM_PANORAMA_MAX_BYTES) {
+                    throw new InvalidArgumentException('写真が大きすぎます(' . KM_PANORAMA_MAX_LABEL . ' まで)。');
+                }
+                $headingRaw = trim((string) ($_POST['heading'] ?? ''));
+                $heading = $headingRaw === '' ? null : (is_numeric($headingRaw) ? (float) $headingRaw : NAN);
+                $added = km_panorama_add($pdo, $uuid, (string) file_get_contents((string) $upload['tmp_name']), $heading, $actorName);
+                km_admin_log_record('content', 'map.panorama_add', '#' . $added['id'] . ' / ' . $uuid);
+                header('Location: ' . $back . '&saved=photo_added#sv-' . rawurlencode($uuid), true, 303);
+                exit;
+            }
+            if ($formAction === 'photo_delete') {
+                $photoId = (int) ($_POST['photo_id'] ?? 0);
+                $owner = $pdo->prepare('SELECT node_uuid FROM km_node_panoramas WHERE id = ?');
+                $owner->execute([$photoId]);
+                // この画面から外せるのは点の写真だけ(地点の写真は管理アプリから)
+                if (!km_street_view_is_point_uuid((string) $owner->fetchColumn()) || km_panorama_delete($pdo, $photoId) === null) {
+                    throw new InvalidArgumentException('その写真はありません。');
+                }
+                km_admin_log_record('content', 'map.panorama_delete', '#' . $photoId . ' / ' . $uuid);
+                header('Location: ' . $back . '&saved=photo_deleted#sv-' . rawurlencode($uuid), true, 303);
+                exit;
+            }
+            if ($formAction === 'adopt_roads') {
+                $made = km_street_view_adopt_road_photos($pdo, $actorName);
+                km_admin_log_record('content', 'map.street_view_adopt', '道ノードの写真を点へ: ' . $made . ' か所');
+                header('Location: ' . $back . '&saved=adopted&count=' . $made, true, 303);
+                exit;
+            }
+        } catch (InvalidArgumentException $exception) {
+            $errors[] = $exception->getMessage();
+        }
+    }
+
+    $saved = (string) ($_GET['saved'] ?? '');
+    $notice = [
+        'created' => '点を置きました。下の一覧から 360° 写真を上げてください(写真の無い点は地図に出ません)。',
+        'updated' => '点を直しました。',
+        'deleted' => '点を消しました(付いていた写真も外しました)。',
+        'photo_added' => '写真を足しました。アプリには次に地図を取得・更新したときに届きます。',
+        'photo_deleted' => '写真を外しました。',
+        'adopted' => '道ノードの写真を ' . (int) ($_GET['count'] ?? 0) . ' か所の点へ移しました。',
+    ][$saved] ?? null;
+
+    $floors = array_values(array_filter(km_map_floors_admin($pdo), static fn (array $f): bool => $f['coordWidth'] > 0 && $f['coordHeight'] > 0));
+    $points = km_street_view_list($pdo);
+    foreach (km_panorama_manifest($pdo, km_street_view_uuid_set($pdo)) as $uuid => $rows) {
+        $photosByPoint[$uuid] = $rows;
+    }
+    $roadPhotos = km_street_view_road_photo_count($pdo);
+} catch (Throwable $exception) {
+    error_log('street-view.php: ' . $exception->getMessage());
+    $dbError = km_admin_error_message($exception, '詳しくはサーバーのログを照合してください。');
+}
+
+$current = null;
+foreach ($floors as $floor) {
+    if ($floor['id'] === $floorId) {
+        $current = $floor;
+    }
+}
+if ($current === null && $floors !== []) {
+    $current = $floors[0];
+    $floorId = $current['id'];
+}
+$floorPoints = array_values(array_filter($points, static fn (array $p): bool => $p['floor'] === $floorId));
+$countsByFloor = [];
+foreach ($points as $point) {
+    $countsByFloor[$point['floor']] = ($countsByFloor[$point['floor']] ?? 0) + 1;
+}
+$imageUrl = static fn (array $floor): string => '/api/floor-image.php?floor=' . rawurlencode($floor['id']) . '&v=' . $floor['imageVersion'];
+$fmt = static fn (float $v): string => rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+
+$KM_PAGE = [
+    'nav' => 'streetView',
+    'titleKey' => 'page.streetView.title',
+    'title' => 'ストリートビューの点 | KosenMap 管理',
+    'h1Key' => 'page.streetView.h1',
+    'h1' => 'ストリートビューの点',
+    'crumbs' => [
+        ['key' => 'page.streetView.h1', 'text' => 'ストリートビューの点'],
+    ],
+];
+
+require __DIR__ . '/_inc/partials/head.php';
+require __DIR__ . '/_inc/partials/header.php';
+require __DIR__ . '/_inc/partials/sidebar.php';
+require __DIR__ . '/_inc/partials/page-header.php';
+?>
+        <!--begin::App Content-->
+        <div class="app-content">
+          <div class="container-fluid">
+
+            <?php if ($notice !== null): ?>
+              <div class="alert alert-success" role="alert"><?= km_e($notice) ?></div>
+            <?php endif; ?>
+            <?php foreach ($errors as $error): ?>
+              <div class="alert alert-danger" role="alert"><?= km_e($error) ?></div>
+            <?php endforeach; ?>
+            <?php if ($dbError !== null): ?>
+              <div class="alert alert-warning" role="alert"><?= km_e($dbError) ?></div>
+            <?php endif; ?>
+
+            <div class="alert alert-info fs-7" role="note">
+              地点(部屋・道)とは別の「360° 写真を見られる点」です。経路や現在地の測位には使いません。
+              <strong>写真のある点だけ</strong>が公開の地図とアプリに出ます(来場者に出すかは <a href="./map-settings.php">地図の公開設定</a> の「ストリートビューを来場者にも出す」)。
+              写真を足したら <a href="./panorama-embed.php">ストリートビューの特徴</a> で「まだの分を作る」を押すと、カメラの位置当てにも使えます。
+            </div>
+
+            <?php if ($roadPhotos > 0): ?>
+              <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="alert">
+                <span>道ノードに 360° 写真が <strong><?= (int) $roadPhotos ?></strong> 枚付いています。道ノードを消すと配られなくなるので、先に同じ位置の点へ移してください。</span>
+                <form method="post" class="m-0" data-km-confirm="道ノードに付いた写真を、同じ位置に作る点へ移します。よろしいですか?">
+                  <?= km_csrf_field() ?>
+                  <input type="hidden" name="form_action" value="adopt_roads">
+                  <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
+                  <button type="submit" class="btn btn-sm btn-warning">道ノードの写真を点へ移す</button>
+                </form>
+              </div>
+            <?php endif; ?>
+
+            <ul class="nav nav-pills mb-3 flex-wrap">
+              <?php foreach ($floors as $floor): ?>
+                <li class="nav-item">
+                  <a class="nav-link <?= $floor['id'] === $floorId ? 'active' : '' ?>" href="./street-view.php?floor=<?= km_e(rawurlencode($floor['id'])) ?>">
+                    <?= km_e($floor['label']) ?><?php if (($countsByFloor[$floor['id']] ?? 0) > 0): ?> <span class="badge text-bg-secondary"><?= (int) $countsByFloor[$floor['id']] ?></span><?php endif; ?>
+                  </a>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+
+            <?php if ($current !== null): ?>
+              <div class="row">
+                <div class="col-12 col-xxl-7">
+                  <div class="card mb-4">
+                    <div class="card-header"><h3 class="card-title"><?= km_e($current['label']) ?> の見取り図(押すと、その位置に点を置く用意をします)</h3></div>
+                    <div class="card-body">
+                      <div class="km-sv-map" data-km-sv-map
+                           data-coord-width="<?= (int) $current['coordWidth'] ?>" data-coord-height="<?= (int) $current['coordHeight'] ?>">
+                        <?php if (!$current['imageMissing']): ?>
+                          <img class="km-sv-map-img" src="<?= km_e($imageUrl($current)) ?>" alt="<?= km_e($current['label']) ?> の見取り図" draggable="false">
+                        <?php endif; ?>
+                        <?php foreach ($floorPoints as $point): ?>
+                          <a class="km-sv-dot <?= ($photosByPoint[$point['uuid']] ?? []) === [] ? 'km-sv-dot-empty' : '' ?>" href="#sv-<?= km_e($point['uuid']) ?>"
+                             data-x="<?= km_e($fmt($point['x'])) ?>" data-y="<?= km_e($fmt($point['y'])) ?>"
+                             title="<?= km_e($point['label'] !== '' ? $point['label'] : '名前なし') ?>(写真 <?= count($photosByPoint[$point['uuid']] ?? []) ?> 枚)"></a>
+                        <?php endforeach; ?>
+                        <span class="km-sv-dot km-sv-dot-new" data-km-sv-new hidden></span>
+                      </div>
+                      <div class="form-text">青い点 = 写真あり・灰色の点 = 写真なし(地図に出ません)・赤い点 = これから置く位置。</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="col-12 col-xxl-5">
+                  <div class="card mb-4 card-primary card-outline">
+                    <div class="card-header"><h3 class="card-title">点を置く</h3></div>
+                    <div class="card-body">
+                      <form method="post" data-km-sv-create>
+                        <?= km_csrf_field() ?>
+                        <input type="hidden" name="form_action" value="create">
+                        <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
+                        <div class="row g-2 mb-2">
+                          <div class="col-6">
+                            <label class="form-label" for="km-sv-x">横(x)</label>
+                            <input class="form-control" id="km-sv-x" name="x" type="number" step="0.01" min="0" max="<?= (int) $current['coordWidth'] ?>" required data-km-sv-x>
+                          </div>
+                          <div class="col-6">
+                            <label class="form-label" for="km-sv-y">縦(y・下が 0)</label>
+                            <input class="form-control" id="km-sv-y" name="y" type="number" step="0.01" min="0" max="<?= (int) $current['coordHeight'] ?>" required data-km-sv-y>
+                          </div>
+                        </div>
+                        <label class="form-label" for="km-sv-label">名前(任意。例: 2F 東の廊下)</label>
+                        <input class="form-control mb-2" id="km-sv-label" name="label" maxlength="<?= KM_STREET_VIEW_LABEL_MAX ?>">
+                        <button type="submit" class="btn btn-primary btn-sm">この位置に置く</button>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card mb-4">
+                <div class="card-header"><h3 class="card-title"><?= km_e($current['label']) ?> の点(<?= count($floorPoints) ?>)</h3></div>
+                <div class="card-body p-0">
+                  <?php if ($floorPoints === []): ?>
+                    <p class="p-3 mb-0 text-body-secondary">この階にはまだ点がありません。見取り図を押して置いてください。</p>
+                  <?php endif; ?>
+                  <?php foreach ($floorPoints as $point): $photos = $photosByPoint[$point['uuid']] ?? []; ?>
+                    <div class="border-bottom p-3" id="sv-<?= km_e($point['uuid']) ?>">
+                      <div class="d-flex flex-wrap gap-2 align-items-baseline mb-2">
+                        <strong><?= km_e($point['label'] !== '' ? $point['label'] : '名前なし') ?></strong>
+                        <span class="fs-7 text-body-secondary">写真 <?= count($photos) ?> / <?= KM_PANORAMA_MAX_PER_NODE ?> 枚・作った人 <?= km_e($point['createdBy']) ?>・<?= km_e($point['createdAt']) ?></span>
+                        <?php if ($point['sourceNodeUuid'] !== null): ?><span class="badge text-bg-light">元の地点から移した写真</span><?php endif; ?>
+                      </div>
+                      <form method="post" class="row g-2 align-items-end mb-2">
+                        <?= km_csrf_field() ?>
+                        <input type="hidden" name="form_action" value="update">
+                        <input type="hidden" name="uuid" value="<?= km_e($point['uuid']) ?>">
+                        <div class="col-6 col-md-2">
+                          <label class="form-label fs-7">階</label>
+                          <select class="form-select form-select-sm" name="floor_id">
+                            <?php foreach ($floors as $floor): ?>
+                              <option value="<?= km_e($floor['id']) ?>" <?= $floor['id'] === $point['floor'] ? 'selected' : '' ?>><?= km_e($floor['label']) ?></option>
+                            <?php endforeach; ?>
+                          </select>
+                        </div>
+                        <div class="col-3 col-md-2">
+                          <label class="form-label fs-7">x</label>
+                          <input class="form-control form-control-sm" name="x" type="number" step="0.01" min="0" value="<?= km_e($fmt($point['x'])) ?>" required>
+                        </div>
+                        <div class="col-3 col-md-2">
+                          <label class="form-label fs-7">y</label>
+                          <input class="form-control form-control-sm" name="y" type="number" step="0.01" min="0" value="<?= km_e($fmt($point['y'])) ?>" required>
+                        </div>
+                        <div class="col-12 col-md-4">
+                          <label class="form-label fs-7">名前</label>
+                          <input class="form-control form-control-sm" name="label" maxlength="<?= KM_STREET_VIEW_LABEL_MAX ?>" value="<?= km_e($point['label']) ?>">
+                        </div>
+                        <div class="col-12 col-md-2">
+                          <button type="submit" class="btn btn-sm btn-outline-primary w-100">直す</button>
+                        </div>
+                      </form>
+                      <?php if ($photos !== []): ?>
+                        <ul class="list-unstyled fs-7 mb-2">
+                          <?php foreach ($photos as $photo): ?>
+                            <li class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                              <span>#<?= (int) $photo['id'] ?>・<?= (int) $photo['width'] ?>×<?= (int) $photo['height'] ?>・<?= km_e(km_upload_format_size((int) $photo['bytes'])) ?><?= $photo['heading'] !== null ? '・向き ' . km_e((string) $photo['heading']) . '°' : '' ?></span>
+                              <a href="/api/panorama.php?h=<?= km_e($photo['sha256']) ?>" target="_blank" rel="noopener">写真を開く</a>
+                              <form method="post" class="m-0" data-km-confirm="この写真を外します。よろしいですか?">
+                                <?= km_csrf_field() ?>
+                                <input type="hidden" name="form_action" value="photo_delete">
+                                <input type="hidden" name="uuid" value="<?= km_e($point['uuid']) ?>">
+                                <input type="hidden" name="floor_id" value="<?= km_e($point['floor']) ?>">
+                                <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
+                                <button type="submit" class="btn btn-sm btn-outline-danger py-0">外す</button>
+                              </form>
+                            </li>
+                          <?php endforeach; ?>
+                        </ul>
+                      <?php endif; ?>
+                      <div class="d-flex flex-wrap gap-2 align-items-end">
+                        <?php if (count($photos) < KM_PANORAMA_MAX_PER_NODE): ?>
+                          <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-end m-0">
+                            <?= km_csrf_field() ?>
+                            <input type="hidden" name="form_action" value="photo_add">
+                            <input type="hidden" name="uuid" value="<?= km_e($point['uuid']) ?>">
+                            <input type="hidden" name="floor_id" value="<?= km_e($point['floor']) ?>">
+                            <div>
+                              <label class="form-label fs-7 mb-0">360° 写真(JPEG / WebP・<?= KM_PANORAMA_MAX_LABEL ?> まで・横:縦 = 2:1)</label>
+                              <input class="form-control form-control-sm" type="file" name="photo" accept="image/jpeg,image/webp" required>
+                            </div>
+                            <div>
+                              <label class="form-label fs-7 mb-0">向き(度・任意)</label>
+                              <input class="form-control form-control-sm" type="number" name="heading" min="0" max="359.9" step="0.1">
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-primary">写真を足す</button>
+                          </form>
+                        <?php endif; ?>
+                        <form method="post" class="m-0 ms-auto" data-km-confirm="この点を消します。付いている写真も外します。よろしいですか?">
+                          <?= km_csrf_field() ?>
+                          <input type="hidden" name="form_action" value="delete">
+                          <input type="hidden" name="uuid" value="<?= km_e($point['uuid']) ?>">
+                          <input type="hidden" name="floor_id" value="<?= km_e($point['floor']) ?>">
+                          <button type="submit" class="btn btn-sm btn-outline-danger">点を消す</button>
+                        </form>
+                      </div>
+                    </div>
+                  <?php endforeach; ?>
+                </div>
+              </div>
+            <?php endif; ?>
+
+          </div>
+        </div>
+        <!--end::App Content-->
+        <script src="<?= km_e(km_asset('./assets/js/street-view.js')) ?>"></script>
+<?php require __DIR__ . '/_inc/partials/footer.php'; ?>

@@ -7,6 +7,8 @@
     pwsh -File start-guide-llm.ps1 -Bench   # 結果は bench-<時刻>.json にも残す(質問は下の決まった文だけ。利用者の質問は使わない)
 
 鍵とポートは guide-llm.env と同じ環境変数(start-guide-llm.ps1 -Bench が渡す)。標準ライブラリだけで動く。
+
+    pwsh -File start-guide-llm.ps1 -BenchParallel   # 段 16-8: 同時の頼みで速くなるか(下の parallel_main。門番を通さない)
 """
 
 from __future__ import annotations
@@ -88,5 +90,92 @@ def main() -> None:
         json.dump({"summary": summary, "results": results}, handle, ensure_ascii=False, indent=2)
 
 
+# ---------------------------------------------------------------- 並列の測り(段 16-8、2026-11-16)
+# 利用者「ローカル LLM は 1 つまでしかロードできません。同時進行でリクエストできますか?」→「測ってから決める」。
+# 門番を**通さず**、既定の頼み先(Unsloth / Bionic)へ直に、人狼の CPU と同じ形の短い頼みを同時 1・2・4 件で送る。
+# 頼みの本文は下の決まった文だけ(利用者やゲームのデータは使わない)。**いま読んでいる模型だけを使う**(読み込み・入れ替えはしない)。
+#   pwsh -File start-guide-llm.ps1 -BenchParallel   # 結果は bench-parallel-<時刻>.json にも残す
+PARALLEL_LEVELS = (1, 2, 4)
+PARALLEL_REQUESTS = 12
+
+JINRO_SYSTEM = (
+    "あなたは人狼ゲームのプレイヤーです。部屋の定型文だけで話し、投票と夜の行動で勝ちを目指します。"
+    "あなたの役職は「村人」です。下の JSON はゲームの記録です。答えは JSON を 1 つだけ。説明は書かないでください。"
+)
+JINRO_USER = (
+    "ゲームの記録:\n"
+    + json.dumps({
+        "自分": {"番号": 1, "名前": "CPU1", "役職": "村人"}, "日": 2, "時間": "投票",
+        "参加者": [{"番号": i, "名前": f"参加者{i}", "状態": "生存"} for i in range(1, 9)],
+        "チャット": [{"日": 2, "発言者": f"参加者{i}", "場": "全体", "内容": "私は人間です。"} for i in range(2, 8)],
+    }, ensure_ascii=False)
+    + "\n\n処刑したい人に投票します。次の中から 1 人の番号を選んでください。\n"
+    + json.dumps([{"番号": i, "名前": f"参加者{i}"} for i in range(2, 9)], ensure_ascii=False)
+    + '\n答えの形: {"target": 番号}'
+)
+
+
+def loaded_model(server_module, backend) -> str:
+    """いま読み込まれている模型(無ければ止める。読み込みは始めない)"""
+    entries = server_module.catalog_unsloth(backend) if backend.name == "unsloth" else server_module.catalog_bionic(backend)
+    for entry in entries:
+        if entry.get("loaded"):
+            return str(entry["id"])
+    raise SystemExit(f"{backend.name} に読み込まれている模型がありません。模型を読み込んでから測ってください(この測りは読み込みをしません)")
+
+
+def parallel_main() -> None:
+    import concurrent.futures
+    import server as server_module  # 同じフォルダの門番。頼み先の扱い(道具を止める・考えを止める)をそのまま使う
+
+    name = os.environ.get("BENCH_BACKEND", "").strip().lower()
+    url = os.environ.get("BENCH_API_URL", "").strip()
+    if name not in server_module.BACKEND_NAMES or not server_module.is_local_url(url):
+        raise SystemExit("BENCH_BACKEND / BENCH_API_URL が要ります(start-guide-llm.ps1 -BenchParallel が渡す。この PC の中の API だけ)")
+    backend = server_module.Backend(name, url, os.environ.get("BENCH_API_KEY", ""))
+    model_id = loaded_model(server_module, backend)
+    messages = [{"role": "system", "content": JINRO_SYSTEM}, {"role": "user", "content": JINRO_USER}]
+    body = server_module.build_upstream_request(name, model_id, messages, 60, 0.7, "none")
+
+    def one(_: int) -> tuple[float, bool]:
+        started = time.time()
+        try:
+            text, _usage, _finish = server_module.answer_text(server_module.post_chat(backend, body))
+            return time.time() - started, parses(text)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError, server_module.BadRequest):
+            return time.time() - started, False
+
+    print(f"{name}: {model_id}(いま読み込まれている模型)へ直に、同時 {', '.join(map(str, PARALLEL_LEVELS))} 件 × {PARALLEL_REQUESTS} 件")
+    one(0)  # 空回し(最初の 1 件は遅いことがある)
+    levels = []
+    for level in PARALLEL_LEVELS:
+        started = time.time()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=level) as pool:
+            rows = list(pool.map(one, range(PARALLEL_REQUESTS)))
+        wall = time.time() - started
+        times = [seconds for seconds, _ in rows]
+        result = {
+            "parallel": level,
+            "requests": PARALLEL_REQUESTS,
+            "wall_seconds": round(wall, 2),
+            "per_second": round(PARALLEL_REQUESTS / wall, 3) if wall > 0 else 0,
+            "median_seconds": round(statistics.median(times), 2),
+            "max_seconds": round(max(times), 2),
+            "json_ok": sum(1 for _, ok in rows if ok),
+        }
+        levels.append(result)
+        print(f"同時 {level}: 全体 {result['wall_seconds']}s・{result['per_second']} 件/秒・1 件の中央値 {result['median_seconds']}s・"
+              f"最長 {result['max_seconds']}s・JSON {result['json_ok']}/{PARALLEL_REQUESTS}")
+    base = levels[0]["per_second"] or 1
+    for row in levels[1:]:
+        print(f"同時 {row['parallel']} は 1 件ずつの {row['per_second'] / base:.2f} 倍の速さ")
+    with open(f"bench-parallel-{time.strftime('%Y%m%d-%H%M%S')}.json", "w", encoding="utf-8") as handle:
+        json.dump({"backend": name, "model": model_id, "levels": levels}, handle, ensure_ascii=False, indent=2)
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--parallel" in sys.argv[1:]:
+        parallel_main()
+    else:
+        main()

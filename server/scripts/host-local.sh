@@ -393,6 +393,14 @@ DNS:share.$DOMAIN"
   _want="$_want
 DNS:webview.$DOMAIN"
   _ext="$_ext,DNS:webview.$DOMAIN"
+  # 人狼ゲーム(段 16-4。2026-11-16。compose が jinro.<ドメイン> の server を必ず作る)
+  _want="$_want
+DNS:jinro.$DOMAIN"
+  _ext="$_ext,DNS:jinro.$DOMAIN"
+  # Web 中継(段 17。2026-11-19。compose が acsess.<ドメイン> の server を必ず作る)
+  _want="$_want
+DNS:acsess.$DOMAIN"
+  _ext="$_ext,DNS:acsess.$DOMAIN"
   if [ -n "$ADMIN" ] && [ "$ADMIN" != "$DOMAIN" ]; then
     _want="$_want
 DNS:$ADMIN"
@@ -526,7 +534,7 @@ do_status() {
       fi
     done
     if [ -f "$CERTS/local-server.pem" ]; then
-      for _name in "$_domain" $_admin ${_domain:+auth.$_domain html.$_domain share.$_domain webview.$_domain}; do
+      for _name in "$_domain" $_admin ${_domain:+auth.$_domain html.$_domain share.$_domain webview.$_domain jinro.$_domain acsess.$_domain}; do
         if [ -z "$_name" ]; then
           continue
         fi
