@@ -1192,6 +1192,34 @@ function km_check_relay(): void
     check_bool('自動で送る台本は外のファイル(インラインに書かない)', str_contains($entry, '<script src="/Main/relay-start.js" defer></script>') && !preg_match('/<script>(?!<\/script>)/', $entry)
         && str_contains($read('src/Main/relay-start.js'), "document.getElementById('km-relay-go')"));
 
+    // 段 39(2026-12-14): アプリから入る口 api/relay-ticket.php。判定の順は relay.php と同じ
+    $okAccess = ['ok' => true, 'ip' => '198.51.100.9', 'reason' => 'ip'];
+    $app = static fn (bool $en, string $sub, ?bool $susp, ?array $acc): string => km_relay_app_decision($en, $sub, $susp, $acc, '198.51.100.9')['reason'];
+    check('アプリの判定: 使えない・未サインイン・API キー・形の違う ID・状態不明・止められた・表が読めない・IP 未登録・通る', [
+        'disabled', 'not_signed_in', 'api_key', 'not_allowed', 'state_unknown', 'suspended', 'not_allowed', 'ip_not_registered', 'ip',
+    ], [
+        $app(false, 'abcdef123', false, $okAccess), $app(true, '', false, $okAccess), $app(true, 'loginkey:12', false, $okAccess), $app(true, 'a b c d e f', false, $okAccess),
+        $app(true, 'abcdef123', null, $okAccess), $app(true, 'abcdef123', true, $okAccess), $app(true, 'abcdef123', false, null),
+        $app(true, 'abcdef123', false, ['ok' => false, 'ip' => '', 'reason' => 'ip_not_registered']), $app(true, 'abcdef123', false, $okAccess),
+    ]);
+    $appNoIp = km_relay_app_decision(true, 'abcdef123', false, ['ok' => false, 'ip' => '', 'reason' => 'ip_not_registered'], '198.51.100.9');
+    $appYes = km_relay_app_decision(true, 'abcdef123', false, ['ok' => true, 'ip' => '*', 'reason' => 'anywhere'], '198.51.100.9');
+    check_bool('アプリの判定: IP 未登録は IP を返す(403)・通るときは札に入れる値(どこからでもは *)', $appNoIp['status'] === 403 && $appNoIp['ip'] === '198.51.100.9' && $appYes['ok'] && $appYes['ip'] === '*' && $appYes['status'] === 200);
+    [$r1, $ok1] = km_relay_app_rate_next([], 120, 2);
+    [$r2, $ok2] = km_relay_app_rate_next($r1, 150, 2);
+    [$r3, $ok3] = km_relay_app_rate_next($r2, 170, 2);
+    [, $ok4] = km_relay_app_rate_next($r3, 180, 2);
+    check('アプリの回数: 1 分に上限まで・分が変われば数え直す', [true, true, false, true], [$ok1, $ok2, $ok3, $ok4]);
+    $ticketApi = $read('src/api/relay-ticket.php');
+    check_bool('アプリの口: Bearer だけ・判定は km_relay_app_decision・札は km_relay_ticket・戻り先は km_relay_safe_return・回数の上限',
+        str_contains($ticketApi, "if (km_request_authorization() === '') {") && str_contains($ticketApi, '$principal = logto_require_principal();')
+        && str_contains($ticketApi, '$decision = km_relay_app_decision($enabled, $sub, $suspended, $access, $clientIp);')
+        && str_contains($ticketApi, "\$ticket = km_relay_ticket(\$config['ticketKey'], \$sub, \$decision['ip'], time());")
+        && str_contains($ticketApi, "km_relay_safe_return(is_string(\$input['return'] ?? null) ? \$input['return'] : '/')")
+        && str_contains($ticketApi, 'if (!km_relay_app_rate_ok($sub, time())) {'));
+    check_bool('アプリの口: GET は札を作らない・札の値を記録に出さない・表を作らない', preg_match("/if \(\\\$method === 'GET'\) \{.*?\n\}\n/s", $ticketApi, $getBlock) === 1
+        && !str_contains($getBlock[0], 'km_relay_ticket') && !preg_match('/error_log\([^;]*\$ticket/', $ticketApi) && !str_contains($ticketApi, 'ensure_tables'));
+
     $previousKey = getenv('KM_RELAY_TICKET_KEY');
     $previousUrl = getenv('KM_RELAY_PUBLIC_URL');
     putenv('KM_RELAY_TICKET_KEY=' . str_repeat('x', 40));

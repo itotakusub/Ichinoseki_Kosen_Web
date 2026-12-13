@@ -188,6 +188,111 @@ function km_relay_access(PDO $pdo, string $sub, string $clientIp): array
     return km_relay_decide($anywhere, $cidrs, $clientIp);
 }
 
+// ---------------------------------------------------------------- アプリから入る(段 39。api/relay-ticket.php)
+
+/** アプリが中継の Cookie の寿命を知るため(web-relay の app/config.py の cookie_ttl の既定と同じ) */
+const KM_RELAY_COOKIE_TTL_DEFAULT = 1800;
+/** アプリの札の口を 1 人が 1 分に呼べる回数 */
+const KM_RELAY_APP_PER_MINUTE = 10;
+
+function km_relay_cookie_ttl(): int
+{
+    $value = (int) getenv('KM_RELAY_COOKIE_TTL');
+
+    return $value >= 60 && $value <= 86400 ? $value : KM_RELAY_COOKIE_TTL_DEFAULT;
+}
+
+/**
+ * アプリの札の口で入ってよいか。**DB を使わない**判定の表(check.php が試す)。順は relay.php と同じ
+ * (使えるか → サインイン → API キーではないか → 止められていないか → 許可と IP)。
+ *
+ * @param bool|null                                   $suspended 止められているか(確かめられなければ null)
+ * @param array{ok:bool, ip:string, reason:string}|null $access   km_relay_access の答え(表が読めなければ null)
+ * @return array{ok:bool, status:int, reason:string, ip:string, message:string}
+ */
+function km_relay_app_decision(bool $enabled, string $sub, ?bool $suspended, ?array $access, string $clientIp): array
+{
+    $no = static fn (int $status, string $reason, string $message, string $ip = ''): array =>
+        ['ok' => false, 'status' => $status, 'reason' => $reason, 'ip' => $ip, 'message' => $message];
+    if (!$enabled) {
+        return $no(503, 'disabled', 'Web 中継は今は使えません。');
+    }
+    if ($sub === '') {
+        return $no(401, 'not_signed_in', 'ログインしてから開いてください。');
+    }
+    if (str_starts_with($sub, 'loginkey:')) {
+        // API キーの札は人ではない(中継の許可は人に付ける)
+        return $no(403, 'api_key', 'API キーのログインでは Web 中継を使えません。Logto でログインしてください。');
+    }
+    if (preg_match('/^[A-Za-z0-9_-]{6,64}$/', $sub) !== 1) {
+        // 札に入れられない形(km_relay_ticket が断る)。許可の表にも入らない
+        return $no(403, 'not_allowed', 'このアカウントには Web 中継の許可がありません。管理者に頼んでください。');
+    }
+    if ($suspended === null) {
+        return $no(503, 'state_unknown', 'アカウントの状態を確かめられませんでした。少し待ってから開き直してください。');
+    }
+    if ($suspended) {
+        return $no(403, 'suspended', 'このアカウントは止められています。');
+    }
+    $access ??= ['ok' => false, 'ip' => '', 'reason' => 'not_allowed'];
+    if ($access['ok']) {
+        return ['ok' => true, 'status' => 200, 'reason' => $access['reason'], 'ip' => $access['ip'], 'message' => ''];
+    }
+
+    return match ($access['reason']) {
+        'ip_not_registered' => $no(403, 'ip_not_registered', 'この接続元からは Web 中継を使えません。管理者に IP の登録を頼んでください。', $clientIp),
+        'ip_unknown' => $no(403, 'ip_unknown', '接続元を確かめられませんでした。'),
+        default => $no(403, 'not_allowed', 'このアカウントには Web 中継の許可がありません。管理者に頼んでください。'),
+    };
+}
+
+/**
+ * 1 回数えた後の状態と、通してよいか。**純粋関数**。窓は暦の 1 分(分が変われば数え直し)。
+ *
+ * @param array{minute?:int, count?:int} $state
+ * @return array{0: array{minute:int, count:int}, 1: bool}
+ */
+function km_relay_app_rate_next(array $state, int $now, int $limit): array
+{
+    $minute = intdiv($now, 60);
+    $count = ((int) ($state['minute'] ?? -1)) === $minute ? (int) ($state['count'] ?? 0) : 0;
+    $count++;
+
+    return [['minute' => $minute, 'count' => $count], $count <= $limit];
+}
+
+/** 利用者ごとに 1 回数える。**利用者 ID はファイル名に出さない**(ハッシュ)。数えられなければ通さない */
+function km_relay_app_rate_ok(string $sub, int $now, int $limit = KM_RELAY_APP_PER_MINUTE): bool
+{
+    $directory = (string) (getenv('KM_RELAY_RATE_DIR') ?: __DIR__ . '/../cache/relay-app');
+    if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
+        error_log('km_relay_app_rate_ok: 置き場を作れません');
+        return false;
+    }
+    $path = $directory . DIRECTORY_SEPARATOR . hash('sha256', 'relay-app.' . $sub) . '.json';
+    $handle = @fopen($path, 'c+');
+    if ($handle === false) {
+        return false;
+    }
+    try {
+        @chmod($path, 0600);
+        if (!flock($handle, LOCK_EX)) {
+            return false;
+        }
+        $state = json_decode((string) stream_get_contents($handle), true);
+        [$next, $ok] = km_relay_app_rate_next(is_array($state) ? $state : [], $now, $limit);
+        ftruncate($handle, 0);
+        rewind($handle);
+        fwrite($handle, (string) json_encode($next));
+        fflush($handle);
+        flock($handle, LOCK_UN);
+
+        return $ok;
+    } finally {
+        fclose($handle);
+    }
+}
+
 // ---------------------------------------------------------------- 管理画面(admin/relay.php)だけが使う
 
 function km_relay_ensure_tables(PDO $pdo): void
