@@ -118,7 +118,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info" role="alert">
               <strong data-i18n="page.mapEditor.syncWarning">地点と経路の正本はこの Website です。</strong>
               <span data-i18n="page.mapEditor.syncWarningText">
-                ここでの編集は、「アプリへ地図を配信する」で配信したときにアプリへ届きます。
+                ここでの編集は、「地図の配信」で配信したときにアプリへ届きます。
                 アプリ側で直したものを取り込むときは「アプリの地図を取り込む」から。
                 取り込みでは、上げた地図に無い地点を既定では消しません。
               </span>
@@ -134,6 +134,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div data-i18n="page.mapEditor.notice">
                 変更は操作するたびにすぐ保存されます(元に戻す機能はありません)。
                 削除は確認を挟みます。すべての操作は「タイムライン」に記録されます。
+                道ノード・Wi-Fi の測定・ストリートビューの写真は管理アプリで行います。
               </div>
             </div>
 
@@ -325,7 +326,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <button type="button" class="btn btn-outline-secondary btn-sm" id="km-node-pano-open">
                     🔭 360° 写真を見る(<span id="km-node-pano-count">0</span> 枚)
                   </button>
-                  <div class="form-text">写真を足す・外すのはアプリの管理版から。公開の地図に出すかは「地図データ公開設定」で決めます。</div>
+                  <div class="form-text">写真を足す・外すのはアプリの管理版から。公開の地図に出すかは「地図の公開設定」で決めます。</div>
                 </div>
                 <?php
                 /*
@@ -379,11 +380,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                          <?= $occupantEditable ? '' : 'readonly' ?> />
                   <?php if ($occupantEditable): ?>
                     <div class="form-text" data-i18n="page.mapEditor.occupantHint">
-                      公開するかどうかは「地図データ公開設定」で決まります。
+                      公開するかどうかは「地図の公開設定」で決まります。
                     </div>
                   <?php else: ?>
                     <div class="form-text" data-i18n="page.mapEditor.occupantLocked">
-                      「地図データ公開設定」で氏名を伏せている間は編集できません。
+                      「地図の公開設定」で氏名を伏せている間は編集できません。
                       読めない値を送り返して消してしまわないためです。
                     </div>
                   <?php endif; ?>

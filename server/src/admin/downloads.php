@@ -12,11 +12,11 @@ require_once dirname(__DIR__) . '/lib/user-error.php';
 $KM_PAGE = [
     'nav' => 'downloads',
     'titleKey' => 'page.downloads.title',
-    'title' => 'ダウンロード | KosenMap 管理',
+    'title' => 'アプリの配布 | KosenMap 管理',
     'h1Key' => 'page.downloads.h1',
-    'h1' => 'ダウンロード',
+    'h1' => 'アプリの配布',
     'crumbs' => [
-        ['key' => 'page.downloads.h1', 'text' => 'ダウンロード'],
+        ['key' => 'page.downloads.h1', 'text' => 'アプリの配布'],
     ],
 ];
 

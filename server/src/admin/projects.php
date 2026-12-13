@@ -192,7 +192,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div data-i18n="page.projects.notice">
-                KosenMap 全体の進捗です(段 7 からはここに置きます)。カンバン画面と同じデータで、手元の道具(proj-tasks.ps1)からも読み書きできます。
+                KosenMap 全体の進捗です。カンバン画面と同じデータで、手元の道具(proj-tasks.ps1)からも読み書きできます。
               </div>
             </div>
 

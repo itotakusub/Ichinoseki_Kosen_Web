@@ -88,7 +88,7 @@ km_csp_send('public');
     <header class="km-doc-header">
         <h1>ファイルの受け取り</h1>
         <nav class="km-doc-nav">
-            <a href="/" class="km-doc-link">地図へ</a>
+            <a href="/" class="km-doc-link">地図へ戻る</a>
         </nav>
     </header>
 

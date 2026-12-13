@@ -904,6 +904,18 @@ body {
     line-height: 1.5;
     color: var(--secondary);
 }
+/* ログインを 1 つにした(2026-12-11、段 37-3)。管理画面の入口は下に小さな文字のリンクで */
+.km-account-menu .km-auth-admin-link {
+    align-self: flex-start;
+    font-size: 0.8rem;
+    color: var(--secondary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.km-account-menu .km-auth-admin-link:hover,
+.km-account-menu .km-auth-admin-link:focus-visible { color: var(--text); }
+/* 「管理画面へ」は書ける管理者と分かるまで隠す(Main/route-debug.js が hidden を外す)。.secondary-btn の display に負けないように */
+.km-account-menu .km-admin-link[hidden] { display: none; }
 
 /* ======== Search Panel ======== */
 /*
@@ -2149,7 +2161,8 @@ a.icon-btn { text-decoration: none; color: inherit; }
 .km-history-tab.active { background: var(--primary-dark); border-color: var(--primary-dark); color: var(--on-primary); }
 .km-history-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.25rem; }
 .km-history-item { display: flex; align-items: stretch; gap: 0.25rem; }
-.km-history-open {
+/* 一覧の行(左下の「履歴」のボタンは km-history-btn。段 38-3) */
+.km-history-list .km-history-open {
     flex: 1;
     display: flex;
     align-items: baseline;
@@ -2731,6 +2744,9 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     border-color: #ffffff;
 }
 .pin-end .pin-arrow { border-top-color: #dc2626; }
+/* 着いたら(段 38-3。N-4。Beta「経路を 1 手ずつ」で今の手が到着のとき「🏁 着きました」)。緑にして、まだ向かっている赤と見分ける */
+.pin-end.is-arrived .pin-bubble { background: #15803d; }
+.pin-end.is-arrived .pin-arrow { border-top-color: #15803d; }
 /* 経由地(2026-11-24、段 9-3。Beta)。出発の青い縁・到着の赤い面と取り違えないよう、緑の縁にする */
 .pin-via .pin-bubble {
     color: #15803d;
@@ -4744,6 +4760,71 @@ body.km-route-active .leaflet-tooltip-pane .km-label:not(.km-on-route) {
 }/* 引いて見ているとき(app.js の km-guides-compact)は、曲がる所の札を矢印だけに */
 .km-guides-compact .km-turn-pin .km-guide-text { display: none; }
 .km-guides-compact .km-turn-pin .km-pin-chip { padding: 2px 7px; }
+/*
+ * Beta「経路を 1 手ずつ」(2026-12-11、段 37-4。Main/app.js の renderTurnPins)。
+ * 今の手は短い文(「↱ 右へ」)と目印の名前の 2 行。ほかの手は番号の丸(押すとその手へ。丸だけ押せる)
+ */
+.km-turn-pin.is-current .km-pin-chip {
+    flex-direction: column;
+    gap: 0;
+    padding: 4px 11px;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.35), var(--shadow-sm);
+}
+.km-turn-step-main { font-size: 1.1em; line-height: 1.2; }
+.km-turn-step-sub { font-size: 0.8em; font-weight: 600; opacity: 0.92; }
+.km-guides-compact .km-turn-pin.is-current .km-turn-step-sub { display: none; }
+.km-turn-pin.km-turn-num .km-pin-chip {
+    transform: translate(-50%, -50%);
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    background: #1d4ed8;
+    color: #ffffff;
+    font-size: calc(12px * var(--km-label-scale, 1));
+    pointer-events: auto;
+    cursor: pointer;
+}
+:root[data-km-contrast="high"] .km-turn-pin.km-turn-num .km-pin-chip,
+:root[data-km-contrast="high"] .km-turn-pin.is-current .km-pin-chip { background: #1e3a8a; }
+/* 帯の上の前へ・次へ(index.php の #km-route-steps)。見た目は「使う階」の行に合わせる */
+.km-route-steps {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--glass-heavy);
+    box-shadow: var(--shadow-sm);
+    color: var(--text);
+    animation: km-route-in 0.25s ease;
+}
+.km-route-steps[hidden] { display: none; }
+.km-route-steps-btn {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 0.8rem;
+    border-radius: 999px;
+    border: 1.5px solid #1d4ed8;
+    background: transparent;
+    color: #1d4ed8;
+    font-weight: 800;
+    cursor: pointer;
+}
+.km-route-steps-btn:disabled { opacity: 0.4; cursor: default; }
+.km-route-steps-now { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.km-route-steps-count { flex: 0 0 auto; font-size: var(--text-label); font-weight: 800; color: var(--secondary); }
+.km-route-steps-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+:root[data-km-theme="dark"] .km-route-steps-btn { border-color: #93c5fd; color: #93c5fd; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-km-theme="light"]) .km-route-steps-btn { border-color: #93c5fd; color: #93c5fd; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .km-route-steps { animation: none; }
+}
+/* Beta「アプリと同じ画面」では帯が隠れるので、前へ・次へも隠す(札と道順の一覧の行は効く) */
+[data-km-app-ui] #km-route-steps { display: none !important; }
 /* ストリートビューの点(2026-11-28、段 28-1。Main/app.js の renderStreetViewPoints)。押すと 360° 写真 */
 .leaflet-marker-icon.km-sv-point {
     display: flex;
@@ -4977,6 +5058,23 @@ body.km-pano-open { overflow: hidden; }
     .km-action-bar { max-width: calc(100% - 2 * var(--km-edge) - 72px - 8px); }
 }
 /*
+ * 狭い幅(560px 以下)は、絵のあるボタンを絵だけの丸にする(2026-12-12、段 38-3。利用者の文書「Web版_実機確認」の 5:
+ * 500px 幅で下の帯が 3 個しか見えず、右端の「→」に気付かないと検索より先が見えない)。
+ * 名前は読み上げ用に残す(display: none にしない。title も各ボタンにある)。絵の無いボタンは文字のまま
+ */
+@media (max-width: 560px) {
+    .km-action-bar .km-action-btn:has(> .km-action-icon) { width: var(--km-touch); padding: 0; }
+    .km-action-bar .km-action-btn:has(> .km-action-icon) > .km-action-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    [data-km-app-ui] .km-action-bar .km-action-btn:has(> .km-action-icon) { width: 48px; padding: 0; }
+}
+/*
  * ======== 経路のデバッグ「位置ノードを全て繋ぐ」と経路の報告 ========(2026-12-10、段 36-1。管理者だけ。Main/route-debug.js)
  */
 .km-rd-panel { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 16px; color: var(--text); }
@@ -5043,7 +5141,7 @@ body.km-pano-open { overflow: hidden; }
     }
 }
 /*
- * ======== Beta「検索・経路案内の画面をアプリと同じにする」(2026-12-10、段 36-3。Main/app-ui.js)========
+ * ======== 「検索・経路案内の画面をアプリと同じにする」(2026-12-10 に Beta で足し(段 36-3)、2026-12-13 の段 38-5 で正式に。Main/app-ui.js)========
  *
  * 利用者「検索や、ルート案内など全ての UI を Android 側に統一。Beta で」。<html data-km-app-ui> の間だけ効く(OFF なら今の画面)。
  * 写す元はアプリの MapChrome.kt(丸いボタン: 白地・縁 2dp #4B4036・太字 14・高さ 48・選んだ物は #1D4ED8 / 階の丸: 選んだ階は #1D4ED8 に白い内側の輪・
@@ -5063,7 +5161,7 @@ body.km-pano-open { overflow: hidden; }
 [data-km-app-ui] .km-action-bar > [data-km-entry-open] { order: 1; }
 [data-km-app-ui] .km-action-bar > .km-tuning-open { order: 2; }
 [data-km-app-ui] .km-action-bar > .km-appui-search { order: 3; }
-[data-km-app-ui] .km-action-bar > .km-history-open { order: 4; }
+[data-km-app-ui] .km-action-bar > .km-history-btn { order: 4; }
 [data-km-app-ui] .km-action-bar > .km-schedule-open { order: 5; }
 [data-km-app-ui] .km-action-bar > .km-bug-btn { order: 6; }
 [data-km-app-ui] .km-action-bar > .km-scroll-hint { order: 99; }
@@ -5146,6 +5244,71 @@ body.km-pano-open { overflow: hidden; }
 }
 [data-km-app-ui] .km-route-floor.is-current { background: #EF4444; color: #FFFFFF; }
 
+/*
+ * 経路の上の案内のカード(2026-12-13、段 38-5。Main/app-ui.js の renderCard。アプリの RouteStepCardBar.kt と同じ見た目)。
+ * 「使う階」の下(top は app-ui.js が「使う階」の下端から決める。出ていなければ下の既定)。560px 以下は左右いっぱい。着いた手は緑
+ */
+.km-appui-stepcard {
+    position: fixed;
+    top: calc(68px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, calc(100vw - 2 * var(--km-account-reserve, 160px) - 24px));
+    min-width: 280px;
+    z-index: 950;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    background: #FFFFFF;
+    color: #0F172A;
+    border: 2px solid #1D4ED8;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+}
+.km-appui-stepcard[hidden] { display: none; }
+.km-appui-stepcard-arrow {
+    flex: 0 0 auto;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 2px solid #1D4ED8;
+    background: transparent;
+    color: #1D4ED8;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+.km-appui-stepcard-arrow:disabled { border-color: #CBD5E1; color: #CBD5E1; cursor: default; }
+.km-appui-stepcard-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 48px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: center;
+}
+.km-appui-stepcard-live { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.km-appui-stepcard-count { font-size: 12px; font-weight: 700; color: #475569; }
+.km-appui-stepcard-main { font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.km-appui-stepcard-sub { font-size: 14px; color: #475569; overflow-wrap: anywhere; }
+.km-appui-stepcard.is-arrived { background: #15803D; border-color: #15803D; color: #FFFFFF; }
+.km-appui-stepcard.is-arrived .km-appui-stepcard-count,
+.km-appui-stepcard.is-arrived .km-appui-stepcard-sub { color: #FFFFFF; }
+.km-appui-stepcard.is-arrived .km-appui-stepcard-arrow:not(:disabled) { border-color: #FFFFFF; color: #FFFFFF; }
+.km-appui-stepcard.is-arrived .km-appui-stepcard-arrow:disabled { border-color: rgba(255, 255, 255, 0.45); color: rgba(255, 255, 255, 0.45); }
+@media (max-width: 720px) {
+    .km-appui-stepcard { top: calc(var(--km-edge, 12px) + var(--km-searchbox-height, 48px) + 66px); width: calc(100vw - 32px - 88px); }
+}
+@media (max-width: 560px) {
+    .km-appui-stepcard { left: 8px; right: 8px; width: auto; min-width: 0; transform: none; }
+}
+
 /* 地点の詳細のボタン(アプリと同じ: 目的地にする・ここから出発は塗り / 経由地にするは 1 行 / 共有・経路を解除は縁取り) */
 [data-km-app-ui] .km-place .km-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 [data-km-app-ui] .km-place .km-detail-actions > .popup-btn {
@@ -5221,6 +5384,23 @@ body.km-pano-open { overflow: hidden; }
 .km-appui-step:hover { background: rgba(29, 78, 216, 0.08); }
 .km-appui-step-text { font-size: 14px; }
 .km-appui-step-floor { font-size: 11px; color: var(--secondary); }
+/* Beta「経路を 1 手ずつ」の前へ・次へ(段 38-3。app-ui.js の stepsNav)。今の手の文は大きく、残りの距離と時間は下に小さく */
+.km-appui-steps-nav {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border: 2px solid #1D4ED8;
+    border-radius: 14px;
+    background: rgba(29, 78, 216, 0.06);
+}
+.km-appui-step-btn { padding: 0 12px; white-space: nowrap; }
+.km-appui-step-btn:disabled { color: #94A3B8; border-color: #CBD5E1; cursor: default; }
+.km-appui-step-now { display: flex; flex-direction: column; min-width: 0; text-align: center; }
+.km-appui-step-count { font-size: 11px; font-weight: 700; color: var(--secondary); }
+.km-appui-step-main { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.km-appui-step-sub { font-size: 12px; color: var(--secondary); }
 
 /* 検索の窓(アプリの NodeSearchDialog = Material の AlertDialog) */
 .km-appui-modal { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -5301,6 +5481,10 @@ body.km-pano-open { overflow: hidden; }
 :root[data-km-theme="dark"][data-km-app-ui] .km-action-bar .km-action-btn { background: #1E293B; border-color: #CBD5E1; color: #FFFFFF; }
 :root[data-km-theme="dark"][data-km-app-ui] .km-action-bar .km-action-btn.is-active { background: #1D4ED8; border-color: #0F172A; }
 :root[data-km-theme="dark"][data-km-app-ui] #km-route-floors { background: rgba(30, 41, 59, 0.95); border-color: #475569; }
+:root[data-km-theme="dark"] .km-appui-stepcard:not(.is-arrived) { background: #1E293B; color: #F1F5F9; border-color: #93C5FD; }
+:root[data-km-theme="dark"] .km-appui-stepcard:not(.is-arrived) .km-appui-stepcard-count,
+:root[data-km-theme="dark"] .km-appui-stepcard:not(.is-arrived) .km-appui-stepcard-sub { color: #CBD5E1; }
+:root[data-km-theme="dark"] .km-appui-stepcard:not(.is-arrived) .km-appui-stepcard-arrow:not(:disabled) { border-color: #93C5FD; color: #93C5FD; }
 :root[data-km-theme="dark"][data-km-app-ui] .km-route-floors-head,
 :root[data-km-theme="dark"][data-km-app-ui] .km-route-floors-arrow { color: #CBD5E1; }
 :root[data-km-theme="dark"] .km-appui-dialog { background: #1E293B; color: #F1F5F9; }
@@ -5317,6 +5501,10 @@ body.km-pano-open { overflow: hidden; }
     :root:not([data-km-theme="light"])[data-km-app-ui] .km-action-bar .km-action-btn { background: #1E293B; border-color: #CBD5E1; color: #FFFFFF; }
     :root:not([data-km-theme="light"])[data-km-app-ui] .km-action-bar .km-action-btn.is-active { background: #1D4ED8; border-color: #0F172A; }
     :root:not([data-km-theme="light"])[data-km-app-ui] #km-route-floors { background: rgba(30, 41, 59, 0.95); border-color: #475569; }
+    :root:not([data-km-theme="light"]) .km-appui-stepcard:not(.is-arrived) { background: #1E293B; color: #F1F5F9; border-color: #93C5FD; }
+    :root:not([data-km-theme="light"]) .km-appui-stepcard:not(.is-arrived) .km-appui-stepcard-count,
+    :root:not([data-km-theme="light"]) .km-appui-stepcard:not(.is-arrived) .km-appui-stepcard-sub { color: #CBD5E1; }
+    :root:not([data-km-theme="light"]) .km-appui-stepcard:not(.is-arrived) .km-appui-stepcard-arrow:not(:disabled) { border-color: #93C5FD; color: #93C5FD; }
     :root:not([data-km-theme="light"])[data-km-app-ui] .km-route-floors-head,
     :root:not([data-km-theme="light"])[data-km-app-ui] .km-route-floors-arrow { color: #CBD5E1; }
     :root:not([data-km-theme="light"]) .km-appui-dialog { background: #1E293B; color: #F1F5F9; }

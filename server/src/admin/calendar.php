@@ -249,7 +249,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <div class="modal-footer">
                         <?php if ($action === 'update'): ?>
 <?php // formnovalidate が無いと、必須項目の HTML5 検証に引っかかって削除できないことがある ?>
-                          <button type="submit" name="do_delete" value="1" formnovalidate class="btn btn-outline-danger me-auto km-event-delete" data-i18n="common.delete">削除</button>
+                          <button type="submit" name="do_delete" value="1" formnovalidate class="btn btn-outline-danger me-auto km-event-delete" data-km-confirm="この予定を削除しますか?" data-km-confirm-i18n="page.calendar.confirmDelete" data-i18n="common.delete">削除</button>
                         <?php endif; ?>
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-i18n="common.cancel">キャンセル</button>
                         <button type="submit" class="btn btn-primary" data-i18n="common.save">保存</button>
@@ -280,13 +280,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               document.getElementById('km-event-edit-label').value = ev.label ?? '';
               document.getElementById('km-event-edit-badge').value = ev.badgeClass ?? 'text-bg-info';
             });
-
-            // 削除ボタンは同じフォームの submit なので、確認を挟む
-            document.querySelector('.km-event-delete')?.addEventListener('click', (event) => {
-              if (!window.confirm(window.KmI18n ? window.KmI18n.t('page.calendar.confirmDelete') : 'delete?')) {
-                event.preventDefault();
-              }
-            });
+            // 削除の確かめは削除ボタンの data-km-confirm(共通の受け手。_inc/partials/scripts.php。段 38-1)
           })();
         </script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

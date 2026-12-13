@@ -384,6 +384,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <input type="hidden" name="q" value="<?= km_e($query) ?>">
               <div class="card mb-3">
                 <div class="card-body p-0">
+                  <div class="table-responsive">
                   <table class="table table-sm align-middle mb-0">
                     <thead><tr><th scope="col">名前</th><th scope="col">場所</th><th scope="col">読み・別名</th><th scope="col">英語の名前</th></tr></thead>
                     <tbody>
@@ -408,6 +409,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php endforeach; ?>
                     </tbody>
                   </table>
+                  </div>
                 </div>
               </div>
               <button type="submit" class="btn btn-primary"<?= $rows === [] ? ' disabled' : '' ?>><i class="bi bi-save me-1" aria-hidden="true"></i>変えた行を保存</button>

@@ -235,7 +235,8 @@
          *   (betaAutoPaths「見取り図から経路を作る」は 2026-11-27 に Release にして外した。段 27-1。app.js の kmSyncAutoPaths はいつも網を読む)
          *   betaFixedLabels  … 地図を上下左右に動かしても札を動かさない(2026-11-27、段 26-2b。app.js の scheduleDeclutter。拡大・縮小などでは並べ直す)
          *   betaFacilityText … 建物は図形と札の白い地を出さず、名前の字だけ(2026-12-10、段 36-2。app.js の createNodeMarker)
-         *   betaAppUi        … 検索・経路案内などの画面をアプリと同じ並びと見た目に(2026-12-10、段 36-3。Main/app-ui.js・styles.css の [data-km-app-ui]。Web だけ)
+         *   (betaAppUi「検索・経路案内の画面をアプリと同じにする」は 2026-12-13 に Release にして外した。段 38-5。index.php の <html data-km-app-ui> がいつも付く)
+         *   betaRouteSteps   … 経路を 1 手ずつ。地図の曲がる所の札を短く(今の手だけ文、ほかは番号の丸)・帯の上に前へ・次へ(2026-12-11、段 37-4。app.js の renderTurnPins・renderRouteSteps)
          */
         betaArrows: false,
         betaRoadStart: false,
@@ -247,7 +248,7 @@
         betaMultiVia: false,
         betaFixedLabels: false,
         betaFacilityText: false,
-        betaAppUi: false,
+        betaRouteSteps: false,
         types: {},          // { room: { shape, visible, label, showScale } }
     };
 

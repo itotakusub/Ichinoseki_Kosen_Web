@@ -50,6 +50,17 @@
   const MAX_BYTES = 8 * 1024 * 1024;
   const MAX_DIMENSION = 4096;
 
+  /*
+   * 画面に出す文は辞書(admin の i18n)から引く(2026-12-12、段 38-2)。このファイルは辞書より先に読まれるので、
+   * 言語が決まった合図(changed.km.lang)で文のプレビューを描き直す。{n} などは vars で埋める
+   */
+  function tr(key, fallback, vars) {
+    const i18n = window.KmI18n;
+    let text = i18n && i18n.t(key) !== key ? i18n.t(key) : fallback;
+    Object.keys(vars || {}).forEach(function (name) { text = text.split('{' + name + '}').join(String(vars[name])); });
+    return text;
+  }
+
   function showError(text) {
     errorBox.textContent = text || '';
     errorBox.hidden = !text;
@@ -91,7 +102,7 @@
     urlInput.required = source === 'url';
     showError('');
     if (source === 'keep') {
-      setPreviewImage(initialSrc, '今の画像');
+      setPreviewImage(initialSrc, tr('page.posters.jsCurrentImage', '今の画像'));
     } else if (source === 'file') {
       previewFile();
     } else {
@@ -112,12 +123,12 @@
     }
     if (file.size > MAX_BYTES) {
       setPreviewImage(null);
-      showError('画像は ' + formatBytes(MAX_BYTES) + ' 以内にしてください(いまは ' + formatBytes(file.size) + ')。');
+      showError(tr('page.posters.jsTooLarge', '画像は {max} 以内にしてください(いまは {now})。', { max: formatBytes(MAX_BYTES), now: formatBytes(file.size) }));
       return;
     }
     if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
       setPreviewImage(null);
-      showError('PNG / JPEG / GIF / WebP の画像を選んでください(PDF や SVG は使えません)。');
+      showError(tr('page.posters.jsBadType', 'PNG / JPEG / GIF / WebP の画像を選んでください(PDF や SVG は使えません)。'));
       return;
     }
     const reader = new FileReader();
@@ -125,8 +136,8 @@
       const probe = new Image();
       probe.onload = function () {
         if (probe.naturalWidth > MAX_DIMENSION || probe.naturalHeight > MAX_DIMENSION) {
-          showError('画像は縦横それぞれ ' + MAX_DIMENSION + 'px 以内にしてください(いまは '
-            + probe.naturalWidth + '×' + probe.naturalHeight + 'px)。縮めてから選び直してください。');
+          showError(tr('page.posters.jsTooBig', '画像は縦横それぞれ {max}px 以内にしてください(いまは {w}×{h}px)。縮めてから選び直してください。',
+            { max: MAX_DIMENSION, w: probe.naturalWidth, h: probe.naturalHeight }));
         } else {
           showError('');
         }
@@ -134,7 +145,7 @@
       };
       probe.onerror = function () {
         setPreviewImage(null);
-        showError('画像として読めませんでした。');
+        showError(tr('page.posters.jsUnreadable', '画像として読めませんでした。'));
       };
       probe.src = reader.result;
     };
@@ -148,13 +159,13 @@
   function previewUrl() {
     const url = urlInput.value.trim();
     if (!url) {
-      showError('画像の URL を入れてください。');
+      showError(tr('page.posters.jsNeedUrl', '画像の URL を入れてください。'));
       return;
     }
     const request = ++urlRequest;
     urlButton.disabled = true;
     showError('');
-    previewMeta.textContent = '取りに行っています…';
+    previewMeta.textContent = tr('page.posters.jsFetching', '取りに行っています…');
     fetch('./api/poster-preview.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-KM-CSRF': csrf ? csrf.value : '' },
@@ -162,7 +173,7 @@
       credentials: 'same-origin',
     })
       .then(function (response) {
-        return response.json().catch(function () { return { error: '応答を読めませんでした(' + response.status + ')。' }; });
+        return response.json().catch(function () { return { error: tr('page.posters.jsBadResponse', '応答を読めませんでした({status})。', { status: response.status }) }; });
       })
       .then(function (body) {
         if (request !== urlRequest) return;   // 押し直された。古い答えは捨てる
@@ -171,12 +182,12 @@
           showError(body.error);
           return;
         }
-        setPreviewImage(body.dataUrl, body.width + '×' + body.height + 'px・' + formatBytes(body.bytes) + '(保存するとこの画像を取り込みます)');
+        setPreviewImage(body.dataUrl, body.width + '×' + body.height + 'px・' + formatBytes(body.bytes) + tr('page.posters.jsWillImport', '(保存するとこの画像を取り込みます)'));
       })
       .catch(function () {
         if (request !== urlRequest) return;
         setPreviewImage(null);
-        showError('取りに行けませんでした。回線を確かめてください。');
+        showError(tr('page.posters.jsFetchFailed', '取りに行けませんでした。回線を確かめてください。'));
       })
       .finally(function () {
         urlButton.disabled = false;
@@ -202,15 +213,17 @@
   const previewLink = form.querySelector('[data-km-preview-link]');
 
   function renderText() {
-    previewTitle.textContent = title.value.trim() || '(見出し)';
+    previewTitle.textContent = title.value.trim() || tr('page.posters.jsNoTitle', '(見出し)');
     previewDesc.textContent = description.value.trim();
     const option = nodeSelect && nodeSelect.selectedOptions[0];
-    previewPlace.textContent = option && option.value ? '📍 ' + option.textContent : '📢 広告(地点に置かない。チュートリアルの終わりに広告から 1 件を選んで出し、一覧のページにも出ます)';
+    previewPlace.textContent = option && option.value ? '📍 ' + option.textContent : '📢 ' + tr('page.posters.jsAdPlace', '広告(地点に置かない。チュートリアルの終わりに広告から 1 件を選んで出し、一覧のページにも出ます)');
     previewLink.hidden = link.value.trim() === '';
   }
 
   [title, description, link].forEach(function (input) { input.addEventListener('input', renderText); });
   if (nodeSelect) nodeSelect.addEventListener('change', renderText);
+  // 言語が決まった・切り替えたら描き直す(i18n.js の changed.km.lang)
+  document.addEventListener('changed.km.lang', renderText);
 
   renderText();
   applySource();

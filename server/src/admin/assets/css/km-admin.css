@@ -254,3 +254,17 @@
 .table > :not(caption) > * > .km-tm-heat-2 { --bs-table-bg-state: rgba(255, 180, 0, 0.24); }
 .table > :not(caption) > * > .km-tm-heat-3 { --bs-table-bg-state: rgba(255, 150, 0, 0.36); }
 .table > :not(caption) > * > .km-tm-heat-4 { --bs-table-bg-state: rgba(255, 110, 0, 0.48); }
+
+/*
+ * メニューの検索(2026-12-11、段 37-5 の A2。_inc/partials/sidebar.php・assets/js/menu-search.js)。
+ * サイドバーは data-bs-theme="dark" なので、欄と一覧は暗い配色のまま。選んでいる行は少し明るくする
+ */
+.km-menu-search { padding: 0.5rem 0.5rem 0; }
+.km-menu-search-head { padding: 0.35rem 0.5rem 0.1rem; font-size: 0.75rem; color: var(--bs-secondary-color); }
+.km-menu-search-list { list-style: none; margin: 0.25rem 0 0; padding: 0 0 0.25rem; max-height: 22rem; overflow-y: auto; border-bottom: 1px solid var(--bs-border-color); }
+.km-menu-search-list [role="option"] { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem; border-radius: 0.375rem; cursor: pointer; color: var(--bs-body-color); }
+.km-menu-search-list [role="option"]:hover,
+.km-menu-search-list [role="option"].active { background: rgba(255, 255, 255, 0.12); }
+.km-menu-search-icon { flex: 0 0 auto; opacity: 0.8; }
+.km-menu-search-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.km-menu-search-group { flex: 0 0 auto; font-size: 0.75rem; color: var(--bs-secondary-color); }

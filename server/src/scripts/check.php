@@ -300,8 +300,8 @@ function km_check_map_review_8(): void
         && str_contains($app, 'view.routeLinePoints(routePathPoints(pathNodeIds, true)).forEach((pts, i) => {'));
     check_bool('#34: 横か縦に真っ直ぐ引けるなら L 字にしない(到着の手前のジグザグ)', str_contains($view, "&& t < 0 && t >= -1 && !axisAligned(a, p)) {")
         && str_contains($view, 'return angle <= 15 || angle >= 75;'));
-    check_bool('#34: 通り過ぎた地点と直前の目印は目印にしない', str_contains($view, 'function turnLandmark(point, candidates, maxDist, exclude) {')
-        && str_contains($app, 'const exclude = new Set(pathNodeIds.slice(0, index));') && str_contains($app, 'if (previousLandmark) exclude.add(previousLandmark);'));
+    check_bool('#34: 経路の地点(通り過ぎた所・これから向かう乗り継ぎ。段 38-3)と直前の目印は目印にしない', str_contains($view, 'function turnLandmark(point, candidates, maxDist, exclude) {')
+        && str_contains($app, 'const exclude = new Set(pathNodeIds);') && str_contains($app, 'if (previousLandmark) exclude.add(previousLandmark);'));
     // 12-10 に findRoute から bestDoorRoute・facilityLeg へ切り出した(経路のデバッグと共有。段 36-1 の割り込み)
     check_bool('出入口は「出入口から建物まで」も足して選ぶ(2号棟の遠回り・7号棟)', str_contains($dijkstra, 'facilityLeg(facilityId, entranceId) {')
         && str_contains($dijkstra, '+ (ends.facility ? this.facilityLeg(endNodeId, ed.door) : 0);'));
@@ -987,7 +987,7 @@ function km_check_map_review_1(): void
     check_bool('#32・#10: 案内を始めたら PC でも畳む・その畳みで収め直さない・寄りすぎない', str_contains($app, 'if (searchPanel) setSearchPanelCollapsed(true, false);')
         && str_contains($app, 'padding.maxZoom = floorFitZoom + KM_ROUTE_FIT_MAX_STEPS;'));
     check_bool('#11: 帯の番号は区間が 2 つ以上のときだけ・目的地までの曲がる所の数', str_contains($app, "const counter = routeSteps.length > 1 ? `区間 \${routeStepIndex + 1}/\${routeSteps.length}` : '';")
-        && str_contains($app, "`目的地まで曲がる所 \${turnsBefore.length} か所`") && str_contains($i18n, '/^区間 (\\d+)\\/(\\d+)$/'));
+        && str_contains($app, "`目的地まで曲がる所 \${turnsLeft.length} か所`") && str_contains($i18n, '/^区間 (\\d+)\\/(\\d+)$/'));
     check_bool('#33: 行き止まりの往復では「引き返す」と言わない', str_contains($view, "const spur = kind === 'back' && from && Math.hypot(b.x - from.x, b.y - from.y) < spurDistance;"));
     check_bool('#35: 出発地と目的地は目印にしない', str_contains($app, '.filter(([id, n]) => !endpoints.has(id) && !n.hidden'));
     check_bool('#9: 同じ階の中の案内では、ほかの階段の札を出さない', str_contains($app, 'if (routeFloors.length > 0 && routeFloors.every((floor) => floor === routeFloors[0])) return;'));
@@ -4445,9 +4445,128 @@ function km_check_review_0925(): void
     check_bool('アカウント: 表示も 60 秒に 1 回まで取り直す', str_contains($account, 'if (!$staffActive && km_staff_refresh_due($_SESSION, time())) {') && str_contains($account, '$client->kmFreshIdTokenClaims(force: true)'));
     $sdk = $code($read('lib/logto-sdk-client.php'));
     check_bool('force のときだけ期限内でも取り直す', str_contains($sdk, 'if (!$force && (int) $claims->exp > time() + $marginSeconds) {'));
-    check_bool('地図: 管理者ログインの案内', str_contains($read('index.php'), 'class="km-auth-note">管理者ログインは管理画面だけに入ります。'));
-    check_bool('案内の英訳', str_contains($read('Main/i18n.js'), "'管理者ログインは管理画面だけに入ります。地図で教職員の情報を見るには一般ログインを使ってください。': 'Admin login signs in"));
+    // 2026-12-11(段 37-3): ログインを 1 つにし、管理画面の入口は下に小さなリンクと案内(文は管理画面からのログインに合わせた)
+    check_bool('地図: 管理画面からのログインの案内', str_contains($read('index.php'), 'class="km-auth-note">管理画面からのログインは管理画面だけに入ります。'));
+    check_bool('案内の英訳', str_contains($read('Main/i18n.js'), "'管理画面からのログインは管理画面だけに入ります。地図で教職員の情報を見るには、上の「ログイン」を使ってください。': 'Admin console login signs in"));
     check_bool('案内の見た目は CSS の class(.km-auth-note)', str_contains($read('Main/styles.css'), '.km-account-menu .km-auth-note {'));
+
+    km_check_heading('段 37-3: ログインを 1 つに・ログイン済みの「管理画面へ」・画面の外から戻しても経路と扉が消えない');
+    $s373Index = $read('index.php');
+    $s373Links = preg_match('#<div class="action-group-left" id="km-auth-links">(.*?)\$kmAuthLinksHtml = \(string\) ob_get_clean\(\);#s', $s373Index, $s373m) === 1 ? $s373m[1] : '';
+    check_bool('ログインしていない人のボタンは「ログイン」1 つ(管理者ログイン・一般ログインのボタンは無い)', $s373Links !== '' && substr_count($s373Links, 'class="secondary-btn login-btn"') === 1
+        && !preg_match('#^\s*>?\s*(管理者ログイン|一般ログイン)\s*$#mu', $s373Links) && !str_contains($s373Links, '>管理者ログイン<') && !str_contains($s373Links, '>一般ログイン<')
+        && str_contains($s373Links, "<a href=\"/sign-in.php?mode=signIn&return=<?= km_home_e(rawurlencode('/')) ?>\" class=\"secondary-btn login-btn\">\n                                ログイン\n"));
+    check_bool('管理画面の入口は小さなリンクで、管理画面のオリジンでサインインする', str_contains($s373Links, "km_site_admin_origin()) ?>/sign-in.php?mode=signIn&return=<?= km_home_e(rawurlencode('/admin/')) ?>\" class=\"km-auth-admin-link\">管理画面からログイン</a>")
+        && str_contains($read('Main/styles.css'), '.km-account-menu .km-auth-admin-link {') && str_contains($read('Main/i18n.js'), "'管理画面からログイン': 'Admin console login',"));
+    check_bool('「管理画面へ」はログイン済みで、テストモードでないときだけ置き、hidden で隠しておく', str_contains($s373Links, "<?php if (\$kmTestMode === null): ?>")
+        && str_contains($s373Links, 'km_site_admin_origin()) ?>/admin/" class="secondary-btn km-admin-link" data-km-admin-link hidden>管理画面へ</a>')
+        && strpos($s373Links, 'data-km-admin-link') > strpos($s373Links, '<?php if ($loggedIn): ?>') && strpos($s373Links, 'data-km-admin-link') < strpos($s373Links, '<?php else: ?>' . "\n                            <?php\n                            // **ログインは 1 つ**"));
+    $s373Debug = $read('Main/route-debug.js');
+    check_bool('「管理画面へ」は書ける管理者(route-report の state の canReport)のときだけ出す・CSS で hidden を守る', str_contains($s373Debug, "if (json && json.success && json.canReport) {\n                install();\n                showAdminLinks();")
+        && str_contains($s373Debug, "document.querySelectorAll('[data-km-admin-link]').forEach((link) => { link.hidden = false; });")
+        && str_contains($read('Main/styles.css'), '.km-account-menu .km-admin-link[hidden] { display: none; }') && str_contains($read('Main/i18n.js'), "'管理画面へ': 'Admin console',"));
+    $s373App = $read('Main/app.js');
+    check_bool('経路の線と扉の線の SVG は画面の周り 1 画面ぶんまで描く(既定の 10% だと戻すまで消える)', str_contains($s373App, "const KM_SVG_PADDING = 1;\n    const routeLineRenderer = L.svg({ pane: 'kmRouteLine', padding: KM_SVG_PADDING });\n    const doorRenderer = L.svg({ padding: KM_SVG_PADDING });")
+        && substr_count($s373App, "pane: 'kmRouteLine', renderer: routeLineRenderer, interactive: false,") === 2
+        && str_contains($s373App, "lineCap: 'butt', interactive: false, renderer: doorRenderer }).addTo(window.map)")
+        && strpos($s373App, 'const routeLineRenderer') > strpos($s373App, "window.map.createPane('kmRouteLine')"));
+    // 段 37-6(本番の確かめで見つけた): 経路の上の通る地点の丸も同じ描き先。経路の枠に置く SVG のものは全部 renderer を渡す
+    check_bool('経路の枠の SVG(線・通る地点の丸)は全部 1 画面ぶん広い描き先を使う', str_contains($s373App, "radius: 6, color: '#e11d48', fillColor: '#f43f5e', fillOpacity: 1, pane: 'kmRouteLine', renderer: routeLineRenderer,")
+        && preg_match_all("/L\\.(?:polyline|circleMarker|polygon|circle)\\([^;]*?pane: 'kmRouteLine'(?![^;]*?renderer: routeLineRenderer)/s", $s373App) === 0);
+
+    km_check_heading('段 37-4: Beta「経路を 1 手ずつ」(札を短く・番号の丸・帯の上の前へ・次へ)');
+    $s374View = $read('Main/route-view.js');
+    $s374Css = $read('Main/styles.css');
+    $s374I18n = $read('Main/i18n.js');
+    check_bool('route-view.js: 札の短い文・目印を 10 字で切る・手の並べ方・前へ次への番号は純粋関数で、試験がある', str_contains($s374View, 'function turnShortText(turn) {')
+        && str_contains($s374View, 'function clipLandmarkName(name, max) {') && str_contains($s374View, 'function orderRouteMoves(moves) {') && str_contains($s374View, 'function stepMoveIndex(current, delta, count) {')
+        && str_contains($s374View, "        stepMoveIndex: stepMoveIndex,\n") && str_contains((string) @file_get_contents(__DIR__ . '/js/route-view.test.js'), "check('目印: 11 字なら 9 字と「…」', 'あいうえおかきくけ…', view.clipLandmarkName('あいうえおかきくけこさ'));"));
+    check_bool('帯・道順の一覧の文は今の turnPhrase のまま(札だけ短く)', str_contains($s374View, "return turn === 'back' ? name + 'で引き返す' : name + 'を目印に' + (TURN_SHORT[turn] || '');")
+        && str_contains($s373App, "routeText.textContent = nextTurn ? `\${nextTurn.arrow} \${nextTurn.phrase}` : headText;"));
+    check_bool('手は曲がる所・乗り継ぎ・到着を経路の順に(経路を引くたびに作り直し、消すと空)・道順の一覧も同じ並び', str_contains($s373App, "routeMoves = buildRouteMoves(path);\n                routeStepIndex = 0;\n                routeTurnIndex = 0;")
+        && str_contains($s373App, "routeMoves = [];\n        routeStepIndex = 0;\n        routeTurnIndex = 0;") && str_contains($s373App, "return view && view.orderRouteMoves ? view.orderRouteMoves(moves) : moves.sort((a, b) => a.index - b.index);")
+        && str_contains($s373App, ".concat(routeMoves.map((move) => ({ index: move.index, text: move.text })));"));
+    check_bool('札: Beta が ON なら今の手だけ短い文と目印、ほかは番号の丸(丸だけ押せて、押すとその手へ)・OFF なら今までどおり', str_contains($s373App, "if (!kmBeta('betaRouteSteps') || !view || !view.turnShortText) {")
+        && str_contains($s373App, "const landmark = view.clipLandmarkName(turn.landmarkName, 10);") && str_contains($s373App, "marker.on('click', () => goToRouteMove(n));")
+        && str_contains($s373App, "interactive: interactive === true,") && str_contains($s374Css, ".km-turn-pin.km-turn-num .km-pin-chip {") && str_contains($s374Css, "    pointer-events: auto;\n    cursor: pointer;\n}"));
+    check_bool('前へ・次へ: 帯の上に置き、Beta が OFF・経路が無いときは隠す・端で押せない・その手の所へ寄せる(別の階なら開く)・階を移れば今の手を合わせる', str_contains($s373Index, '<div id="km-route-steps" class="km-route-steps" role="group" aria-label="経路を 1 手ずつ" hidden>')
+        && str_contains($s373App, "const active = currentRoutePath !== null && routeSteps.length > 0 && routeMoves.length > 0 && kmBeta('betaRouteSteps');")
+        && str_contains($s373App, "button.disabled = delta < 0 ? routeTurnIndex <= 0 : routeTurnIndex >= routeMoves.length - 1;")
+        && str_contains($s373App, "focusRoutePathIndex(routeMoves[routeTurnIndex].index);") && str_contains($s373App, "if (pathNodeIds === currentRoutePath && syncRouteTurnToFloor()) renderRouteSteps();")
+        && str_contains($s374Css, '.km-route-steps[hidden] { display: none; }') && str_contains($s374Css, '[data-km-app-ui] #km-route-steps { display: none !important; }'));
+    check_bool('宣言より前に呼ばれても止まらない(要素はそのたびに引く・札の入れ物は var)・Beta の切り替えで描き直す・道順の一覧の行もその手へ', str_contains($s373App, "    function renderRouteSteps() {\n        const routeStepsNav = document.getElementById('km-route-steps');")
+        && str_contains($s373App, "    var turnPinMarkers = [];") && str_contains($s373App, "event.detail.keys.includes('betaRouteSteps'))) return;\n        // 帯ごと書き直す(1 行目・残りの起点が変わる。アプリと同じ画面の前へ・次へも km:route-render で出し入れする。段 38-3)\n        renderRouteBar();\n        renderTurnPins();")
+        && str_contains($s373App, "                selectRouteMoveAt(index);\n                focusRoutePathIndex(index);"));
+    check_bool('英語: 切り替え・前へ・次へ', str_contains($s374I18n, "'経路を 1 手ずつ(札を短く、前へ・次へで進む)': 'Route step by step (short labels, move with Back / Next)',")
+        && str_contains($s374I18n, "'‹ 前へ': '‹ Back',") && str_contains($s374I18n, "'次へ ›': 'Next ›',"));
+
+    km_check_heading('段 37-5: 管理画面の「今やること」(A1)とメニューの検索 Ctrl+K(A2)');
+    // _inc の部品は KM_ADMIN が無いと 404 で止まる(直に開かせない)。検査の中だけで立てる
+    if (!defined('KM_ADMIN')) {
+        define('KM_ADMIN', true);
+    }
+    require_once $src . '/admin/_inc/event-setup-status.php';
+    require_once $src . '/admin/_inc/todo.php';
+    $todoKeys = static fn (array $items): array => array_map(static fn (array $i): string => $i['key'], $items);
+    check('今やること: 0 件と読めなかったもの(null)は出さない', [], km_admin_todo_items(['staffWaiting' => 0, 'apkWaiting' => null, 'routeOpen' => 0, 'event' => null, 'mainRelease' => null]));
+    $todoAll = km_admin_todo_items([
+        'staffWaiting' => 3, 'apkWaiting' => 1, 'routeOpen' => 2,
+        'event' => ['id' => 5, 'name' => '高専祭', 'warnSteps' => [1, 8]],
+        'mainRelease' => ['paused' => false, 'expired' => false, 'unknown' => false, 'warn' => true, 'daysLeft' => 3, 'changesSince' => 4],
+    ]);
+    check('今やること: 並びは 申請 → 受け箱 → 経路の報告 → イベント → 配信', ['staff', 'apk', 'routes', 'event', 'mapSoon', 'mapChanged'], $todoKeys($todoAll));
+    check('今やること: 数と行き先', [[3, './staff-requests.php'], [1, './apk-inbox.php'], [2, './route-reports.php'], [2, './event-setup.php?event=5'], [null, './map-publish.php'], [4, './map-publish.php']],
+        array_map(static fn (array $i): array => [$i['count'], $i['href']], $todoAll));
+    check('今やること: イベントは名前と ! の手順の番号・期限は あと何日', [['高専祭', [1, 8]], 3], [[$todoAll[3]['detail'], $todoAll[3]['steps']], $todoAll[4]['daysLeft']]);
+    check('今やること: ! の無いイベントは出さない', [], km_admin_todo_items(['event' => ['id' => 1, 'name' => 'x', 'warnSteps' => []]]));
+    check('今やること: 配信を止めていれば(わざと)期限も変更も出さない', [], km_admin_todo_items(['mainRelease' => ['paused' => true, 'expired' => true, 'unknown' => false, 'warn' => true, 'daysLeft' => -1, 'changesSince' => 9]]));
+    check('今やること: 期限切れ・読めない期限は 1 行だけ(配り直せば変更も入るので「変えました」は出さない)', ['mapExpired'],
+        $todoKeys(km_admin_todo_items(['mainRelease' => ['paused' => false, 'expired' => false, 'unknown' => true, 'warn' => true, 'daysLeft' => null, 'changesSince' => 2]])));
+    check('今やること: 期限に余裕があり変更も無ければ出さない', [], km_admin_todo_items(['mainRelease' => ['paused' => false, 'expired' => false, 'unknown' => false, 'warn' => false, 'daysLeft' => 40, 'changesSince' => 0]]));
+    $todoDictJa = $read('admin/assets/i18n/ja.js');
+    $todoDictEn = $read('admin/assets/i18n/en.js');
+    $todoMissing = [];
+    foreach (array_merge(array_map(static fn (array $i): string => $i['labelKey'], $todoAll), ['page.index.todoMapExpired', 'page.index.todoTitle', 'page.index.todoNone', 'page.index.todoError', 'page.index.todoSteps',
+        'side.searchLabel', 'side.searchPlaceholder', 'side.searchRecent', 'side.searchEmpty']) as $key) {
+        foreach (['ja' => $todoDictJa, 'en' => $todoDictEn] as $lang => $dict) {
+            if (!str_contains($dict, '"' . $key . '":')) {
+                $todoMissing[] = $lang . ':' . $key;
+            }
+        }
+    }
+    check('辞書: 今やること・メニューの検索の文言が日英の両方にある', [], $todoMissing);
+    $todoEvents = [
+        ['id' => 1, 'name' => '終わった', 'isActive' => false, 'startsAt' => '2026-11-01 09:00:00', 'endsAt' => '2026-11-02 17:00:00'],
+        ['id' => 2, 'name' => '来月', 'isActive' => false, 'startsAt' => '2027-01-10 09:00:00', 'endsAt' => '2027-01-11 17:00:00'],
+        ['id' => 3, 'name' => '下書き', 'isActive' => false, 'startsAt' => null, 'endsAt' => null],
+        ['id' => 4, 'name' => '再来週', 'isActive' => false, 'startsAt' => '2026-12-24 09:00:00', 'endsAt' => '2026-12-25 17:00:00'],
+    ];
+    check('今やること: イベントは終わっていないもののうち始まりの早いもの(日時の無い下書きは後ろ)', 4, km_admin_todo_pick_event($todoEvents, '2026-12-11 10:00:00')['id'] ?? null);
+    check('今やること: 開催中があればそれ', 2, km_admin_todo_pick_event([['isActive' => true] + $todoEvents[1]] + $todoEvents, '2026-12-11 10:00:00')['id'] ?? null);
+    check('今やること: 終わったものしか無ければ出さない', null, km_admin_todo_pick_event([$todoEvents[0]], '2026-12-11 10:00:00'));
+    check('セットアップの ! の番号は 10(まとめ)を数えない', [1, 8], km_event_setup_warn_steps([1 => ['state' => 'warn'], 2 => ['state' => 'ok'], 8 => ['state' => 'warn'], 10 => ['state' => 'warn']]));
+    check_bool('配信のあとの変更: 中身を変える操作だけ数え、配信・コード・控えのダウンロードは数えない', in_array('map.node_update', KM_ADMIN_TODO_MAP_ACTIONS, true) && in_array('map.sync', KM_ADMIN_TODO_MAP_ACTIONS, true)
+        && array_intersect(['map.publish', 'map.pause', 'map.code_add', 'map.backup_download', 'map.export', 'map.import_upload', 'map.area_paint'], KM_ADMIN_TODO_MAP_ACTIONS) === []);
+    $todoSrc = $read('admin/_inc/todo.php');
+    check_bool('配信のあとの変更: 時刻は DB の中で比べる(配った時刻 = 配信ファイルを書いた時刻)', str_contains($todoSrc, 'created_at > FROM_UNIXTIME(?)') && str_contains($todoSrc, '$file = km_app_map_release_file_info($mapConfig, $map);'));
+    check_bool('今やること: 数え方は各画面と同じ関数(申請・受け箱・経路の報告・セットアップの印)', str_contains($todoSrc, 'km_staff_requests_pending_count($pdo)') && str_contains($todoSrc, 'km_apk_inbox_waiting_count($pdo)')
+        && str_contains($todoSrc, "km_route_reports_counts(\$pdo)['open']") && str_contains($todoSrc, "km_event_setup_collect(\$pdo, \$event, \$now)['steps']"));
+    $todoSetup = $read('admin/event-setup.php');
+    check_bool('セットアップの画面も同じ集め方(km_event_setup_collect)を使い、自分で印を付けない', str_contains($todoSetup, '] = km_event_setup_collect($pdo, $event, $now);') && !str_contains($todoSetup, 'km_event_setup_steps(['));
+    $todoIndex = $read('admin/index.php');
+    check_bool('ダッシュボード: 書き込みの権限があるときだけ・一番上(数字の箱より前)', str_contains($todoIndex, "if (!empty(\$KM_ADMIN_CAN_WRITE)) {\n    \$todoFacts = km_admin_todo_collect(\$pdo, \$mapConfig);")
+        && ($todoAt = strpos($todoIndex, 'data-km-todo-card')) !== false && $todoAt < (int) strpos($todoIndex, 'Small Box Widget 1') && $todoAt < (int) strpos($todoIndex, 'begin::Placeholder Notice')
+        && !preg_match('/\sstyle=/', $todoIndex . $todoSrc));
+    $menuSidebar = $read('admin/_inc/partials/sidebar.php');
+    $menuJs = $read('admin/assets/js/menu-search.js');
+    check_bool('メニューの検索: 一覧はサイドバーの $groups から作り JSON の data 属性で渡す・JS が動くまで隠す', str_contains($menuSidebar, 'foreach ($groups as [$groupIcon, $groupKey, $groupLabel, $items]) {')
+        && str_contains($menuSidebar, 'data-km-menu-items="<?= km_e($menuIndexJson) ?>" hidden>') && str_contains($menuSidebar, "'downloads' => ['apk', 'アプリ', 'ダウンロード', 'download'],"));
+    check_bool('メニューの検索: 辞書の後に読む・インラインの script を使わない・innerHTML と style を使わない・試験がある', ($msAt = strpos($read('admin/_inc/partials/scripts.php'), "km_asset('./assets/js/menu-search.js')")) !== false
+        && $msAt > (int) strpos($read('admin/_inc/partials/scripts.php'), "km_asset('./assets/js/i18n.js')") && !str_contains($menuJs, 'innerHTML') && !str_contains($menuJs, '.style.')
+        && is_file(__DIR__ . '/js/menu-search.test.js'));
+    check_bool('メニューの検索: Ctrl+K と ⌘K・閉じたサイドバーは開く・最近の 5 件は localStorage(使えなくても動く)', str_contains($menuJs, "if (!(event.ctrlKey || event.metaKey) || String(event.key).toLowerCase() !== 'k') return;")
+        && str_contains($menuJs, "document.querySelector('[data-lte-toggle=\"sidebar\"]')") && str_contains($menuJs, 'const RECENT_MAX = 5;') && substr_count($menuJs, '} catch {') >= 3);
+
     km_check_heading('review-0925 W-52: 中身の段が変われば地図を送り直す');
     require_once $src . '/lib/app-map.php';
     // 段は 2026-10-22 に作り直した(Android 側の厳格化。lib/node-visibility.php と同じ決まり)
@@ -5237,7 +5356,7 @@ function km_check_github_mirror(): void
     km_check_heading('github-mirror: 配備のあとに出す');
     check_bool('push-github-all.ps1 がある', $all !== '');
     check_bool('push-github-all.ps1 は UTF-8 BOM 付き', str_starts_with($all, "\xEF\xBB\xBF"));
-    check_bool('配備に -GitHub がある(既定は両方)', preg_match("/\[ValidateSet\('all', 'web', 'android', 'none'\)\]\s*\[string\]\\\$GitHub = 'all'/", $deploy) === 1);
+    check_bool('配備に -GitHub がある(既定は 3 つとも)', preg_match("/\[ValidateSet\('all', 'web', 'android', 'full', 'none'\)\]\s*\[string\]\\\$GitHub = 'all'/", $deploy) === 1);
     check_bool('配備は push-github-all.ps1 を呼ぶ', str_contains($deploy, "Join-Path \$PSScriptRoot 'push-github-all.ps1'"));
     // 配備の「あと」= 後片付けの結果を待ってから(終了コードの分岐より前、転送より後)
     $pushAt = strpos($deploy, "\$pushAll = Join-Path");
@@ -5983,10 +6102,24 @@ function km_check_github_mirror(): void
     check_bool('片方が止まってももう片方は出す', str_contains($all, 'catch {') && str_contains($all, 'foreach ($m in $mirrors)'));
     check_bool('2つの push-github.ps1 の食い違いを知らせる', str_contains($all, 'Get-FileHash'));
     check_bool('検査だけの道がある', str_contains($all, "\$pushArgs += '-CheckOnly'"));
+    // 段 37-1(2026-12-11): 非公開の完全コピー(Ichinoseki_Kosen_Full)を 3 つ目に足し、プルリクエストを通さず main へ直接出す
+    check_bool('段 37-1: 3 つ目の控え full を all に含める(写しは sync-full-mirror.ps1)', str_contains($all, "[ValidateSet('all', 'android', 'web', 'full')]")
+        && str_contains($all, "Key = 'full'") && str_contains($all, "Sync = 'tools\\sync-full-mirror.ps1'") && str_contains($all, "\$FullMirror = 'F:\\Pull\\Ichinoseki_Kosen_Full'"));
+    check_bool('段 37-1: 控えが main 以外の枝にいたら出す前に止める', str_contains($all, "if (\$branch -ne 'main') { throw"));
+    check_bool('段 37-1: 配備の -GitHub も full を受ける', str_contains($read('scripts/deploy-to-host.ps1'), "[ValidateSet('all', 'web', 'android', 'full', 'none')]"));
 
-    // 控え(PC の F:\Pull)が在るときだけ、2つの push-github.ps1 が同じかを見る
+    // 控え(PC の F:\Pull)が在るときだけ、push-github.ps1 が控えごとに同じかを見る
     $androidPush = 'F:/Pull/Ichinoseki_Kosen/scripts/push-github.ps1';
     $webPush = 'F:/Pull/Ichinoseki_Kosen_Web/tools/push-github.ps1';
+    $fullPush = 'F:/Pull/Ichinoseki_Kosen_Full/tools/push-github.ps1';
+    if (is_file($fullPush) && is_file($webPush)) {
+        check_bool('完全コピーと Website の push-github.ps1 は同じ中身', hash_file('sha256', $fullPush) === hash_file('sha256', $webPush));
+        $fullSync = (string) file_get_contents('F:/Pull/Ichinoseki_Kosen_Full/tools/sync-full-mirror.ps1');
+        check_bool('完全コピー: 秘密・本番のデータ・退避を写さず(人狼は入れる。12-11)、自分の Gmail は見本の値に', str_contains($fullSync, "'guide-llm.env'") && str_contains($fullSync, "'keystore.properties'")
+            && str_contains($fullSync, "'Downloaded', 'Old', 'backups', 'out', 'certs',
+") && str_contains($fullSync, "'*.local.php'") && str_contains($fullSync, "'src\\vendor', 'src\\uploads'")
+            && str_contains($fullSync, "git config --global user.email") && str_contains($fullSync, "'you@example.com'") && str_contains($fullSync, 'strip-notebook-outputs.js'));
+    }
     if (is_file($androidPush) && is_file($webPush)) {
         check_bool('Android と Website の push-github.ps1 は同じ中身', hash_file('sha256', $androidPush) === hash_file('sha256', $webPush));
         $push = (string) file_get_contents($webPush);
@@ -10889,7 +11022,7 @@ function km_check_layout(): void
         && str_contains($index, "\$kmFocusViaPoi = \$kmFocusVia === null ? \$kmPoiParam('viaPoi') : null;"));
     check_bool('段 9-3: 地図に「経由」の印(緑の縁)・帯に「経由: …」(区間は増やさない)・リセットと案内AIの新しい経路で経由地を外す・英語',
         str_contains($appJs, "html: `<div class=\"pin-bubble\">\${routeViaIndexes.length > 1 ? '経由 ' + (viaNo + 1) : '経由'}</div><div class=\"pin-arrow\"></div>`,") && str_contains($css, '.pin-via .pin-bubble {')
-        && str_contains($appJs, "routeSub.textContent = [routeStepIndex === 0 ? routeModeNote : '', viaHint, turnHint, counter, where, tail].filter(Boolean).join(' · ');")
+        && str_contains($appJs, "routeSub.textContent = [routeStepIndex === 0 ? routeModeNote : '', turnHint, viaHint, remain ? `残り \${remain}` : '', counter, where, tail].filter(Boolean).join(' · ');")
         && substr_count($appJs, 'clearVia();') >= 3 && str_contains($i18nJs92, "[/^経由: (.+)$/, (m, t) => 'Via ' + t(m[1])],")
         && str_contains($i18nJs92, "'経由地にする': 'Add as a stop',") && str_contains($i18nJs92, "'経由地を使う(Beta)': 'Use a stop on the way (Beta)',"));
     /*
@@ -10934,7 +11067,9 @@ function km_check_layout(): void
     // betaAutoPaths(見取り図から経路を作る)は 2026-11-27 に足し(段 25-2)、同じ日に Release にして外した(段 27-1。利用者の指示)
     // betaFixedLabels(地図を動かしても札を動かさない)は 2026-11-27 に足した(段 26-2b。利用者の指示)
     // betaFacilityText(建物は名前だけ)は 2026-12-10 に足した(段 36-2。利用者の指示)
-    $betaKeys20 = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaAppUi'];
+    // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。利用者の文書の案 7+1)
+    // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。利用者「正式にする」)
+    $betaKeys20 = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
     check_bool('段 20-A: Beta の値 11 個はどれも既定 OFF・app.js の一覧と同じ・地図編集では効かない',
         array_reduce($betaKeys20, static fn ($ok, $key) => $ok && str_contains($mapStyle20, $key . ': false,'), true)
         && str_contains($appJs, "const KM_BETA_KEYS = ['" . implode("', '", $betaKeys20) . "'];")
@@ -10953,7 +11088,7 @@ function km_check_layout(): void
     check_bool('段 27-1: 「見取り図から経路を作る」は Beta から外した(既定値・切り替え・英語・帯の「試し」が残っていない)',
         !str_contains($mapStyle20, 'betaAutoPaths: false,') && !str_contains($mapTuning20, "'betaAutoPaths'") && !str_contains($appJs, "kmBeta('betaAutoPaths')")
         && !str_contains($i18nJs92, "'見取り図から経路を作る(1〜5 階。通路の点を使わずに案内する)'") && !str_contains($appJs, '見取り図から作った通路(試し)'));
-    check_bool('段 20-A: 表示調整の「Beta(試験中の機能)」は公開の地図(引き出しがあるとき)だけ・11 個の切り替え・英語',
+    check_bool('段 20-A: 表示調整の「Beta(試験中の機能)」は公開の地図(引き出しがあるとき)だけ・12 個の切り替え・英語',
         str_contains($mapTuning20, "if (sheet) {\n            const beta = document.createElement('section');") && str_contains($mapTuning20, "heading('Beta(試験中の機能)', 'h3');")
         && array_reduce($betaKeys20, static fn ($ok, $key) => $ok && preg_match("/toggle\\('[^']+', '" . $key . "'\\);/", $mapTuning20) === 1, true)
         && str_contains($i18nJs92, "'Beta(試験中の機能)': 'Beta (experimental)',") && str_contains($i18nJs92, "'ハイコントラスト': 'High contrast',"));
@@ -12471,7 +12606,7 @@ function km_check_layout(): void
         && str_contains($rrApi36, 'km_route_reports_recent_count($pdo, $reporter[\'sub\']) >= KM_ROUTE_REPORT_PER_MINUTE'));
     check_bool('段 36-1: デバッグの JS はサインインした人だけに読ませ、入口は口の state が通ってから出す・案内と同じ探し方',
         str_contains($rrIndex36, "<?php if (\$loggedIn && \$kmTestMode === null): ?>\n        <script defer src=\"<?= km_home_e(km_public_asset('Main/route-debug-core.js')) ?>\"></script>")
-        && str_contains($rrJs36, "if (json && json.success && json.canReport) install();")
+        && str_contains($rrJs36, "if (json && json.success && json.canReport) {\n                install();")
         && str_contains($rrApp36, 'window.kmRouteDebugApi = {') && str_contains($rrApp36, 'let finder = autoDijkstra || dijkstra;')
         && str_contains($rrCore36, 'const DETOUR_RATIO = 2.5;') && str_contains($rrCore36, 'const PATH_MAX = 2000;')
         && KM_ROUTE_REPORT_PATH_MAX === 2000 && is_file(__DIR__ . '/js/route-debug.test.js'));
@@ -12510,7 +12645,7 @@ function km_check_layout(): void
     $apJs36 = (string) file_get_contents(__DIR__ . '/../Main/area-pick.js');
     $apCss36 = (string) file_get_contents(__DIR__ . '/../Main/styles.css');
     check_bool('段 36-2: 区画を押すと地点を選ぶ(地図編集では効かない・箱の小さい順・塗りの色で真ん中へ届くか・area-pick.js を app.js より前に読む)',
-        str_contains($rrApp36, "window.map.on('click', function (event) {\n        setChromeHidden(false);\n        pickAreaAt(event && event.latlng);\n    });")
+        str_contains($rrApp36, "window.map.on('click', function (event) {\n        setChromeHidden(false);\n        if (zoomInForRooms(event && event.latlng)) return;\n        pickAreaAt(event && event.latlng);\n    });")
         && str_contains($rrApp36, "if (window.isAdmin || !window.KmSheet || !window.KM_AREA_PICK || !latlng) return;")
         && str_contains($rrApp36, "if (id) openPlaceSheet({ nodeId: id });")
         && str_contains($rrApp36, "markersById.has(id) && displayPointOf(id, node) !== node;")
@@ -12533,14 +12668,53 @@ function km_check_layout(): void
      */
     $auJs36 = (string) file_get_contents(__DIR__ . '/../Main/app-ui.js');
     $auHist36 = (string) file_get_contents(__DIR__ . '/../Main/user-history.js');
-    check_bool('段 36-3: 印は head で描く前に付け、app-ui.js は app.js の後・経路の欄は開かず詳細の下で足りない方を言う',
-        str_contains($rrIndex36, "JSON.parse(window.localStorage.getItem('km-map-tuning-v1') || '{}').betaAppUi === true) document.documentElement.setAttribute('data-km-app-ui', '');")
+    check_bool('段 36-3: 印は <html> にいつも付け(段 38-5)、app-ui.js は app.js の後・経路の欄は開かず詳細の下で足りない方を言う',
+        str_contains($rrIndex36, '<html lang="ja" data-km-app-ui>')
         && ($auAt = strpos($rrIndex36, "km_public_asset('Main/app-ui.js')")) !== false
         && $auAt > (int) strpos($rrIndex36, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js')) ?>\"></script>")
         && str_contains($rrApp36, "window.dispatchEvent(new CustomEvent('km:app-ui-route', { detail: { missing: missing } }));")
         && str_contains($rrApp36, "if (!collapsed && document.documentElement.hasAttribute('data-km-app-ui')) collapsed = true;")
         && str_contains($rrApp36, "window.dispatchEvent(new CustomEvent('km:route-render', { detail: { active: active } }));")
         && str_contains($rrApp36, "document.documentElement.toggleAttribute('data-km-app-ui', appUiOn());"));
+
+    /*
+     * 段 38-5(2026-12-13、利用者「正式にする」「段1に入れる」): 「アプリと同じ画面」を正式にした。Beta の切り替えを外し、
+     * <html data-km-app-ui> はいつも付く(地図編集だけ syncAppUi が外す)。経路の上に案内のカード(アプリの RouteStepCardBar.kt と同じ)
+     */
+    $mapStyle385 = (string) file_get_contents(__DIR__ . '/../Main/map-style.js');
+    $mapTuning385 = (string) file_get_contents(__DIR__ . '/../Main/map-tuning.js');
+    check_bool('段 38-5: 「アプリと同じ画面」は Beta から外した(既定値・切り替え・英語・一覧・head の script・切り替えの受け手が残っていない)・地図編集では今の画面',
+        !str_contains($mapStyle385, 'betaAppUi: false,') && !str_contains($mapTuning385, "'betaAppUi'")
+        && !str_contains($i18nJs92, "'検索・経路案内の画面をアプリと同じにする'")
+        && !str_contains($rrApp36, "'betaAppUi'") && !str_contains($auJs36, "'betaAppUi'")
+        && !str_contains($rrIndex36, "getItem('km-map-tuning-v1')")
+        && str_contains($rrApp36, "function appUiOn() {\n        return !window.isAdmin;\n    }"));
+    check_bool('段 38-5: 案内のカードは帯と同じ文(publishRouteCard)を cardInfo で受け、前へ・次へは stepBy(経路の節と同じ手の番号)・押すと経路の引き出し・着いたら緑',
+        str_contains($rrApp36, "window.dispatchEvent(new CustomEvent('km:route-card', { detail: { active: state !== null } }));")
+        && str_contains($rrApp36, "text: nowMove ? nowMove.text : routeText.textContent,")
+        && str_contains($rrApp36, 'var routeCardState = null;')
+        && str_contains($rrApp36, 'cardInfo() {')
+        && str_contains($auJs36, "window.addEventListener('km:route-card', renderCard);")
+        && str_contains($auJs36, "children.push(stepButton('‹', '前の手へ', -1, info.index <= 0));")
+        && str_contains($auJs36, "const body = button('', () => openRouteSheet(), 'km-appui-stepcard-body');")
+        && str_contains($auJs36, "info.arrived ? '🏁 着きました' : info.text")
+        && str_contains($apCss36, '.km-appui-stepcard.is-arrived { background: #15803D; border-color: #15803D; color: #FFFFFF; }')
+        && str_contains($apCss36, '.km-appui-stepcard[hidden] { display: none; }')
+        && str_contains($i18nJs92, "'次の手へ': 'Next step',"));
+
+    /*
+     * 段 38-5(2026-12-13、利用者の文書「脆弱性の当て方」§3): web の PHP の部品を勧告の直った版以上に。
+     * guzzle 7.17.4・psr7 2.13.4・commonmark 2.10.9・phpmailer 7.4.0 より前には戻さない(composer audit は 0 件)
+     */
+    $lock385 = json_decode((string) file_get_contents(__DIR__ . '/../composer.lock'), true);
+    $lockVer385 = [];
+    foreach ((array) ($lock385['packages'] ?? []) as $pkg385) {
+        $lockVer385[(string) ($pkg385['name'] ?? '')] = ltrim((string) ($pkg385['version'] ?? ''), 'v');
+    }
+    $need385 = ['guzzlehttp/guzzle' => '7.17.4', 'guzzlehttp/psr7' => '2.13.4', 'league/commonmark' => '2.10.9', 'phpmailer/phpmailer' => '7.4.0'];
+    check_bool('段 38-5: composer.lock の guzzle・psr7・commonmark・phpmailer は勧告の直った版以上(composer.json の commonmark の固定も合わせた)',
+        array_reduce(array_keys($need385), static fn ($ok, $name) => $ok && isset($lockVer385[$name]) && version_compare($lockVer385[$name], $need385[$name], '>='), true)
+        && str_contains((string) file_get_contents(__DIR__ . '/../composer.json'), '"league/commonmark": "2.10.12"'));
     check_bool('段 36-3: アプリと同じ部品(検索の窓は今の一致率と「もしかして」・確定した言葉だけ残す・詳細の下に経路の一行・経由地・道順・長さは 10 px/m)',
         str_contains($auJs36, 'const results = entry.search(query, { limit: 30 });') && str_contains($auJs36, "entry.suggest(query)")
         && str_contains($auJs36, "window.dispatchEvent(new CustomEvent('km:search', { detail: { text: query } }));")
@@ -13029,7 +13203,7 @@ function km_check_layout(): void
     check_bool('段 33-6: 来場者の地図に扉の線を描く(公開の地図データの doors を今の階の分だけ・押せない・階の描き直しの 3 か所から・色は map-style.js の DOOR)',
         str_contains($adAppJs, 'function renderDoorLines() {') && substr_count($adAppJs, "        renderEventOverlay();\n        renderDoorLines();") === 3
         && str_contains($adAppJs, "if (!door || String(door.floor) !== floor || !Array.isArray(door.line) || door.line.length !== 4) return;")
-        && str_contains($adAppJs, "L.polyline(latlngs, { color, weight, opacity: 1, lineCap: 'butt', interactive: false })")
+        && str_contains($adAppJs, "L.polyline(latlngs, { color, weight, opacity: 1, lineCap: 'butt', interactive: false, renderer: doorRenderer })")
         && str_contains($adStyleJs, "const DOOR = { color: '#8B4513', halo: '#FFFFFF', weight: 4, haloWeight: 7 };") && str_contains($adStyleJs, '        DOOR: DOOR,'));
     check_bool('段 33-6: 地点の詳細の「企画」の行はイベント中だけ(地図編集では出す)。会期が終わった地点に番号を出さない(アプリは NodeDetail.kt)',
         str_contains($adAppJs, "if ((graphData.event || window.isAdmin) && Array.isArray(node.projects) && node.projects.length > 0) {")
@@ -14344,9 +14518,9 @@ function km_check_layout(): void
     check_bool('角度の決まりはアプリと同じ(20° / 60° / 135°)', str_contains($routeViewJs, 'const STRAIGHT_DEGREES = 20;') && str_contains($routeViewJs, 'const SLIGHT_TURN_DEGREES = 60;')
         && str_contains($routeViewJs, 'const TURN_BACK_DEGREES = 135;'));
     check_bool('Web の地図は上が +y(左右を取り違えない)', str_contains($routeViewJs, 'const right = o.yDown ? turn > 0 : turn < 0;'));
-    check_bool('経路を引くたびに曲がる所を数え直し、消すときに印を外す', str_contains($appJs, 'routeTurnList = computeRouteTurns(path);') && str_contains($appJs, "routeTurnList = [];\n        routeStepIndex = 0;")
+    check_bool('経路を引くたびに曲がる所を数え直し、消すときに印を外す', str_contains($appJs, 'routeTurnList = computeRouteTurns(path);') && str_contains($appJs, "routeTurnList = [];\n        routeMoves = [];\n        routeStepIndex = 0;")
         && str_contains($appJs, 'markRouteNodes(new Set());'));
-    check_bool('案内の帯に次の曲がり角', str_contains($appJs, "const turnHint = nextTurn ? `次: \${nextTurn.arrow} \${nextTurn.phrase}` : '';"));
+    check_bool('案内の帯に次の曲がり角(段 38-3 から 1 行目)', str_contains($appJs, "routeText.textContent = nextTurn ? `\${nextTurn.arrow} \${nextTurn.phrase}` : headText;"));
     check_bool('地図データに階段の向き(uuid は出さない)', str_contains((string) file_get_contents(__DIR__ . '/../lib/map-data.php'), "\$node['stairUpHeading'] = \$heading['up'];")
         && str_contains((string) file_get_contents(__DIR__ . '/../lib/map-data.php'), "unset(\$node['uuid']);"));
     check_bool('矢印の向きは CSSOM で入れる(style 属性は CSP で効かない)', str_contains($appJs, "arrow.style.setProperty('--km-heading', heading + 'deg');"));
@@ -15147,8 +15321,9 @@ function km_check_md_pages(): void
     check_bool('github-markdown-css 5.9.0 は書き換えていない(NOTICE.md の sha256 と同じ)・LICENSE がある', $cssHash === '6112686f954db5d3806fb96116d2ab20ad3018469ab1015c587fd8efe7d25cf4'
         && str_contains($read('vendor-web/github-markdown-css-5.9.0/NOTICE.md'), $cssHash) && is_file($src . '/vendor-web/github-markdown-css-5.9.0/LICENSE') && is_file($src . '/html-host/md-page.css'));
     $composer = json_decode($read('composer.json'), true);
-    check_bool('commonmark は 2 週間たった 2.10.7 に固定・本番の PHP(8.4.27)で選ぶ(2.10.8 は 2026-12-08 以降)', ($composer['require']['league/commonmark'] ?? '') === '2.10.7'
-        && ($composer['config']['platform']['php'] ?? '') === '8.4.27' && str_contains($read('composer.lock'), '"name": "league/commonmark",' . "\n" . '            "version": "2.10.7"'));
+    // 段 38-5(2026-12-13): 勧告(GHSA-jj45-w5cj-2hc8 ほか。2.10.8 以下)の直った 2.10.12 へ上げた。固定(ぴったりの版)の形は保つ
+    check_bool('commonmark は 2.10.12 に固定(段 38-5 で勧告の直った版へ)・本番の PHP(8.4.27)で選ぶ', ($composer['require']['league/commonmark'] ?? '') === '2.10.12'
+        && ($composer['config']['platform']['php'] ?? '') === '8.4.27' && str_contains($read('composer.lock'), '"name": "league/commonmark",' . "\n" . '            "version": "2.10.12"'));
 
     km_check_heading('md-pages: /code/ から書く・開いている画面を描き直す(段 22-2・2026-11-25)');
     $adminSession = $read('lib/admin-session.php');
@@ -17143,7 +17318,167 @@ function km_check_event_setup(): void
         && str_contains($bulkPartial, 'id="km-poster-bulk"'));
     check_bool('全て止めるは確かめを挟む・✓の操作は✓が無いと押せない', preg_match('/value="hide_all"((?!<\/button>).)*data-km-confirm=/s', $bulkPartial) === 1
         && substr_count($bulkPartial, 'data-km-bulk-needs-check') >= 2);
-    check_bool('確かめの文は押したボタンのものを先に見る(scripts.php)', str_contains($read('admin/_inc/partials/scripts.php'), 'event.submitter?.dataset.kmConfirm ?? form.dataset.kmConfirm'));
+    check_bool('確かめの文は押したボタンのものを先に見る(scripts.php)', str_contains($read('admin/_inc/partials/scripts.php'), "event.submitter?.dataset.kmConfirm !== undefined ? event.submitter : form"));
+
+    /*
+     * 段 38-1(2026-12-12。利用者の文書「UI改善点_管理画面」K-2・K-4・K-7・K-8・K-9 と「Web版_実機確認」)
+     */
+    km_check_heading('段 38-1: 管理画面のすぐ直せる点');
+    $confirmJs = $read('admin/_inc/partials/scripts.php');
+    check_bool('確かめの文は data-km-confirm-i18n の辞書の文を先に使い、無ければ日本語の文', str_contains($confirmJs, 'holder.dataset.kmConfirmI18n') && str_contains($confirmJs, 'translated !== key'));
+    $apkInboxPage = $read('admin/apk-inbox.php');
+    foreach (['name="enabled"', 'value="publish"', 'value="cancel"', 'value="rollback"'] as $needle) {
+        $at = strpos($apkInboxPage, $needle);
+        $tagEnd = $at === false ? false : strpos($apkInboxPage, '</button>', $at);
+        check_bool('受け箱: ' . $needle . ' のボタンに確認がある', $at !== false && $tagEnd !== false && str_contains(substr($apkInboxPage, $at, $tagEnd - $at), 'data-km-confirm='));
+    }
+    $releasesPartial = $read('admin/_inc/partials/map-releases.php');
+    $pauseAt = (int) strpos($releasesPartial, 'value="pause"');
+    check_bool('地図の配信: 停止のボタンに確認がある(再開には無い)', str_contains(substr($releasesPartial, $pauseAt, 400), 'data-km-confirm-i18n="page.downloads.mapReleasePauseConfirm"') && !str_contains(substr($releasesPartial, (int) strpos($releasesPartial, 'value="resume"'), 200), 'data-km-confirm'));
+    $snippetsPage = $read('admin/editor-snippets.php');
+    check_bool('エディタの雛形: 同梱に戻す・取り込むに確認がある', substr_count($snippetsPage, 'data-km-confirm="') >= 2 && str_contains($snippetsPage, '同梱の雛形に戻しますか?'));
+    foreach (['calendar' => 'page.calendar.confirmDelete', 'mailbox' => 'page.mailbox.confirmDelete'] as $page => $key) {
+        $src = $read('admin/' . $page . '.php');
+        check_bool($page . ': 削除の確認は共通の受け手(window.confirm を自分で出さない)', !str_contains($src, 'window.confirm') && str_contains($src, 'data-km-confirm-i18n="' . $key . '"'));
+    }
+    // 見出し(h1)はサイドバーの名前と同じ(K-4)
+    $sidebarSrc = $read('admin/_inc/partials/sidebar.php');
+    preg_match_all("/\\['(\\w+)', '\\.\\/([\\w-]+\\.php)', '[^']+', '([^']+)', '([^']+)'\\]/u", $sidebarSrc, $sideItems, PREG_SET_ORDER);
+    $headingMismatch = [];
+    foreach ($sideItems as $item) {
+        $pageSrc = $read('admin/' . $item[2]);
+        if (preg_match("/'h1' => '([^']*)'/u", $pageSrc, $h1) === 1 && $h1[1] !== $item[4]) {
+            $headingMismatch[] = $item[2] . '(' . $h1[1] . ' ≠ ' . $item[4] . ')';
+        }
+    }
+    check_bool('ページの見出しはサイドバーの名前と同じ(' . count($sideItems) . ' 項目)' . ($headingMismatch === [] ? '' : ': ' . implode('・', $headingMismatch)), count($sideItems) > 40 && $headingMismatch === []);
+    $jaDict = $read('admin/assets/i18n/ja.js');
+    $dictMismatch = [];
+    foreach ($sideItems as $item) {
+        $pageSrc = $read('admin/' . $item[2]);
+        if (preg_match("/'h1Key' => '([^']*)'/u", $pageSrc, $hk) === 1 && preg_match('/"' . preg_quote($hk[1], '/') . '": "([^"]*)"/u', $jaDict, $hv) === 1
+            && preg_match('/"' . preg_quote($item[3], '/') . '": "([^"]*)"/u', $jaDict, $sv) === 1 && $hv[1] !== $sv[1]) {
+            $dictMismatch[] = $hk[1] . '(' . $hv[1] . ' ≠ ' . $sv[1] . ')';
+        }
+    }
+    check_bool('辞書の見出しもサイドバーの名前と同じ' . ($dictMismatch === [] ? '' : ': ' . implode('・', $dictMismatch)), $dictMismatch === []);
+    check_bool('地図の配信: 2 つ目の見出しは「イベント中の配信」', substr_count($read('admin/map-publish.php'), 'data-i18n="page.mapPublish.publishTitle"') === 1 && str_contains($read('admin/map-publish.php'), 'page.mapPublish.publishEventTitle'));
+    // 画面の文に作業番号を出さない(K-7。注記は残してよい)。注記を除いた行で見る
+    $workNumberLeaks = [];
+    foreach (['admin/map-auto-paths.php', 'admin/map-check.php', 'admin/projects.php'] as $path) {
+        $inBlock = false;
+        foreach (explode("\n", $read($path)) as $n => $line) {
+            $s = trim($line);
+            if ($inBlock) { if (str_contains($s, '*/')) { $inBlock = false; } continue; }
+            if (preg_match('#^(/\*|<\?php\s*/\*)#', $s) === 1) { $inBlock = !str_contains($s, '*/'); continue; }
+            if (preg_match('#^(\*|//|<\?php\s*//|<!--)#', $s) === 1) { continue; }
+            if (preg_match('/(再?検証\s?#\d+)|(段 \d+(-\d+)?\))|(段 7 から)/u', $s) === 1) { $workNumberLeaks[] = $path . ':' . ($n + 1); }
+        }
+    }
+    check_bool('画面の文に「段 26-3」「検証 #15」などを出さない' . ($workNumberLeaks === [] ? '' : ': ' . implode('・', $workNumberLeaks)), $workNumberLeaks === []);
+    check_bool('通路の網: 説明は要約と「詳しく」の畳み', str_contains($read('admin/map-auto-paths.php'), '<summary>詳しく(作り方・下見の色・色分けの画像)</summary>'));
+    // 表は横に流せる(K-9)。<table の直前 3 行に table-responsive がある
+    $bareTables = [];
+    foreach (['admin/map-publish.php', 'admin/test-mode.php', 'admin/taskmgr.php', 'admin/guide-chat.php', 'admin/search-aliases.php'] as $path) {
+        $lines = explode("\n", $read($path));
+        foreach ($lines as $n => $line) {
+            if (str_contains($line, '<table') && !str_contains(implode(' ', array_slice($lines, max(0, $n - 3), 4)), 'table-responsive')) {
+                $bareTables[] = $path . ':' . ($n + 1);
+            }
+        }
+    }
+    check_bool('表は table-responsive で包む(5 ページ)' . ($bareTables === [] ? '' : ': ' . implode('・', $bareTables)), $bareTables === []);
+    require_once dirname(__DIR__) . '/admin/_inc/todo.php';
+    $todo38 = km_admin_todo_items(['staffNodeEdits' => 2, 'mapCheck' => ['count' => 5, 'atText' => '12-12 10:00', 'changedSince' => 1]]);
+    check_bool('今やること: 教職員の地点の確認待ちと地図の点検の件数を出す', array_column($todo38, 'key') === ['staffNodes', 'mapCheck'] && $todo38[1]['count'] === 5 && str_contains($todo38[1]['detail'], 'そのあと地図を変えました'));
+    check_bool('今やること: 点検 0 件・まだ点検していないなら出さない', km_admin_todo_items(['mapCheck' => ['count' => 0, 'atText' => 'x', 'changedSince' => 0]]) === [] && km_admin_todo_items(['mapCheck' => null, 'staffNodeEdits' => 0]) === []);
+    require_once dirname(__DIR__) . '/lib/map-check.php';
+    check_bool('点検の件数: 記録を読む(壊れた値は null)', km_map_check_last_parse('{"n":3,"at":1765500000}') === ['count' => 3, 'at' => 1765500000] && km_map_check_last_parse('') === null && km_map_check_last_parse('{"n":"3","at":1}') === null);
+    check_bool('点検の件数: 節の地点の数 + 名前と階が同じ組の数', km_map_check_issue_total([['a', 'b', ['1', '2']], ['c', 'd', []]], [['x'], ['y']]) === 4);
+    check_bool('点検の画面は開いたときに件数を残す', str_contains($read('admin/map-check.php'), 'km_map_check_last_write($pdo, km_map_check_issue_total($sections, $duplicates), time())'));
+    check_bool('地図編集: 道ノードと Wi-Fi は管理アプリでと一言(M-4)', str_contains($read('admin/map-editor.php'), '道ノード・Wi-Fi の測定・ストリートビューの写真は管理アプリで行います') && str_contains($jaDict, '道ノード・Wi-Fi の測定・ストリートビューの写真は管理アプリで行います'));
+
+    /*
+     * 段 38-2(2026-12-12。利用者の文書 K-1「英語にしても本文が日本語」→ 答え「切り替えは残して辞書を足す」)。
+     * イベントの係が触るページ(屋台・ポスター・スケジュール・セットアップ・お知らせ。地図の配信は前から済み)
+     */
+    km_check_heading('段 38-2: 管理画面の英語の辞書(イベントの係が触るページ)');
+    $enDict = $read('admin/assets/i18n/en.js');
+    $dictKeys = static function (string $src): array {
+        preg_match_all('/^\s*"([^"]+)":/m', $src, $m);
+        return $m[1];
+    };
+    $jaKeys = $dictKeys($jaDict);
+    $enKeys = $dictKeys($enDict);
+    check_bool('辞書: 日本語と英語のキーが同じ(' . count($jaKeys) . ' 個・重なりなし)', count($jaKeys) > 1700 && array_diff($jaKeys, $enKeys) === [] && array_diff($enKeys, $jaKeys) === []
+        && count(array_unique($jaKeys)) === count($jaKeys) && count(array_unique($enKeys)) === count($enKeys));
+    $enKeySet = array_flip($enKeys);
+    foreach (['stalls.php', 'posters.php', 'schedule.php', 'event-setup.php', 'notices.php', '_inc/partials/poster-bulk.php'] as $page) {
+        $src = $read('admin/' . $page);
+        preg_match_all('/data-(?:i18n|i18n-html|km-confirm-i18n)="([^"<\']+)"/', $src, $m1);
+        preg_match_all('/data-i18n-attr="([^"<\']+)"/', $src, $m2);
+        $used = $m1[1];
+        foreach ($m2[1] as $spec) {
+            foreach (explode(';', $spec) as $pair) {
+                $used[] = trim((string) substr($pair, (int) strpos($pair, ':') + 1));
+            }
+        }
+        $missing = array_values(array_filter(array_unique($used), static fn (string $k): bool => !isset($enKeySet[$k])));
+        check_bool($page . ': 使うキー ' . count(array_unique($used)) . ' 個が英語の辞書にある' . ($missing === [] ? '' : ': ' . implode('・', $missing)), count(array_unique($used)) >= 15 && $missing === []);
+    }
+    check_bool('確かめの文の {name} を data-km-confirm-name で埋める', str_contains($confirmJs, "translated.replaceAll('{name}', holder.dataset.kmConfirmName ?? '')"));
+    $postersJs = $read('admin/assets/js/posters.js');
+    check_bool('ポスターの JS: 画面の文は辞書から引き、言語が決まったら描き直す', str_contains($postersJs, 'function tr(key, fallback, vars)') && str_contains($postersJs, "document.addEventListener('changed.km.lang', renderText);")
+        && !preg_match("/showError\\('[^']*[ぁ-ん]/u", $postersJs));
+    require_once dirname(__DIR__) . '/admin/_inc/event-setup-status.php';
+    check_bool('セットアップ: 決まった理由の文は辞書のキーで引ける(数の入る文は null)', km_event_setup_reason_key('まだイベントを作っていません') === 'page.eventSetup.reason.noEvent'
+        && km_event_setup_reason_key('通行止め 1・臨時の地点 0・臨時名称 0') === null
+        && array_filter(KM_EVENT_SETUP_REASON_KEYS, static fn (string $k): bool => !isset($enKeySet['page.eventSetup.reason.' . $k])) === []);
+    $setupSteps = km_event_setup_steps(['event' => null, 'now' => '2026-12-12 10:00:00', 'scheduleInWindow' => 0, 'schedulePublic' => 0, 'stalls' => 0, 'posters' => 0, 'postersOn' => 0, 'posterMode' => 'off',
+        'tutorial' => false, 'notices' => false, 'noticesCurrent' => 0, 'eventCollect' => false, 'access' => ['mode' => 'public', 'mapMode' => 'public', 'hasPassword' => false, 'eventOpensMap' => false], 'releases' => [], 'appWindowIds' => []]);
+    $unkeyed = array_values(array_filter($setupSteps, static fn (array $s): bool => km_event_setup_reason_key($s['reason']) === null));
+    check_bool('セットアップ: イベントが無いときの理由は組み立ての 3 つ(5 のお知らせ・7 の錠・10 の ! の残り)を除いて訳せる', array_map(static fn (array $s): string => mb_substr($s['reason'], 0, 3), $unkeyed) === ['上の帯', '地図:', '! が']);
+    foreach (KM_EVENT_SETUP_STEPS as $n => $title) {
+        if (!isset($enKeySet['page.eventSetup.step.' . $n]) || !str_contains($jaDict, '"page.eventSetup.step.' . $n . '": "' . $title . '"')) {
+            check_bool('セットアップ: 手順 ' . $n . ' の名前が辞書にある', false);
+        }
+    }
+    check_bool('セットアップ: 手順の名前 10 個が辞書にあり、日本語は KM_EVENT_SETUP_STEPS と同じ', count(KM_EVENT_SETUP_STEPS) === 10);
+
+    /*
+     * 段 38-3(2026-12-12。利用者の文書「UI改善点_Website_Android」W-3・W-9、「カーナビ参考_UI提案」N-1〜N-4、「Web版_実機確認」の 4〜6 と目印)。
+     * 中身の計算は route-view.js の純粋関数で、node の試験(route-view.test.js)が見る。ここは配線と形
+     */
+    km_check_heading('段 38-3: Web の経路案内(次の動き・残りの距離と時間・方面看板・着いたら・今いる建物)');
+    $rv383 = $read('Main/route-view.js');
+    $app383 = $read('Main/app.js');
+    $ui383 = $read('Main/app-ui.js');
+    $css383 = $read('Main/styles.css');
+    check_bool('route-view.js: 5 つの関数を出す・node の試験がある', array_filter(['routeLengthFrom', 'distanceTimeText', 'transferSignText', 'arrivalText', 'landmarkIsCurrentBuilding'],
+        static fn (string $fn): bool => !str_contains($rv383, "        {$fn}: {$fn},")) === []
+        && str_contains($rv383, 'const WALK_METERS_PER_MINUTE = 80;') && str_contains((string) file_get_contents(__DIR__ . '/js/route-view.test.js'), '残りの距離と時間・方面看板・着いたら・今いる建物(段 38-3)'));
+    check_bool('帯: 1 行目は次の曲がる所、行き先は 2 行目の頭・残りの距離と時間(1 手ずつなら今の手から)', str_contains($app383, 'const turnHint = nextTurn ? headText : \'\';')
+        && str_contains($app383, 'const nextTurn = turnsBefore.find((turn) => turn.index >= moveAt);') && str_contains($app383, 'const remainFrom = stepping ? moveAt : Math.max(legFrom, 0);')
+        && str_contains($app383, 'return view.distanceTimeText(view.routeLengthFrom(points, fromIndex) / pxPerMeter);'));
+    check_bool('手の文: 乗り継ぎは方面看板(方面は次の区間の行き先)・到着は旗', str_contains($app383, 'text: step.kind === \'goal\' ? goalMoveText(node) : transferMoveText(step, routeSteps[k + 1]),')
+        && str_contains($app383, 'return view.transferSignText(step.floor, step.nextFloor, routeNodeLabel(node), floorLabelFor(step.nextFloor), toward);')
+        && str_contains($app383, 'return view && view.arrivalText ? view.arrivalText(goalLabel(node))'));
+    check_bool('着いたら: 今の手が到着なら到着の吹き出しを「🏁 着きました」(札を描くたび・緑)', str_contains($app383, "if (bubble) bubble.textContent = arrived ? '🏁 着きました' : '到着';")
+        && str_contains($app383, "        if (!currentRoutePath) return;\n        syncArrivedPin();") && str_contains($css383, '.pin-end.is-arrived .pin-bubble { background: #15803d; }'));
+    check_bool('目印: 屋内の階では、同じ階を続けて通る区間の建物(副題・名前)を候補から外す', str_contains($app383, "if (String(point.floor) !== 'outside' && view.landmarkIsCurrentBuilding) {")
+        && str_contains($app383, "if (c.type === 'facility' && view.landmarkIsCurrentBuilding(c.nameJa, run)) exclude.add(c.id);"));
+    check_bool('手を移ったら帯ごと書き直す(アプリと同じ画面も km:route-render で書き直る)', substr_count($app383, '// 帯(前へ・次へ・残りの距離と時間)を書き直す。') === 2);
+    check_bool('アプリと同じ画面: 経路の節に前へ・次へ(stepInfo・stepBy)と「約 ○ m・約 ○ 分」', str_contains($app383, '            stepInfo() {') && str_contains($app383, '            stepBy(delta) {')
+        && str_contains($ui383, 'const steps = stepsNav(ui);') && str_contains($ui383, "const prev = button('‹ 前へ', () => ui.stepBy(-1)")
+        && str_contains($ui383, 'view.distanceTimeText(info.meters)') && !str_contains($ui383, '.toFixed(1) + \' m\''));
+    check_bool('全体表示で部屋の箱を押したら、部屋の印が出る倍率まで寄せる(地図編集では効かない)', str_contains($app383, "        if (zoomInForRooms(event && event.latlng)) return;")
+        && str_contains($app383, "if (!roomGroup || activeMarkerGroups.includes(roomGroup)) return false;") && str_contains($app383, "while (target < max && !mapStyle.isVisible(tuning, 'room', target, floor)) target += 0.25;"));
+    check_bool('「履歴」のボタンは一覧の行と別の class(背の高さをそろえる)', str_contains($read('Main/user-history.js'), "el('button', 'km-action-btn km-history-btn')")
+        && str_contains($css383, ".km-history-list .km-history-open {\n    flex: 1;") && str_contains($css383, '[data-km-app-ui] .km-action-bar > .km-history-btn { order: 4; }'));
+    check_bool('560px 以下は絵のあるボタンを絵だけに(名前は読み上げ用に残す)', str_contains($css383, '@media (max-width: 560px) {')
+        && str_contains($css383, '.km-action-bar .km-action-btn:has(> .km-action-icon) > .km-action-label {') && str_contains($css383, 'clip-path: inset(50%);'));
+    check_bool('地図へのリンクは「地図へ戻る」にそろえる(W-9)', array_filter(['guest.php', 'share.php', 'html.php', 'qr.php'], static fn (string $p): bool => !str_contains($read($p), 'km-doc-link">地図へ戻る</a>')
+        || str_contains($read($p), 'km-doc-link">地図へ</a>') || str_contains($read($p), 'km-doc-link">地図を開く</a>')) === []);
 
     km_check_heading('event-setup: 会期後の片付け(控えを書いて確かめてから消す)');
     $archiveLib = $read('lib/poster-archive.php');

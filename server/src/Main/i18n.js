@@ -136,7 +136,13 @@
         // 段 26-2b(2026-11-27): 地図を動かしても札を動かさない(Beta)
         '地図を上下左右に動かしても札を動かさない(拡大・縮小のときだけ並べ直す)': 'Keep labels in place while panning the map (rearrange only when zooming)',
         '建物は名前だけ出す(図形と白い札を出さない)': 'Show buildings as names only (no shape or white label box)',
-        '検索・経路案内の画面をアプリと同じにする': 'Use the same search and route screens as the app',
+        // Beta「経路を 1 手ずつ」(段 37-4。Main/app.js の renderRouteSteps)
+        '経路を 1 手ずつ(札を短く、前へ・次へで進む)': 'Route step by step (short labels, move with Back / Next)',
+        '経路を 1 手ずつ': 'Route step by step',
+        '‹ 前へ': '‹ Back',
+        '次へ ›': 'Next ›',
+        '前の手': 'Previous step',
+        '次の手': 'Next step',
         // Beta「アプリと同じ画面」(段 36-3。Main/app-ui.js)。英語はアプリ(NodeSearchDialog.kt・NodeInfoBottomSheet.kt)と同じ言葉
         '地点を探す': 'Find a place',
         '検索': 'Search',
@@ -261,6 +267,15 @@
         '使う階': 'Floors used',
         '出発': 'Start',
         '到着': 'Arrive',
+        // 段 38-3(着いたら・残りの時間)
+        '着きました': 'Arrived',
+        // 経路の上の案内のカード(段 38-5。Main/app-ui.js の renderCard)
+        '🏁 着きました': '🏁 Arrived',
+        '次の動き': 'Next move',
+        '前の手へ': 'Previous step',
+        '次の手へ': 'Next step',
+        '経路の詳しい情報を開く': 'Open route details',
+        '1 分以内': 'within 1 min',
         '経路が見つかりませんでした': 'No route found',
         '出発地と目的地が同じです。': 'Start and destination are the same.',
         'リストから出発地と目的地を選択または正しく入力してください': 'Choose the start and destination from the list',
@@ -421,6 +436,10 @@
         '管理者ログイン': 'Admin login',
         '一般ログイン': 'Log in',
         '管理者ログインは管理画面だけに入ります。地図で教職員の情報を見るには一般ログインを使ってください。': 'Admin login signs in to the admin console only. To see staff-only information on the map, use Log in.',
+        // ログインを 1 つに(2026-12-11、段 37-3)
+        '管理画面からログイン': 'Admin console login',
+        '管理画面からのログインは管理画面だけに入ります。地図で教職員の情報を見るには、上の「ログイン」を使ってください。': 'Admin console login signs in to the admin console only. To see staff-only information on the map, use Log in above.',
+        '管理画面へ': 'Admin console',
         'まだ配布用の APK はありません。': 'No APK available yet.',
         '使い方や、教職員氏名の表示についての質問をまとめています。': 'Answers to common questions about using the map.',
         '不具合の報告やご要望はこちらからお送りください。': 'Send bug reports and requests here.',
@@ -612,6 +631,14 @@
         [/^経由 (\d+)$/, (m) => 'Stop ' + m[1]],
         [/^経由地 (\d+) か所$/, (m) => m[1] + (m[1] === '1' ? ' stop' : ' stops')],
         [/^共有された経由地のうち (\d+) か所は、今は案内していません。その経由地を外して経路を出します。$/, (m) => m[1] + ' of the shared stops are not available now. Showing the route without them.'],
+        // 道順の番号「3. ↗ …を目印に右斜め前へ」(段 36-3。Main/app-ui.js)。曲がり角の型より前に置く(2026-12-11、段 37-4。後ろだと「Bear right at 3. ↗ …」になっていた)
+        [/^(\d+)\. (.+)$/, (m, t) => m[1] + '. ' + t(m[2])],
+        /*
+         * 矢印で始まる曲がり角(2026-12-11、段 37-4)。Beta「経路を 1 手ずつ」の札「↱ 右へ」と、手の文・道順の一覧の「↱ …を目印に右へ」。
+         * 下の「…を目印に右へ」が先に当たると矢印が名前の側に入り「Turn right at ↱ …」、札は辞書の部品の「右へ」で「↱ right」になっていた
+         */
+        [/^([↱↰↗↖↩]) (右へ|左へ|右斜め前へ|左斜め前へ|引き返す)$/, (m) => m[1] + ' ' + (TURN_EN[m[2]] || 'Turn back')],
+        [/^([↱↰↗↖↩]) (.+)$/, (m, t) => m[1] + ' ' + t(m[2])],
         [/^(.+)を目印に(右へ|左へ|右斜め前へ|左斜め前へ)$/, (m, t) => TURN_EN[m[2]] + ' at ' + t(m[1])],
         [/^(.+)で引き返す$/, (m, t) => 'Turn back at ' + t(m[1])],
         // 階段の札「▲上行き 2・3F」「▼下行き 1〜2F」(2026-11-23、段 8-6。再検証 G: 英語の画面でも日本語のままだった。route-view.js の stairReachLines)
@@ -623,11 +650,14 @@
         [/^🏢 (.+) の中$/, (m, t) => '🏢 Inside ' + t(m[1])],
         [/^▲ (.+) へ上る$/, (m, t) => '▲ Up to ' + t(m[1])],
         [/^▼ (.+) へ下りる$/, (m, t) => '▼ Down to ' + t(m[1])],
+        // 乗り継ぎの方面看板「▲ 階段 Aから 3F へ(講義室1 方面)」(2026-12-12、段 38-3。route-view.js の transferSignText)。上の「へ上る」「へ下りる」より後
+        [/^([▲▼→]) (.+ へ)(?:\((.+) 方面\))?$/, (m, t) => m[1] + ' ' + t(m[2]) + (m[3] ? ' (toward ' + t(m[3]) + ')' : '')],
+        // 着いたら「🏁 講義室1に到着」「🏁 着きました」(段 38-3)。下の「…に到着」より前(旗が名前の側に入らないように)
+        [/^🏁 (.+)$/, (m, t) => '🏁 ' + t(m[1])],
         [/^エレベーターで (.+) へ$/, (m, t) => 'Elevator to ' + t(m[1])],
         [/^(.+) から到着$/, (m, t) => 'Arriving from ' + t(m[1])],
         [/^(.+)に到着しました$/, (m, t) => 'Arrived at ' + t(m[1])],
-        // Beta「アプリと同じ画面」の道順と経路の一行(段 36-3。Main/app-ui.js)
-        [/^(\d+)\. (.+)$/, (m, t) => m[1] + '. ' + t(m[2])],
+        // Beta「アプリと同じ画面」の道順と経路の一行(段 36-3。Main/app-ui.js)。道順の番号の型は曲がり角の型より前へ移した(段 37-4)
         [/^(.+)に到着$/, (m, t) => 'Arrive at ' + t(m[1])],
         [/^(.+)から出発$/, (m, t) => 'Start from ' + t(m[1])],
         [/^階移動 (\d+)回$/, (m) => m[1] + (m[1] === '1' ? ' floor change' : ' floor changes')],
@@ -636,6 +666,9 @@
         [/^着いたら (.+) へ$/, (m, t) => 'then go to ' + t(m[1])],
         // 案内の帯の番号(2026-11-22、検証 #11)
         [/^区間 (\d+)\/(\d+)$/, (m) => 'Leg ' + m[1] + '/' + m[2]],
+        // 残りの距離と時間「残り 約 120 m・約 2 分」(段 38-3。・で分けて訳す)
+        [/^残り (.+)$/, (m, t) => 'Left: ' + t(m[1])],
+        [/^約 (\d+) 分$/, (m) => 'about ' + m[1] + ' min'],
         [/^目的地まで曲がる所 (\d+) か所$/, (m) => m[1] + (m[1] === '1' ? ' turn' : ' turns') + ' to the destination'],
         [/^この先が目的地$/, () => 'Destination ahead'],
         // ジャンルの一覧でまとめた行の階のボタン(検証 #40・#42)

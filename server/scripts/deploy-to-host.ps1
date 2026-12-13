@@ -59,8 +59,9 @@
   普段は付けないこと。付けたときは最後に置き場所と消し方を表示する。
 
 .PARAMETER GitHub
-  配備が済んだあと、GitHub の控えへも出す(2026-09-25、利用者の指示)。既定は all(Android と Website の両方)。
-  web / android で片方だけ、none で出さない。中身は scripts\push-github-all.ps1
+  配備が済んだあと、GitHub の控えへも出す(2026-09-25、利用者の指示)。既定は all(Android・Website・非公開の完全コピーの 3 つ)。
+  web / android / full で 1 つだけ、none で出さない。中身は scripts\push-github-all.ps1
+  **プルリクエストは通さず、どの控えも main へ直接 push する**(2026-12-11、利用者の指示)。
   **プルリクエストの説明は既定では作らない**(2026-10-05、利用者の指示)。作るときは -PullRequest。
   (手元の原本を控えへ写す → 秘密の検査 → commit → push → プルリクエストの説明を開く)。
 
@@ -136,7 +137,7 @@ param(
     # 手元に何世代残すか(backup-data.ps1 へそのまま渡す)
     [int]$BackupKeep = 7,
     # 配備のあと GitHub の控えへも出す(理由は .PARAMETER GitHub)
-    [ValidateSet('all', 'web', 'android', 'none')]
+    [ValidateSet('all', 'web', 'android', 'full', 'none')]
     [string]$GitHub = 'all',
     # GitHub へ出すときに、プルリクエストの説明(docs/pull-requests/)も作る。既定は作らない(2026-10-05)
     [switch]$PullRequest,

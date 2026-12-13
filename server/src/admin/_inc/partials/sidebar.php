@@ -95,11 +95,11 @@ $groups = [
         ['taskmgr', './taskmgr.php', 'bi-cpu', 'side.taskmgr', 'タスクマネージャー'],
         ['backups', './backups.php', 'bi-archive', 'side.backups', 'バックアップ'],
         ['tables', './tables.php', 'bi-table', 'side.tables', 'テーブル管理'],
-        ['settings', './settings.php', 'bi-gear-fill', 'side.settings', '設定'],
+        ['settings', './settings.php', 'bi-gear-fill', 'side.settings', '管理画面の設定'],
     ]],
     'team' => ['bi-kanban', 'side.groupTeam', 'チーム', [
         ['projects', './projects.php', 'bi-list-check', 'side.projects', 'プロジェクト状況'],
-        ['kanban', './kanban.php', 'bi-kanban-fill', 'side.kanban', 'かんばん'],
+        ['kanban', './kanban.php', 'bi-kanban-fill', 'side.kanban', 'カンバン'],
         ['calendar', './calendar.php', 'bi-calendar3', 'side.calendar', 'カレンダー'],
         ['filemanager', './file-manager.php', 'bi-folder-fill', 'side.fileManager', 'ファイル管理'],
     ]],
@@ -117,6 +117,43 @@ foreach ($groups as $groupId => $group) {
 
 /** サイドバーの子項目に付けるクラス */
 $link = static fn(string $id): string => 'nav-link' . ($nav === $id ? ' active' : '');
+
+/*
+ * **メニューの検索(Ctrl+K / ⌘K)**(2026-12-11、段 37-5 の A2。受け取った UI 改善案の「管理 A2」)。
+ * 項目は上の $groups から作る(二重に持たない)。日本語名・英語名(assets/i18n/en.js の side.*。JS が辞書から引く)・
+ * 下の別名で引ける。引くのは assets/js/menu-search.js(CSP に合わせてインラインの script は使わない。一覧は data 属性の JSON)。
+ * サイドバーに無いページで、よく探すもの(受け箱)も足す。
+ */
+$menuAliases = [
+    'index' => ['ホーム', 'home', 'top', '今やること'],
+    'mapEditor' => ['地点', 'ノード', 'node', '編集'],
+    'mapAutoPaths' => ['通路', '網', '色分け', '塗り'],
+    'routeReports' => ['経路', 'ルート', '報告', 'route'],
+    'eventSetup' => ['会期', 'イベント', 'event'],
+    'mapPublish' => ['配信', 'アクセスコード', 'code', 'publish', 'アプリへ地図を配信する'],
+    'downloads' => ['apk', 'アプリ', 'ダウンロード', 'download'],
+    'apkInbox' => ['apk', '受け箱', '公開', 'inbox'],
+    'staffRequests' => ['承認', '申請', '教職員', 'staff'],
+    'users' => ['logto', 'アカウント', 'account'],
+    'loginKeys' => ['api キー', '鍵', 'key'],
+    'mailbox' => ['メール', 'mail', '問い合わせ'],
+    'mapSettings' => ['地図データ公開設定', '公開', '錠', '合言葉'],
+    'guideChat' => ['案内チャット', 'ai', 'llm', 'チャット'],
+    'kanban' => ['かんばん', 'kanban'],
+    'visitors' => ['アクセス', 'cloudflare', '攻撃', 'waf'],
+    'timeline' => ['ログ', '監査', '操作', 'log'],
+    'taskmgr' => ['docker', 'コンテナ', 'cpu', 'メモリ', 'サービス', '監視'],
+    'backups' => ['控え', 'backup'],
+    'settings' => ['設定', 'config'],
+];
+$menuIndex = [['id' => 'index', 'href' => './index.php', 'icon' => 'bi-speedometer2', 'key' => 'side.dashboard', 'label' => 'ダッシュボード', 'groupKey' => '', 'groupLabel' => '', 'aliases' => $menuAliases['index']]];
+foreach ($groups as [$groupIcon, $groupKey, $groupLabel, $items]) {
+    foreach ($items as [$id, $href, $icon, $key, $label]) {
+        $menuIndex[] = ['id' => $id, 'href' => $href, 'icon' => $icon, 'key' => $key, 'label' => $label, 'groupKey' => $groupKey, 'groupLabel' => $groupLabel, 'aliases' => $menuAliases[$id] ?? []];
+    }
+}
+$menuIndex[] = ['id' => 'apkInbox', 'href' => './apk-inbox.php', 'icon' => 'bi-inbox', 'key' => 'nav.notifications.apkWaiting', 'label' => '公開を待つアプリ', 'groupKey' => 'side.groupApp', 'groupLabel' => 'アプリ', 'aliases' => $menuAliases['apkInbox']];
+$menuIndexJson = json_encode($menuIndex, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 ?>
       <!--begin::Sidebar-->
       <aside class="app-sidebar bg-body-secondary shadow" data-bs-theme="dark">
@@ -141,6 +178,25 @@ $link = static fn(string $id): string => 'nav-link' . ($nav === $id ? ' active' 
         <!--end::Sidebar Brand-->
         <!--begin::Sidebar Wrapper-->
         <div class="sidebar-wrapper">
+          <?php // メニューの検索(段 37-5 の A2。assets/js/menu-search.js。JS が無ければ欄は出さない = hidden のまま) ?>
+          <div class="km-menu-search" data-km-menu-search data-km-menu-current="<?= km_e($nav) ?>" data-km-menu-items="<?= km_e($menuIndexJson) ?>" hidden>
+            <label class="visually-hidden" for="km-menu-search-input" data-i18n="side.searchLabel">メニューを探す</label>
+            <input
+              type="search"
+              id="km-menu-search-input"
+              class="form-control form-control-sm"
+              placeholder="メニューを探す(Ctrl+K)"
+              data-i18n-attr="placeholder:side.searchPlaceholder"
+              autocomplete="off"
+              spellcheck="false"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="km-menu-search-list"
+            />
+            <div class="km-menu-search-head" data-km-menu-search-head hidden></div>
+            <ul class="km-menu-search-list" id="km-menu-search-list" role="listbox" aria-labelledby="km-menu-search-input" hidden></ul>
+          </div>
           <nav
             class="mt-2"
             aria-label="メインナビゲーション"

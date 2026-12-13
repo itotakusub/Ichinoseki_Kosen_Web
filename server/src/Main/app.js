@@ -490,6 +490,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     let routeTurnList = [];
     // いま案内している区間。見ている階に合わせて進む(syncRouteStepToFloor。段 9-1 で「位置の更新」を外した)
     let routeStepIndex = 0;
+    /*
+     * 手(曲がる所・乗り継ぎ・到着を経路の順に。buildRouteMoves)と、いま見ている手の番号(2026-12-11、段 37-4。
+     * Beta「経路を 1 手ずつ」の前へ・次へと番号の丸が動かす。道順の一覧もこの並びで出す)
+     */
+    let routeMoves = [];
+    let routeTurnIndex = 0;
 
     /**
      * 検索パネルの開閉。**スマホ専用ではなくなった**(以前は .hidden-mobile という名前で、
@@ -530,8 +536,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     function setSearchPanelCollapsed(collapsed, refit = true) {
         if (!searchPanel) return;
         /*
-         * Beta「アプリと同じ画面」(段 36-3)では経路の欄を開かない(隠してあり、開くと詳細の引き出しを閉じてしまう)。
-         * 起動の早い所からも呼ばれるので、Beta の値ではなく <html> の印で見る(head と syncAppUi が付ける)
+         * 「アプリと同じ画面」(段 36-3。段 38-5 で正式)では経路の欄を開かない(隠してあり、開くと詳細の引き出しを閉じてしまう)。
+         * 起動の早い所からも呼ばれるので <html> の印で見る(index.php の <html> にいつも付き、地図編集では syncAppUi が外す)
          */
         if (!collapsed && document.documentElement.hasAttribute('data-km-app-ui')) collapsed = true;
         searchPanel.classList.toggle('collapsed', collapsed);
@@ -676,6 +682,16 @@ document.addEventListener('DOMContentLoaded', async () => {
      */
     window.map.createPane('kmRouteLine').style.zIndex = '610';
     window.map.createPane('kmRoutePins').style.zIndex = '680';
+
+    /*
+     * 経路の線と扉の線の SVG は、画面の周り 1 画面ぶんまで描いておく(2026-12-11、段 37-3。利用者の文書「画面外から戻すと矢印と扉が消える件」)。
+     * Leaflet の既定は周り 10%(padding .1)で、描く範囲は動かし終わったとき(moveend)にしか取り直さない。
+     * そのため、画面の外へ出して指を離してから戻すと、もう一度指を離すまで線と扉が消えていた。
+     * 経路と扉は線の数が少ないので、範囲を広げても重くなりにくい。ほかの線(区画・通行止めなど)は今のまま既定の SVG
+     */
+    const KM_SVG_PADDING = 1;
+    const routeLineRenderer = L.svg({ pane: 'kmRouteLine', padding: KM_SVG_PADDING });
+    const doorRenderer = L.svg({ padding: KM_SVG_PADDING });
 
     /*
      * 地図の初期化が終わったことを知らせる。**送出は残す** ——
@@ -1017,8 +1033,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // betaFixedLabels(地図を動かしても札を動かさない)は 2026-11-27 に足した(段 26-2b。scheduleDeclutter・showSelectedLabelOnly)
     // betaAutoPaths(見取り図から経路を作る)は 2026-11-27 に Release にして外した(段 27-1。kmSyncAutoPaths はいつも網を読む)
     // betaFacilityText(建物は名前だけ)は 2026-12-10 に足した(段 36-2。createNodeMarker)
-    // betaAppUi(アプリと同じ画面)は 2026-12-10 に足した(段 36-3。Main/app-ui.js・styles.css の [data-km-app-ui]。Web だけ)
-    const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaAppUi'];
+    // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。renderTurnPins・renderRouteSteps)
+    // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。appUiOn は地図編集のほかいつも true)
+    const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
     function kmBeta(key) {
         return !window.isAdmin && tuning[key] === true;
     }
@@ -1026,19 +1043,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     let betaSnapshot = KM_BETA_KEYS.map((key) => kmBeta(key));
 
     /*
-     * Beta「アプリと同じ画面」(段 36-3)。<html data-km-app-ui> を付け外しする(見た目は styles.css、部品は Main/app-ui.js)。
-     * 最初の印は index.php の head で付ける(読み込みの途中にいつもの画面が一瞬出ないように)。ここは切り替えたときと地図編集で外すため
+     * 「アプリと同じ画面」(段 36-3 に Beta で足し、段 38-5 で正式に)。<html data-km-app-ui> は index.php の <html> にいつも付く
+     * (見た目は styles.css、部品は Main/app-ui.js)。ここは地図編集(window.isAdmin)で外すため。地図編集は今の画面のまま
      */
     function appUiOn() {
-        return kmBeta('betaAppUi');
+        return !window.isAdmin;
     }
     function syncAppUi() {
         document.documentElement.toggleAttribute('data-km-app-ui', appUiOn());
     }
     syncAppUi();
-    window.addEventListener('km:beta-change', (event) => {
-        if (event.detail && Array.isArray(event.detail.keys) && event.detail.keys.includes('betaAppUi')) syncAppUi();
-    });
 
     /*
      * Beta「ストリートビューの写真を出す」(段 20)。公開の設定が OFF でも、ON にした人だけ写真の一覧を読み、地点に付ける。
@@ -3130,8 +3144,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 地図の何もない所をたたく(点を押したときは点が止めるので来ない)。塗った区画の中なら、その地点を選ぶ(段 36-2)
     window.map.on('click', function (event) {
         setChromeHidden(false);
+        if (zoomInForRooms(event && event.latlng)) return;
         pickAreaAt(event && event.latlng);
     });
+
+    /*
+     * 全体表示で部屋を押したら、部屋の印が出る所まで寄せる(2026-12-12、段 38-3。利用者の文書「Web版_実機確認」の 4:
+     * 全体表示で部屋を押しても何も起きない。拡大しないと部屋を選べない)。
+     * 部屋の印の束がいまの倍率で地図に出ていないときだけ。押した所が部屋の箱(roomCenters)の中なら寄せる。
+     * 箱の無い階は図の中を押したときに寄せる。寄せる倍率は、表示調整の値で部屋が出る最初の倍率(0.25 段ずつ探す)
+     * @returns {boolean} 寄せたか(寄せたら区画の選択はしない。寄ったあとにもう一度押せば選べる)
+     */
+    function zoomInForRooms(latlng) {
+        if (window.isAdmin || !latlng) return false;
+        const floor = String(window.currentFloor);
+        const groups = floorMarkerLayers.get(floor);
+        const roomGroup = groups && groups.room;
+        if (!roomGroup || activeMarkerGroups.includes(roomGroup)) return false;
+        const centers = floorRoomCenters[floor];
+        const space = floorCoordSpace[floor];
+        const x = latlng.lng;
+        const y = latlng.lat;
+        const inside = centers && window.KM_AREA_PICK
+            ? window.KM_AREA_PICK.candidates(centers, x, y, () => true).length > 0
+            : Boolean(space) && x >= 0 && y >= 0 && x <= space.w && y <= space.h;
+        if (!inside) return false;
+        const zoom = window.map.getZoom();
+        const max = window.map.getMaxZoom();
+        let target = zoom + 0.25;
+        while (target < max && !mapStyle.isVisible(tuning, 'room', target, floor)) target += 0.25;
+        window.map.setView(latlng, Math.min(max, Math.max(target, zoom + 1)));
+        return true;
+    }
 
     /*
      * ======== 塗った区画を押して地点を選ぶ ========(2026-12-10、段 36-2。利用者「色を塗ったところを選択するとノードを選択できるように」)
@@ -3788,7 +3832,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                  */
                 routeSteps = buildRouteSteps(path);
                 routeTurnList = computeRouteTurns(path);
+                routeMoves = buildRouteMoves(path);
                 routeStepIndex = 0;
+                routeTurnIndex = 0;
                 renderRouteBar();
                 /*
                  * 案内を始めたら経路の欄を畳む。PC でも畳む(2026-11-22、検証 #10。欄が左にかぶり、最初の案内の札の頭が隠れていた)。
@@ -3969,9 +4015,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         syncRouteShareLimit();
         routeSteps = [];
         routeTurnList = [];
+        routeMoves = [];
         routeStepIndex = 0;
+        routeTurnIndex = 0;
         currentMarkers.forEach(m => window.map.removeLayer(m));
         currentMarkers = [];
+        clearTurnPins();
         routeLineRuns = [];
         markRouteNodes(new Set());
         renderStairGuides();
@@ -4031,19 +4080,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 info.meters = px / KM_ROUTE_PX_PER_M;
                 // 道順: 出発 → 曲がる所・乗り継ぎ(経路の並び順)→ 到着。アプリの「道順」と同じく、押すとその場所へ
-                const items = [{ index: 0, text: `${nameOf(path[0]) || '出発地'}から出発` }];
-                routeTurnList.forEach((turn) => items.push({ index: turn.index, text: `${turn.arrow} ${turn.phrase}` }));
-                routeSteps.forEach((step) => {
-                    const node = graphData.nodes[step.nodeId];
-                    if (!node) return;
-                    const at = typeof step.index === 'number' ? step.index : path.indexOf(step.nodeId);
-                    items.push({
-                        index: at,
-                        text: step.kind === 'goal' ? `${goalLabel(node)}に到着` : `${routeNodeLabel(node)}から ${floorLabelFor(step.nextFloor)} へ`,
-                        order: step.kind === 'goal' ? 2 : 1,
-                    });
-                });
-                items.sort((a, b) => a.index - b.index || (a.order || 0) - (b.order || 0));
+                // 段 37-4(2026-12-11): 出発のあとは手の一覧(buildRouteMoves。前へ・次へと同じ並び・同じ文)
+                const items = [{ index: 0, text: `${nameOf(path[0]) || '出発地'}から出発` }]
+                    .concat(routeMoves.map((move) => ({ index: move.index, text: move.text })));
                 info.directions = items.map((item) => ({ index: item.index, text: item.text, floor: floorLabelFor(floors[item.index]) }));
                 return info;
             },
@@ -4054,26 +4093,33 @@ document.addEventListener('DOMContentLoaded', async () => {
             },
             /** 道順の index 番目の地点へ移る(階が違えばその階へ) */
             focusPathIndex(index) {
-                if (!currentRoutePath) return;
-                const id = currentRoutePath[index];
-                const node = graphData.nodes[id];
-                if (!node) return;
-                const floor = currentRoutePath.every((p) => graphData.nodes[p]) ? routeFloorsOf(currentRoutePath)[index] : String(node.floor);
-                const go = () => {
-                    const at = displayPointOf(id, node);
-                    userMovedMap = true;
-                    const zoom = floorFitZoom !== null ? Math.max(window.map.getZoom(), floorFitZoom + 1) : window.map.getZoom();
-                    window.map.setView([at.y, at.x], zoom);
+                // Beta「経路を 1 手ずつ」が ON なら、押した行の手を今の手にする(段 37-4。前へ・次へと番号の丸がそこから続く)
+                selectRouteMoveAt(index);
+                focusRoutePathIndex(index);
+            },
+            /*
+             * Beta「経路を 1 手ずつ」の今の手(段 38-3。アプリと同じ画面では帯が隠れるので、経路の節の頭に前へ・次へを出す)。
+             * Beta が OFF・経路が無ければ active: false。remain は今の手から目的地までの「約 ○ m・約 ○ 分」
+             */
+            stepInfo() {
+                const active = currentRoutePath !== null && routeSteps.length > 0 && routeMoves.length > 0 && kmBeta('betaRouteSteps');
+                if (!active) return { active: false };
+                const n = Math.min(routeTurnIndex, routeMoves.length - 1);
+                const move = routeMoves[n];
+                return {
+                    active: true, index: n, count: routeMoves.length, text: move.text, floor: floorLabelFor(move.floor),
+                    remain: routeRemainingText(move.index, KM_ROUTE_PX_PER_M),
                 };
-                if (String(floor) !== String(window.currentFloor) && floorImages[floor]) {
-                    let done = false;
-                    const once = () => { if (!done) { done = true; go(); } };
-                    window.map.once('moveend', once);
-                    window.setTimeout(once, 700);
-                    changeFloor(String(floor));
-                } else {
-                    go();
-                }
+            },
+            /** 経路の上の案内のカードの中身(段 38-5)。経路が無ければ null。帯と同じ文(renderRouteBar の publishRouteCard) */
+            cardInfo() {
+                return currentRoutePath !== null && routeSteps.length > 0 ? routeCardState : null;
+            },
+            /** 前へ(-1)・次へ(+1)。帯の前へ・次へと同じ動き */
+            stepBy(delta) {
+                const view = window.KmRouteView;
+                if (routeMoves.length === 0) return;
+                goToRouteMove(view && view.stepMoveIndex ? view.stepMoveIndex(routeTurnIndex, delta, routeMoves.length) : routeTurnIndex + delta);
             },
             /** 経由地 1 つの形(Beta「経由地を無制限に」が OFF)で、その経由地を外して引き直す */
             removeSingleVia() {
@@ -4730,7 +4776,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (![x1, y1, x2, y2].every(Number.isFinite)) return;
             const latlngs = [[y1, x1], [y2, x2]];
             [[style.halo, style.haloWeight], [style.color, style.weight]].forEach(([color, weight]) => {
-                doorLayers.push(L.polyline(latlngs, { color, weight, opacity: 1, lineCap: 'butt', interactive: false }).addTo(window.map));
+                doorLayers.push(L.polyline(latlngs, { color, weight, opacity: 1, lineCap: 'butt', interactive: false, renderer: doorRenderer }).addTo(window.map));
             });
         });
     }
@@ -5149,11 +5195,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const opacity = piece.overlap ? (contrast ? 0.6 : ROUTE_OVERLAP_OPACITY) : (contrast ? 1 : ROUTE_LINE_OPACITY);
             // 地点の点より前に描く。線そのものは押せなくする(下の点を押せるように)
             run.group.addLayer(L.polyline(piece.latlngs, {
-                color: contrast ? '#991b1b' : '#ef4444', weight: contrast ? 9 : 7, opacity: opacity, pane: 'kmRouteLine', interactive: false,
+                color: contrast ? '#991b1b' : '#ef4444', weight: contrast ? 9 : 7, opacity: opacity, pane: 'kmRouteLine', renderer: routeLineRenderer, interactive: false,
             }));
             if (!arrows) {
                 run.group.addLayer(L.polyline(piece.latlngs, {
-                    color: '#ffffff', weight: contrast ? 3 : 2.5, opacity: opacity, dashArray: '10, 10', pane: 'kmRouteLine', interactive: false,
+                    color: '#ffffff', weight: contrast ? 3 : 2.5, opacity: opacity, dashArray: '10, 10', pane: 'kmRouteLine', renderer: routeLineRenderer, interactive: false,
                 }));
             }
         });
@@ -5268,7 +5314,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!candidatesByFloor.has(floor)) {
                 candidatesByFloor.set(floor, (nodesByFloor.get(floor) || [])
                     .filter(([id, n]) => !endpoints.has(id) && !n.hidden && KM_LANDMARK_TYPES.includes(String(n.type)) && String(n.alias || n.name || '').trim() !== '')
-                    .map(([id, n]) => ({ id: id, name: n.alias || n.name, x: n.x, y: n.y, floor: floor })));
+                    .map(([id, n]) => ({ id: id, name: n.alias || n.name, nameJa: n.nameJa || n.name, type: String(n.type), x: n.x, y: n.y, floor: floor })));
             }
             return candidatesByFloor.get(floor);
         };
@@ -5277,11 +5323,35 @@ document.addEventListener('DOMContentLoaded', async () => {
          * (段 8-2。再検証 #34「エレベーター 専攻科・教育棟を目印に右へ」「…を目印に左斜め前へ」と続けて同じものを目印にしていた)
          */
         let previousLandmark = null;
+        /*
+         * 今いる建物を目印にしない(2026-12-12、段 38-3。利用者の文書「Web版_実機確認」: 専攻科・教育棟の中で
+         * 「専攻科・教育棟を目印に左へ」と出た)。屋内の階には建物の名前の札(facility)が各階にある。
+         * 曲がる所を含む「同じ階を続けて通る区間」の地点が、その建物の地点(副題・名前。fitBuilding と同じ決まり)なら候補から外す。
+         * 外の階は外さない(外から建物を目印にするのは役に立つ)
+         */
+        const insideRunOf = (i) => {
+            const floor = String(base[i].floor);
+            let from = i;
+            let to = i;
+            while (from > 0 && String(base[from - 1].floor) === floor) from -= 1;
+            while (to < base.length - 1 && String(base[to + 1].floor) === floor) to += 1;
+            return pathNodeIds.slice(from, to + 1).map((id) => graphData.nodes[id]).filter(Boolean);
+        };
         return view.routeTurns(expanded).map((turn) => {
             const point = expanded[turn.index];
             const index = point.src;
-            const exclude = new Set(pathNodeIds.slice(0, index));
+            /*
+             * 経路の地点は目印にしない。通り過ぎた所に加えて、これから向かう乗り継ぎ(階段・エレベーター・出入口)も
+             * (段 38-3。「エレベーター 4号棟を目印に右へ」の先がそのエレベーター。目的地を外すのと同じ理由)
+             */
+            const exclude = new Set(pathNodeIds);
             if (previousLandmark) exclude.add(previousLandmark);
+            if (String(point.floor) !== 'outside' && view.landmarkIsCurrentBuilding) {
+                const run = insideRunOf(index);
+                candidatesOn(point.floor).forEach((c) => {
+                    if (c.type === 'facility' && view.landmarkIsCurrentBuilding(c.nameJa, run)) exclude.add(c.id);
+                });
+            }
             const landmark = view.turnLandmark(point, candidatesOn(point.floor), KM_LANDMARK_DISTANCE, exclude);
             previousLandmark = landmark ? landmark.id : null;
             return Object.assign({}, turn, {
@@ -5289,11 +5359,219 @@ document.addEventListener('DOMContentLoaded', async () => {
                 id: pathNodeIds[index],
                 floor: point.floor,
                 landmarkId: landmark ? landmark.id : null,
+                // 札の 2 行目(段 37-4。Beta「経路を 1 手ずつ」で今の手に出す)
+                landmarkName: landmark ? String(landmark.name || '') : '',
                 phrase: view.turnPhrase(turn.turn, landmark ? landmark.name : ''),
                 arrow: view.turnArrow(turn.turn),
             });
         });
     }
+
+    /*
+     * ======== 経路を 1 手ずつ ========(2026-12-11、段 37-4。Beta「経路を 1 手ずつ」。利用者の文書「Website UI 改善案」の案 7+1)
+     *
+     * 手 = 曲がる所・乗り継ぎ(階を移る・出入口)・到着を経路の順に並べたもの。道順の一覧と同じ並び・同じ文。
+     * Beta が ON のとき:
+     *   - 地図の曲がる所の札は、今の手だけ短い文(「↱ 右へ」と目印の名前)、ほかは手の番号の丸。丸を押すとその手へ
+     *   - 帯の上に「‹ 前へ」「n/m と今の手の文」「次へ ›」。押すとその手の所へ寄せる(別の階ならその階を開く)
+     *   - Beta「アプリと同じ画面」も ON なら帯は隠れる(前へ・次へも隠す)。札と、道順の一覧の行を押してその手へ移るのは効く
+     * 帯の文・道順の一覧の文・アプリの文は今の turnPhrase のまま(route-view.js の turnShortText は札だけ)
+     */
+    function buildRouteMoves(path) {
+        const view = window.KmRouteView;
+        const moves = routeTurnList.map((turn) => ({ index: turn.index, floor: String(turn.floor), kind: 'turn', turn: turn, text: `${turn.arrow} ${turn.phrase}` }));
+        routeSteps.forEach((step, k) => {
+            const node = graphData.nodes[step.nodeId];
+            if (!node) return;
+            const at = typeof step.index === 'number' ? step.index : path.indexOf(step.nodeId);
+            moves.push({
+                index: at,
+                floor: String(step.floor),
+                kind: step.kind === 'goal' ? 'goal' : 'transfer',
+                text: step.kind === 'goal' ? goalMoveText(node) : transferMoveText(step, routeSteps[k + 1]),
+            });
+        });
+        return view && view.orderRouteMoves ? view.orderRouteMoves(moves) : moves.sort((a, b) => a.index - b.index);
+    }
+
+    /*
+     * 乗り継ぎの手の文(2026-12-12、段 38-3。N-3 の方面看板)。「▲ 階段 A から 3F へ(講義室1 方面)」。
+     * 方面は次の区間で向かう所(次の乗り継ぎか目的地)。route-view.js の transferSignText
+     */
+    function transferMoveText(step, nextStep) {
+        const view = window.KmRouteView;
+        const node = graphData.nodes[step.nodeId];
+        const nextNode = nextStep ? graphData.nodes[nextStep.nodeId] : null;
+        const toward = nextNode ? (nextStep.kind === 'goal' ? goalLabel(nextNode) : routeNodeLabel(nextNode)) : '';
+        if (!view || !view.transferSignText) return `${routeNodeLabel(node)}から ${floorLabelFor(step.nextFloor)} へ`;
+        return view.transferSignText(step.floor, step.nextFloor, routeNodeLabel(node), floorLabelFor(step.nextFloor), toward);
+    }
+    /** 到着の手の文(段 38-3。N-4)。「🏁 講義室1に到着」 */
+    function goalMoveText(node) {
+        const view = window.KmRouteView;
+        return view && view.arrivalText ? view.arrivalText(goalLabel(node)) : `${goalLabel(node)}に到着`;
+    }
+
+    /** 経路の index 番目の地点へ寄せる(階が違えばその階を開いてから)。道順の一覧の行と、前へ・次へが使う */
+    function focusRoutePathIndex(index) {
+        if (!currentRoutePath) return;
+        const id = currentRoutePath[index];
+        const node = graphData.nodes[id];
+        if (!node) return;
+        const floor = currentRoutePath.every((p) => graphData.nodes[p]) ? routeFloorsOf(currentRoutePath)[index] : String(node.floor);
+        const go = () => {
+            const at = displayPointOf(id, node);
+            userMovedMap = true;
+            const zoom = floorFitZoom !== null ? Math.max(window.map.getZoom(), floorFitZoom + 1) : window.map.getZoom();
+            window.map.setView([at.y, at.x], zoom);
+        };
+        if (String(floor) !== String(window.currentFloor) && floorImages[floor]) {
+            let done = false;
+            const once = () => { if (!done) { done = true; go(); } };
+            window.map.once('moveend', once);
+            window.setTimeout(once, 700);
+            changeFloor(String(floor));
+        } else {
+            go();
+        }
+    }
+
+    /** 経路の index 番目の地点にある手を今の手にする(Beta が ON のときだけ。道順の一覧の行を押したとき) */
+    function selectRouteMoveAt(index) {
+        if (!kmBeta('betaRouteSteps')) return;
+        const n = routeMoves.findIndex((move) => move.index === index);
+        if (n < 0 || n === routeTurnIndex) return;
+        routeTurnIndex = n;
+        // 帯(前へ・次へ・残りの距離と時間)を書き直す。帯が出す km:route-render でアプリと同じ画面も書き直る(段 38-3)
+        renderRouteBar();
+        renderTurnPins();
+    }
+
+    /** n 番目の手へ移る(前へ・次へ・番号の丸)。その手の所へ寄せ、札と帯を書き直す */
+    function goToRouteMove(n) {
+        const view = window.KmRouteView;
+        if (!currentRoutePath || routeMoves.length === 0) return;
+        routeTurnIndex = view && view.stepMoveIndex ? view.stepMoveIndex(n, 0, routeMoves.length) : Math.max(0, Math.min(routeMoves.length - 1, n));
+        // 帯(前へ・次へ・残りの距離と時間)を書き直す。帯が出す km:route-render でアプリと同じ画面も書き直る(段 38-3)
+        renderRouteBar();
+        // 別の階なら focusRoutePathIndex が階を開き、drawPath → drawRouteGuides が札を描き直す。同じ階ならここで描き直す
+        renderTurnPins();
+        focusRoutePathIndex(routeMoves[routeTurnIndex].index);
+    }
+
+    /**
+     * 階を移ったら、今の手をその階の手に合わせる(区間の syncRouteStepToFloor と同じ決まり。
+     * 同じ階が経路に 2 度出るときは、いまより後の手を先に選ぶ)。@returns {boolean} 変えたか
+     */
+    function syncRouteTurnToFloor() {
+        if (!kmBeta('betaRouteSteps') || routeMoves.length === 0) return false;
+        const floor = String(window.currentFloor);
+        const now = routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)];
+        if (now && String(now.floor) === floor) return false;
+        let index = routeMoves.findIndex((move, i) => i > routeTurnIndex && String(move.floor) === floor);
+        if (index < 0) index = routeMoves.findIndex((move) => String(move.floor) === floor);
+        if (index < 0 || index === routeTurnIndex) return false;
+        routeTurnIndex = index;
+        return true;
+    }
+
+    /**
+     * 帯の上の前へ・次へ(index.php の #km-route-steps)。Beta が OFF・経路が無い・手が無ければ隠す。
+     * renderRouteBar は宣言より前に呼ばれうるので、要素はそのたびに引く(const にすると宣言前に触って止まる)
+     */
+    function renderRouteSteps() {
+        const routeStepsNav = document.getElementById('km-route-steps');
+        if (!routeStepsNav) return;
+        const active = currentRoutePath !== null && routeSteps.length > 0 && routeMoves.length > 0 && kmBeta('betaRouteSteps');
+        routeStepsNav.hidden = !active;
+        if (!active) return;
+        const move = routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)];
+        const count = routeStepsNav.querySelector('.km-route-steps-count');
+        const text = routeStepsNav.querySelector('.km-route-steps-text');
+        if (count) count.textContent = `${routeTurnIndex + 1}/${routeMoves.length}`;
+        if (text) {
+            text.textContent = move.text;
+            text.title = `${move.text}(${floorLabelFor(move.floor)})`;
+        }
+        routeStepsNav.querySelectorAll('[data-km-route-step]').forEach((button) => {
+            const delta = Number(button.dataset.kmRouteStep);
+            button.disabled = delta < 0 ? routeTurnIndex <= 0 : routeTurnIndex >= routeMoves.length - 1;
+        });
+    }
+    if (document.getElementById('km-route-steps')) {
+        document.getElementById('km-route-steps').addEventListener('click', (event) => {
+            const button = event.target.closest('[data-km-route-step]');
+            if (!button || button.disabled) return;
+            const view = window.KmRouteView;
+            const delta = Number(button.dataset.kmRouteStep);
+            goToRouteMove(view && view.stepMoveIndex ? view.stepMoveIndex(routeTurnIndex, delta, routeMoves.length) : routeTurnIndex + delta);
+        });
+    }
+
+    /*
+     * 地図の曲がる所の札。drawPath が消す currentMarkers とは別に持つ(手を移るたびに札だけ描き直す。drawPath は地図を動かす)。
+     * Beta が OFF なら今までどおり、全部の曲がる所に「↱ 講義室1を目印に右へ」
+     */
+    // var にしておく(clearRoute が宣言より前に呼ばれても止まらない。fullNameMarkers と同じ)
+    var turnPinMarkers = [];
+    function clearTurnPins() {
+        (turnPinMarkers || []).forEach((marker) => window.map.removeLayer(marker));
+        turnPinMarkers = [];
+    }
+    /*
+     * 着いたら(2026-12-12、段 38-3。N-4)。Beta「経路を 1 手ずつ」で今の手が到着なら、到着の吹き出しを「🏁 着きました」にする。
+     * 吹き出しは drawPath が描き直すたびに「到着」に戻るので、札を描くたびに合わせる
+     */
+    function syncArrivedPin() {
+        const arrived = currentRoutePath !== null && kmBeta('betaRouteSteps') && routeMoves.length > 0
+            && routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)].kind === 'goal';
+        window.map.getContainer().querySelectorAll('.route-pin.pin-end:not(.is-pending)').forEach((pin) => {
+            pin.classList.toggle('is-arrived', arrived);
+            const bubble = pin.querySelector('.pin-bubble');
+            if (bubble) bubble.textContent = arrived ? '🏁 着きました' : '到着';
+        });
+    }
+
+    function renderTurnPins() {
+        clearTurnPins();
+        if (!currentRoutePath) return;
+        syncArrivedPin();
+        const floor = String(window.currentFloor);
+        const view = window.KmRouteView;
+        if (!kmBeta('betaRouteSteps') || !view || !view.turnShortText) {
+            routeTurnList.filter((turn) => turn.floor === floor).forEach((turn) => {
+                const node = graphData.nodes[turn.id];
+                if (!node) return;
+                turnPinMarkers.push(guideMarker([node.y, node.x], 'km-turn-pin',
+                    `<span class="km-pin-chip km-turn" title="${escapeHtml(turn.phrase)}"><b aria-hidden="true">${escapeHtml(turn.arrow)}</b><span class="km-guide-text">${escapeHtml(turn.phrase)}</span></span>`));
+            });
+            return;
+        }
+        routeMoves.forEach((move, n) => {
+            if (move.kind !== 'turn' || String(move.floor) !== floor) return;
+            const turn = move.turn;
+            const node = graphData.nodes[turn.id];
+            if (!node) return;
+            if (n === routeTurnIndex) {
+                const landmark = view.clipLandmarkName(turn.landmarkName, 10);
+                turnPinMarkers.push(guideMarker([node.y, node.x], 'km-turn-pin is-current',
+                    `<span class="km-pin-chip km-turn km-turn-step" title="${escapeHtml(turn.phrase)}"><span class="km-turn-step-main">${escapeHtml(view.turnShortText(turn.turn))}</span>`
+                    + (landmark ? `<span class="km-turn-step-sub">${escapeHtml(landmark)}</span>` : '') + '</span>'));
+                return;
+            }
+            // ほかの手は番号の丸。押すとその手へ(印は押せるようにする。丸の外は地図に通す)
+            const marker = guideMarker([node.y, node.x], 'km-turn-pin km-turn-num',
+                `<span class="km-pin-chip km-turn-dot" title="${escapeHtml(`${n + 1}. ${turn.phrase}`)}">${n + 1}</span>`, null, true);
+            marker.on('click', () => goToRouteMove(n));
+            turnPinMarkers.push(marker);
+        });
+    }
+    window.addEventListener('km:beta-change', (event) => {
+        if (!(event.detail && Array.isArray(event.detail.keys) && event.detail.keys.includes('betaRouteSteps'))) return;
+        // 帯ごと書き直す(1 行目・残りの起点が変わる。アプリと同じ画面の前へ・次へも km:route-render で出し入れする。段 38-3)
+        renderRouteBar();
+        renderTurnPins();
+    });
 
     /** 案内中に濃く出す地点(経路の地点と目印)。前に付けた印は外す */
     let routeMarkedIds = new Set();
@@ -5332,12 +5610,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /** 地図の上の札(divIcon)。向き(度)があれば ↑ の矢印をその向きへ回す(style 属性は CSP で効かないので CSSOM で入れる) */
-    function guideMarker(latlng, className, html, heading) {
+    // interactive(段 37-4): Beta「経路を 1 手ずつ」の番号の丸だけ押せる(既定は押せない)
+    function guideMarker(latlng, className, html, heading, interactive) {
         const marker = L.marker(latlng, {
             icon: L.divIcon({ className: 'km-guide-pin ' + className, html: html, iconSize: null }),
             pane: 'kmRoutePins',
-            interactive: false,
-            keyboard: false,
+            interactive: interactive === true,
+            keyboard: interactive === true,
         }).addTo(window.map);
         const arrow = marker.getElement() && marker.getElement().querySelector('.km-guide-arrow');
         if (arrow) {
@@ -5360,11 +5639,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (routeStartPoi !== null) onRoute.add('poi:' + routeStartPoi);
         if (routeEndPoi !== null) onRoute.add('poi:' + routeEndPoi);
         routeTurnList.filter((turn) => turn.floor === floor).forEach((turn) => {
-            const node = graphData.nodes[turn.id];
             if (turn.landmarkId) onRoute.add(turn.landmarkId);
-            currentMarkers.push(guideMarker([node.y, node.x], 'km-turn-pin',
-                `<span class="km-pin-chip km-turn" title="${escapeHtml(turn.phrase)}"><b aria-hidden="true">${escapeHtml(turn.arrow)}</b><span class="km-guide-text">${escapeHtml(turn.phrase)}</span></span>`));
         });
+        // 曲がる所の札(段 37-4 から renderTurnPins。Beta「経路を 1 手ずつ」で短い札と番号の丸になる)
+        if (pathNodeIds === currentRoutePath) renderTurnPins();
+        else clearTurnPins();
         if (view && view.routeStairMarks) {
             const pathNodes = pathNodeIds.map((id) => Object.assign({ id: id }, graphData.nodes[id]));
             view.routeStairMarks(pathNodes, floor, floorLabelFor, Dijkstra.isElevator).forEach((mark) => {
@@ -5500,6 +5779,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         clearPendingEndpoint();   // 片方だけのときの仮の印(検証 #29)
         // 階を移って描き直すときは、帯をその階の区間に合わせる(段 9-1。「位置の更新」の代わり)
         if (pathNodeIds === currentRoutePath && syncRouteStepToFloor()) renderRouteBar();
+        // 今の手もその階の手に合わせる(段 37-4。Beta「経路を 1 手ずつ」)
+        if (pathNodeIds === currentRoutePath && syncRouteTurnToFloor()) renderRouteSteps();
         currentMarkers.forEach(m => window.map.removeLayer(m));
         currentMarkers = [];
         routeLineRuns = [];
@@ -5590,8 +5871,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                      * innerHTML で入れる。ここだけ escapeHtml を通しておらず、地点名に
                      * 仕込んだ HTML が経路を引いた人の画面へ出る状態だった(2026-09-14 の診断)。
                      */
+                    // 描き先は経路の線と同じ 1 画面ぶん広い SVG(段 37-6。既定の SVG だと画面の外から戻すまで丸だけ消えていた)
                     const marker = L.circleMarker([drawAt.y, drawAt.x], {
-                        radius: 6, color: '#e11d48', fillColor: '#f43f5e', fillOpacity: 1, pane: 'kmRouteLine',
+                        radius: 6, color: '#e11d48', fillColor: '#f43f5e', fillOpacity: 1, pane: 'kmRouteLine', renderer: routeLineRenderer,
                     }).bindTooltip(escapeHtml(node.alias || node.name)).addTo(window.map);
                     currentMarkers.push(marker);
                     pathBoundsGroup.addLayer(marker);
@@ -6162,9 +6444,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         document.body.classList.toggle('km-route-active', active);
         renderRouteFloors(active);
+        // 帯の上の前へ・次へ(段 37-4。Beta「経路を 1 手ずつ」。OFF・案内の終わりで隠す)
+        renderRouteSteps();
         // Beta「アプリと同じ画面」(段 36-3。Main/app-ui.js)が、詳細の下の経路の行・道順を書き直す合図
         window.dispatchEvent(new CustomEvent('km:route-render', { detail: { active: active } }));
-        if (!active) return;
+        if (!active) {
+            publishRouteCard(null);
+            return;
+        }
 
         const step = routeSteps[Math.min(routeStepIndex, routeSteps.length - 1)];
         const node = graphData.nodes[step.nodeId];
@@ -6173,8 +6460,11 @@ document.addEventListener('DOMContentLoaded', async () => {
          * 「階段に向かう」では、もう着いている所へ向かえと言うことになる。行き先の階を言う。
          */
         const standingThere = step.kind === 'transfer' && currentRoutePath && step.nodeId === currentRoutePath[0];
-        routeText.textContent = standingThere
-            ? `${routeNodeLabel(node)}から ${floorLabelFor(step.nextFloor)} へ`
+        const view = window.KmRouteView;
+        const headText = standingThere
+            ? (view && view.transferSignText
+                ? view.transferSignText(step.floor, step.nextFloor, routeNodeLabel(node), floorLabelFor(step.nextFloor), '')
+                : `${routeNodeLabel(node)}から ${floorLabelFor(step.nextFloor)} へ`)
             : `${step.kind === 'goal' ? goalLabel(node) : routeNodeLabel(node)}に向かう`;
         const where = floorLabelFor(step.floor);
         /*
@@ -6187,8 +6477,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         const prevStep = routeStepIndex > 0 ? routeSteps[routeStepIndex - 1] : null;
         const legFrom = prevStep ? stepIndexOf(prevStep) : -1;
         const turnsBefore = routeTurnList.filter((turn) => turn.index > legFrom && (stepAt < 0 || turn.index < stepAt));
-        const nextTurn = turnsBefore[0];
-        const turnHint = nextTurn ? `次: ${nextTurn.arrow} ${nextTurn.phrase}` : '';
+        // Beta「経路を 1 手ずつ」なら、今の手から先の最初の曲がる所(今の手が曲がる所ならそれ)。帯の前へ・次へと食い違わないように
+        const stepping = kmBeta('betaRouteSteps') && routeMoves.length > 0;
+        const moveAt = stepping ? routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)].index : -1;
+        const nextTurn = turnsBefore.find((turn) => turn.index >= moveAt);
+        /*
+         * 1 行目は「次の動き」(2026-12-12、段 38-3。利用者の文書の W-3・N-1。カーナビと同じく、次にすることを大きく)。
+         * 曲がる所があれば「↱ 講義室1を目印に右へ」、行き先(「○○に向かう」)は 2 行目の頭へ。曲がらずに着くなら今までどおり行き先
+         */
+        routeText.textContent = nextTurn ? `${nextTurn.arrow} ${nextTurn.phrase}` : headText;
+        const turnHint = nextTurn ? headText : '';
+        // 1 手ずつで今の手が到着なら、1 行目は「🏁 ○○に到着」(段 38-3。N-4)
+        const arrivedNow = stepping && routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)].kind === 'goal';
+        if (arrivedNow) routeText.textContent = routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)].text;
+        // 曲がる所の数は、1 手ずつなら今の手から先だけ
+        const turnsLeft = turnsBefore.filter((turn) => turn.index >= moveAt);
         // 経由地(段 9-3)がこの区間の中にあれば添える(区間は増やさない)
         // 経由地が 2 つ以上なら番号を付けて、この区間の中のものを全部(段 23-2。「経由 1: …」)
         const viaHint = (currentRoutePath ? routeViaIndexes : [])
@@ -6202,11 +6505,48 @@ document.addEventListener('DOMContentLoaded', async () => {
          *   - 目的地へ向かう区間は、着くまでの曲がる所の数を言う。曲がらずに着くときだけ「この先が目的地」
          */
         const counter = routeSteps.length > 1 ? `区間 ${routeStepIndex + 1}/${routeSteps.length}` : '';
-        const tail = step.kind === 'goal'
-            ? (turnsBefore.length > 0 ? `目的地まで曲がる所 ${turnsBefore.length} か所` : 'この先が目的地')
+        const tail = arrivedNow ? '' : step.kind === 'goal'
+            ? (turnsLeft.length > 0 ? `目的地まで曲がる所 ${turnsLeft.length} か所` : 'この先が目的地')
             : `着いたら ${floorLabelFor(step.nextFloor)} へ`;
+        /*
+         * 残りの距離と時間(段 38-3。N-2。「約 120 m・約 2 分」)。目的地までの長さ。Beta「経路を 1 手ずつ」なら今の手から、そうでなければこの区間の始まりから。
+         * 長さは道順の一行(routeInfo の meters)と同じく地図の座標 ÷ 10(KM_ROUTE_PX_PER_M)。宣言より前に呼ばれうるので値を書く
+         */
+        const remainFrom = stepping ? moveAt : Math.max(legFrom, 0);
+        const remain = routeRemainingText(remainFrom, 10);
         // 見取り図の通路で案内しているか(段 25-2。Beta)は最初の区間だけに添える
-        routeSub.textContent = [routeStepIndex === 0 ? routeModeNote : '', viaHint, turnHint, counter, where, tail].filter(Boolean).join(' · ');
+        routeSub.textContent = [routeStepIndex === 0 ? routeModeNote : '', turnHint, viaHint, remain ? `残り ${remain}` : '', counter, where, tail].filter(Boolean).join(' · ');
+        /*
+         * 経路の上の案内のカード(2026-12-13、段 38-5。利用者「段1に入れる」。Main/app-ui.js)。アプリと同じ画面では帯が隠れるので、
+         * 帯と**同じ文・同じ数え方**をカードに渡す(新しく数えない)。1 手ずつなら今の手の文と前へ・次へ、そうでなければ次の曲がる所と残りだけ
+         */
+        const nowMove = stepping ? routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)] : null;
+        publishRouteCard({
+            stepping: stepping,
+            index: stepping ? Math.min(routeTurnIndex, routeMoves.length - 1) : 0,
+            count: stepping ? routeMoves.length : 0,
+            arrived: arrivedNow,
+            text: nowMove ? nowMove.text : routeText.textContent,
+            sub: arrivedNow ? '' : [stepping ? '' : turnHint, remain ? `残り ${remain}` : ''].filter(Boolean).join(' · '),
+        });
+    }
+
+    /** 案内のカードの中身を覚えて知らせる(段 38-5)。null は経路なし。app-ui.js は kmAppUiApi.cardInfo() と km:route-card で読む */
+    // renderRouteBar は宣言より前に呼ばれうる(起動の早い所)ので let にしない(TDZ で落ちる)
+    var routeCardState = null;
+    function publishRouteCard(state) {
+        routeCardState = state;
+        window.dispatchEvent(new CustomEvent('km:route-card', { detail: { active: state !== null } }));
+    }
+
+    /** 経路の index 番目から終わりまでの「約 ○ m・約 ○ 分」(段 38-3)。地点が欠けていれば '' */
+    function routeRemainingText(fromIndex, pxPerMeter) {
+        const view = window.KmRouteView;
+        const path = currentRoutePath;
+        if (!view || !view.routeLengthFrom || !view.distanceTimeText || !path || !path.every((id) => graphData.nodes[id])) return '';
+        const floors = routeFloorsOf(path);
+        const points = path.map((id, i) => ({ x: Number(graphData.nodes[id].x), y: Number(graphData.nodes[id].y), floor: floors[i] }));
+        return view.distanceTimeText(view.routeLengthFrom(points, fromIndex) / pxPerMeter);
     }
 
     /*

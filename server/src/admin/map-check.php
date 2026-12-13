@@ -203,19 +203,27 @@ $sortByFloorName = static function (array $ids) use ($nodes, $floorLabels): arra
     return $ids;
 };
 $sections = [
-    ['届かない地点', 'どこからも経路が出ない行き先(検証 #28)。'
+    ['届かない地点', 'どこからも経路が出ない行き先です。'
         . ($autoPaths !== []
             ? '通路の網を置いた階(' . implode('・', array_map(static fn (string $f): string => $floorLabels[$f] ?? $f, array_keys($autoPaths))) . ')は網で数えます。網につながらない地点は「通路の網」で作り直すか、色分けの画像の入口の印・区画の色を見直してください。網の無い階は通路の線で数えます。'
             : '通路の網を置いていないので、通路の線で数えます(道ノードは非推奨です。「通路の網」で網を作って置くと網で数えます)。')
         . '階段・出入口の接続 ID のずれでも出ます。屋外の建物は、近くの出入口を選ぶと行き先にできます', $sortByFloorName($reach['unreachable'])],
     ['名前に改行が入っている', '札・検索・CSV で崩れます。1 行にしてください', $sortByFloorName(km_map_check_newline_names($nodes))],
-    ['名前に階が入っている', '階は地点の階で分かるので、名前からは外してください(検証 #15)', $sortByFloorName(km_map_check_floor_in_name($nodes))],
-    ['建物名の無い階段', '同じ階に同じ名前の階段がほかにもあり、「A階段」だけだとどれか分かりません(検証 #40。同じ階に 1 つだけなら階で見分けられるので出しません)。名前に建物名を入れてください(接続 ID は変えると階どうしがつながらなくなるので、同じ階段の全部の階で同じにする)', $sortByFloorName(km_map_check_stairs_without_building($nodes))],
-    ['英語の名前が小文字で始まる', '地図の英語の表示に出ます(検証 #25)。「地点の読み・別名・URL」で直してください', $sortByFloorName($englishCheck['lowercase'])],
-    ['英語の名前に階が入っている', '階は地点の階で分かるので、英語の名前からも外してください(再検証 #25「Men\'s Restroom, Bldg. 4 1F」)。「地点の読み・別名・URL」で直してください', $sortByFloorName($englishCheck['floorInName'])],
-    ['同じ階で英語の名前が同じ', '日本語では別の名前なのに、英語では同じ名前で、英語の一覧で 1 行にまとまります(再検証 #24「女WC1」「女WC2 第二体育館」)。英語の名前に 1・2 などを足してください', $sortByFloorName(array_merge([], ...$englishCheck['duplicates']))],
+    ['名前に階が入っている', '階は地点の階で分かるので、名前からは外してください', $sortByFloorName(km_map_check_floor_in_name($nodes))],
+    ['建物名の無い階段', '同じ階に同じ名前の階段がほかにもあり、「A階段」だけだとどれか分かりません(同じ階に 1 つだけなら階で見分けられるので出しません)。名前に建物名を入れてください(接続 ID は変えると階どうしがつながらなくなるので、同じ階段の全部の階で同じにする)', $sortByFloorName(km_map_check_stairs_without_building($nodes))],
+    ['英語の名前が小文字で始まる', '地図の英語の表示に出ます。「地点の読み・別名・URL」で直してください', $sortByFloorName($englishCheck['lowercase'])],
+    ['英語の名前に階が入っている', '階は地点の階で分かるので、英語の名前からも外してください(例「Men\'s Restroom, Bldg. 4 1F」)。「地点の読み・別名・URL」で直してください', $sortByFloorName($englishCheck['floorInName'])],
+    ['同じ階で英語の名前が同じ', '日本語では別の名前なのに、英語では同じ名前で、英語の一覧で 1 行にまとまります(例「女WC1」「女WC2 第二体育館」)。英語の名前に 1・2 などを足してください', $sortByFloorName(array_merge([], ...$englishCheck['duplicates']))],
 ];
 $duplicates = km_map_check_duplicates($nodes);
+// ダッシュボードの「今やること」に出す件数を残す(段 38-1。lib/map-check.php の KM_MAP_CHECK_LAST_SETTING)。開いて見たときだけ
+if ($dbError === null && isset($pdo) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    try {
+        km_map_check_last_write($pdo, km_map_check_issue_total($sections, $duplicates), time());
+    } catch (Throwable $exception) {
+        error_log('admin/map-check.php last count: ' . $exception->getMessage());
+    }
+}
 $editorLink = static fn (string $id): string => './map-editor.php?' . http_build_query(['node' => $id]);
 
 require __DIR__ . '/_inc/partials/head.php';
@@ -296,7 +304,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="card-header"><h3 class="card-title mb-0">地図での見せ方の CSV を取り込む</h3></div>
               <div class="card-body">
                 <?php if ($displayApplied !== null): ?>
-                  <div class="alert alert-success" role="status"><?= (int) $displayApplied ?> 地点の見せ方を書きました。アプリへ届けるには「アプリへ地図を配信する」で配信し直してください。</div>
+                  <div class="alert alert-success" role="status"><?= (int) $displayApplied ?> 地点の見せ方を書きました。アプリへ届けるには「地図の配信」で配信し直してください。</div>
                 <?php endif; ?>
                 <?php foreach ($displayErrors as $message): ?>
                   <div class="alert alert-danger" role="alert"><?= km_e($message) ?></div>
@@ -366,7 +374,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="card-body">
                     <ul class="mb-0">
                       <li>届かない地点: <strong><?= count($reach['unreachable']) ?></strong> 件(つながりの塊 <?= (int) $reach['groups'] ?> 個)・点検を外した地点 <?= count($reach['skipped']) ?> 件</li>
-                      <li>名前と階が同じ地点の組: <strong><?= count($duplicates) ?></strong> 組(検証 #26)</li>
+                      <li>名前と階が同じ地点の組: <strong><?= count($duplicates) ?></strong> 組</li>
                       <li>英語の名前が無い行き先: <strong><?= count($englishCheck['missing']) ?></strong> 件・小文字で始まる: <strong><?= count($englishCheck['lowercase']) ?></strong> 件・階が入る: <strong><?= count($englishCheck['floorInName']) ?></strong> 件・同じ階で同じ名前: <strong><?= count($englishCheck['duplicates']) ?></strong> 組</li>
                     </ul>
                   </div>
@@ -374,7 +382,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <div class="col-12 col-xl-6">
                 <div class="card mb-3">
-                  <div class="card-header"><h3 class="card-title mb-0">トイレの書き方(検証 #15)</h3></div>
+                  <div class="card-header"><h3 class="card-title mb-0">トイレの書き方</h3></div>
                   <div class="card-body">
                     <p class="text-body-secondary fs-7">部屋の名前の頭の書き方と数。どれか 1 つにそろえると、地図と検索で見分けやすくなります。</p>
                     <ul class="mb-2">
@@ -456,7 +464,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="card mb-3">
               <div class="card-header"><h3 class="card-title mb-0">名前と階が同じ地点 <span class="text-body-secondary fs-7">(<?= count($duplicates) ?> 組)</span></h3></div>
               <div class="card-body">
-                <p class="text-body-secondary fs-7">同じ階に同じ名前の地点が 2 つ以上あります(検証 #26「女WC 第二体育館」が 2 行)。本当に別の場所なら、名前に建物名や向きを足して見分けられるようにしてください(「出入り口」は建物名を入れる)。</p>
+                <p class="text-body-secondary fs-7">同じ階に同じ名前の地点が 2 つ以上あります(例「女WC 第二体育館」が 2 行)。本当に別の場所なら、名前に建物名や向きを足して見分けられるようにしてください(「出入り口」は建物名を入れる)。</p>
                 <?php if ($duplicates === []): ?>
                   <p class="mb-0 text-success"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>ありません</p>
                 <?php endif; ?>

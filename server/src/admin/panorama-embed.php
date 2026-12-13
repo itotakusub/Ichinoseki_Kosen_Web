@@ -23,7 +23,7 @@ $KM_PAGE = [
     'h1' => 'ストリートビューの特徴',
     'crumbs' => [
         ['key' => 'side.groupMap', 'text' => '地図'],
-        ['key' => 'page.mapSettings.h1', 'text' => '地図データ公開設定'],
+        ['key' => 'page.mapSettings.h1', 'text' => '地図の公開設定'],
         ['key' => '', 'text' => 'ストリートビューの特徴'],
     ],
 ];

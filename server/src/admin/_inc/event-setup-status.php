@@ -16,6 +16,46 @@ if (!defined('KM_ADMIN')) {
  * **有効なイベントだけ**(lib/map-events.php の km_map_event_overlay_for_app_build。開始前でも有効なら入る)。
  */
 
+/*
+ * 手順の理由のうち、数の入らない決まった文 → 管理画面の辞書のキー(2026-12-12、段 38-2。英語の画面で訳す)。
+ * 理由は km_event_setup_steps が日本語で組み立てる(check.php が文で試している)ので、文から引く。
+ * 数の入る文(「通行止め 3・…」など)はここに無く、英語の画面でも日本語のまま出す
+ */
+const KM_EVENT_SETUP_REASON_KEYS = [
+    'まだイベントを作っていません' => 'noEvent',
+    '開始と終了の日時を入れてください(終了が無いと、地図もアプリの配信も自動で終わりません)' => 'needDates',
+    '1 のあとで決めます' => 'afterStep1Decide',
+    '1 で日時を入れると、会期の中の予定を数えます' => 'afterStep1Count',
+    '会期の中に始まる予定がありません' => 'noSchedule',
+    'ポスター・広告を全部止めています' => 'postersAllStopped',
+    '屋台もポスター・広告もありません' => 'noStallsPosters',
+    '会期中は来場者の操作も記録する' => 'collectOn',
+    '会期中も来場者の操作は記録しない' => 'collectOff',
+    '錠があるのに合言葉がありません(地図の公開設定で決めてください)' => 'lockNoPassword',
+    '1 のあとで有効にします' => 'afterStep1Enable',
+    '有効・いま地図に出ています' => 'activeNow',
+    '会期は終わっています' => 'ended',
+    '有効・開始の時刻から地図に出ます' => 'enabledWaiting',
+    'まだ有効にしていません(アプリへ配る地図にも入りません)' => 'notEnabled',
+    '1 のあとで配ります' => 'afterStep1Deliver',
+    '会期は終わっています(イベント用の配信は「会期を終える」で止めます)' => 'endedRelease',
+    'アプリへまだ一度も配信していません(地図の配信の画面で最初の配信をしてください)' => 'neverDelivered',
+    '先に 8 で有効にしてください(有効なイベントだけが配る地図に入ります)' => 'enableFirst',
+    'ほかの会期が先に入ります(配る地図に入るのは一番早い会期だけです)' => 'otherEventFirst',
+    'イベント用の配信を止めています' => 'eventReleasePaused',
+    'Website の正本の配信を止めています' => 'mainReleasePaused',
+    'イベント用の配信の期限が切れています(配り直すと会期の終わりまでにします)' => 'eventReleaseExpired',
+    'イベント用の配信の期限が会期の終わりと違います(配り直すと合わせます)' => 'eventReleaseMismatch',
+    'Website の正本の配信の期限が切れています' => 'mainReleaseExpired',
+    '! はありません。控えは夜 2:40 に自動で取ります' => 'allClear',
+];
+
+/** 理由の文の辞書のキー(page.eventSetup.reason.*)。数の入る文は null。**純粋関数** */
+function km_event_setup_reason_key(string $reason): ?string
+{
+    $key = KM_EVENT_SETUP_REASON_KEYS[$reason] ?? null;
+    return $key === null ? null : 'page.eventSetup.reason.' . $key;
+}
 const KM_EVENT_SETUP_STEPS = [
     1 => '会期の日付と時間',
     2 => '地図に出すもの',
@@ -146,6 +186,100 @@ function km_event_setup_steps(array $f): array
     ksort($steps);
 
     return $steps;
+}
+
+/**
+ * 手順の印のための事実を DB と設定から集めて、印まで付ける(2026-12-11、段 37-5)。
+ *
+ * 以前は admin/event-setup.php の中にあった。ダッシュボードの「今やること」(admin/_inc/todo.php)も
+ * 同じ印を数えるので、ここへ移して **2 つの画面が同じ集め方を使う**(ずれると、片方だけ ! が出る)。
+ * **このファイルで DB を読むのはこの関数だけ**(ほかは純粋関数のまま。check.php が見本の事実で試す)。
+ * 呼ぶ側は km_map_events_ensure_tables を先に呼んでおく。
+ *
+ * @param array<string, mixed>|null $event 選んだイベント(km_map_events_all の 1 行)。無ければ null
+ * @param string $now DB の時刻
+ * @return array<string, mixed> steps(印)と、画面が並べて出す材料
+ */
+function km_event_setup_collect(PDO $pdo, ?array $event, string $now): array
+{
+    $lib = dirname(__DIR__, 2) . '/lib';
+    foreach (['map-events', 'event-schedule', 'stalls', 'posters', 'notices', 'map-switches', 'test-mode', 'map-access', 'app-map'] as $name) {
+        require_once $lib . '/' . $name . '.php';
+    }
+
+    $schedule = km_event_schedule_all($pdo);
+    $inWindow = $event === null || ($event['startsAt'] ?? null) === null || ($event['endsAt'] ?? null) === null
+        ? []
+        : array_values(array_filter($schedule, static fn (array $s): bool => $s['startsAt'] >= (string) $event['startsAt'] && $s['startsAt'] < (string) $event['endsAt']));
+    $stalls = array_values(array_filter(km_stalls_all($pdo), static fn (array $s): bool => !$s['revoked']));
+    $posters = km_posters_all($pdo);
+    $posterMode = km_poster_mode($pdo);
+    $switches = km_map_switches($pdo);
+    $publishedNotices = array_values(array_filter(km_notices_all($pdo), static fn (array $n): bool => $n['isPublished']));
+    $currentNotices = km_notices_current(date('Y-m-d'), $publishedNotices);
+    $eventCollect = km_event_collect_enabled($pdo);
+    $access = km_map_access_config();
+    $accessPath = km_map_access_config_path();
+    $accessWritable = is_file($accessPath) ? is_writable($accessPath) : is_writable(dirname($accessPath));
+    $appConfig = km_app_map_config();
+    $releases = [];
+    foreach (km_app_map_release_status($appConfig) as $release) {
+        $releases[$release['slug']] = $release + ['paused' => km_app_map_is_paused((array) ($appConfig['maps'][$release['slug']] ?? []))];
+    }
+    $appWindow = km_map_event_overlay_for_app($pdo);
+    $appWindowIds = array_map(static fn (array $e): int => (int) $e['id'], $appWindow['overlay']['events'] ?? []);
+
+    $steps = km_event_setup_steps([
+        'event' => $event,
+        'now' => $now,
+        'scheduleInWindow' => count($inWindow),
+        'schedulePublic' => count(array_filter($inWindow, static fn (array $s): bool => $s['isPublic'])),
+        'stalls' => count($stalls),
+        'posters' => count($posters),
+        'postersOn' => count(array_filter($posters, static fn (array $p): bool => $p['isEnabled'])),
+        'posterMode' => $posterMode,
+        'tutorial' => $switches['tutorial'],
+        'notices' => $switches['notices'],
+        'noticesCurrent' => count($currentNotices),
+        'eventCollect' => $eventCollect,
+        'access' => ['mode' => $access['mode'], 'mapMode' => $access['mapMode'], 'hasPassword' => $access['passwordHash'] !== null, 'eventOpensMap' => $access['eventOpensMap']],
+        'releases' => $releases,
+        'appWindowIds' => $appWindowIds,
+    ]);
+
+    return [
+        'steps' => $steps,
+        'inWindow' => $inWindow,
+        'stalls' => $stalls,
+        'posters' => $posters,
+        'posterMode' => $posterMode,
+        'switches' => $switches,
+        'currentNotices' => $currentNotices,
+        'eventCollect' => $eventCollect,
+        'access' => $access,
+        'accessWritable' => $accessWritable,
+        'releases' => $releases,
+        'appWindow' => $appWindow,
+    ];
+}
+
+/**
+ * 手順のうち「!」の番号(10 の「最終確認」は 1〜9 のまとめなので数えない)。ダッシュボードの「今やること」が使う。
+ *
+ * @param array<int, array{title:string, state:string, reason:string}> $steps
+ * @return list<int>
+ */
+function km_event_setup_warn_steps(array $steps): array
+{
+    $out = [];
+    foreach ($steps as $n => $step) {
+        if ($n !== 10 && ($step['state'] ?? '') === 'warn') {
+            $out[] = (int) $n;
+        }
+    }
+    sort($out);
+
+    return $out;
 }
 
 /** 「11/03 09:00 〜 11/04 17:00」 */

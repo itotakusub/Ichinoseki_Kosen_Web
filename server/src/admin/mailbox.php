@@ -11,12 +11,12 @@ require_once dirname(__DIR__) . '/lib/admin-log.php';
 $KM_PAGE = [
     'nav' => 'mailbox',
     'titleKey' => 'page.mailbox.title',
-    'title' => 'メール | KosenMap 管理',
+    'title' => '受信箱 | KosenMap 管理',
     'h1Key' => 'page.mailbox.h1',
-    'h1' => 'メール',
+    'h1' => '受信箱',
     'crumbs' => [
         ['key' => 'side.groupPeople', 'text' => '人'],
-        ['key' => 'page.mailbox.h1', 'text' => 'メール'],
+        ['key' => 'page.mailbox.h1', 'text' => '受信箱'],
     ],
 ];
 
@@ -205,7 +205,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     </span>
                                   </button>
                                 </form>
-                                <form method="post" class="d-inline km-mail-delete-form">
+                                <form method="post" class="d-inline km-mail-delete-form" data-km-confirm="この問い合わせを削除しますか?" data-km-confirm-i18n="page.mailbox.confirmDelete">
                                   <?= km_csrf_field() ?>
                                   <input type="hidden" name="action" value="delete" />
                                   <input type="hidden" name="id" value="<?= $mid ?>" />
@@ -248,15 +248,5 @@ require __DIR__ . '/_inc/partials/page-header.php';
         </div>
         <!--end::App Content-->
 
-        <script<?= km_csp_nonce_attr() ?>>
-          (() => {
-            document.querySelectorAll('.km-mail-delete-form').forEach((form) => {
-              form.addEventListener('submit', (event) => {
-                if (!window.confirm(window.KmI18n ? window.KmI18n.t('page.mailbox.confirmDelete') : 'delete?')) {
-                  event.preventDefault();
-                }
-              });
-            });
-          })();
-        </script>
+        <?php // 削除の確かめはフォームの data-km-confirm(共通の受け手。_inc/partials/scripts.php。段 38-1) ?>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

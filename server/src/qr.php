@@ -67,7 +67,7 @@ function km_qr_e(?string $value): string
     <header class="km-doc-header">
         <h1>リンク集</h1>
         <nav class="km-doc-nav">
-            <a href="/" class="km-doc-link">地図を開く</a>
+            <a href="/" class="km-doc-link">地図へ戻る</a>
         </nav>
     </header>
 

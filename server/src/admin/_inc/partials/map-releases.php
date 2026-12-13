@@ -321,7 +321,9 @@ if (!defined('KM_ADMIN')) {
                               <span data-i18n="page.downloads.mapReleaseResume">配信を再開する</span>
                             </button>
                           <?php else: ?>
-                            <button type="submit" name="map_action" value="pause" class="btn btn-outline-secondary btn-sm">
+                            <button type="submit" name="map_action" value="pause" class="btn btn-outline-secondary btn-sm"
+                                    data-km-confirm="この地図の配信を停止しますか?(新しくコードを入れた端末が地図を受け取れなくなります。もう受け取った端末の地図は消えません)"
+                                    data-km-confirm-i18n="page.downloads.mapReleasePauseConfirm">
                               <i class="bi bi-pause-fill me-1" aria-hidden="true"></i>
                               <span data-i18n="page.downloads.mapReleasePause">配信を停止する</span>
                             </button>
@@ -404,10 +406,10 @@ if (!defined('KM_ADMIN')) {
                     <div class="alert alert-warning fs-7 mt-3 mb-0" role="alert">
                       <strong data-i18n="page.downloads.mapReleaseRenew">更新するには</strong>
                       <p class="mb-1 mt-2" data-i18n="page.downloads.mapReleaseRenewHint">
-                        「アプリへ地図を配信する」の画面で、期限を選び直して配信し直してください(アクセスコードは据え置き)。
+                        「地図の配信」の画面で、期限を選び直して配信し直してください(アクセスコードは据え置き)。
                       </p>
                       <a class="btn btn-sm btn-outline-dark" href="#republish-top" data-i18n="page.downloads.mapReleaseRenewLink">
-                        アプリへ地図を配信する
+                        地図の配信
                       </a>
                     </div>
                   <?php endif; ?>

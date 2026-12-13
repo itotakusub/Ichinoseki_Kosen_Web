@@ -238,15 +238,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="row g-4">
                     <div class="col-12 col-xl-6">
                       <h3 class="km-tm-subtitle" data-i18n="page.taskmgr.hostTitle">ホスト</h3>
+                      <div class="table-responsive">
                       <table class="table table-sm mb-0 km-tm-table">
                         <tbody data-km-tm="hostTable"></tbody>
                       </table>
+                      </div>
                     </div>
                     <div class="col-12 col-xl-6">
                       <h3 class="km-tm-subtitle" data-i18n="page.taskmgr.apacheTitle">Apache(web コンテナ)</h3>
+                      <div class="table-responsive">
                       <table class="table table-sm mb-0 km-tm-table">
                         <tbody data-km-tm="apache"></tbody>
                       </table>
+                      </div>
                     </div>
                   </div>
                 </section>

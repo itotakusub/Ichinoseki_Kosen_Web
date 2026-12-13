@@ -18,7 +18,7 @@ declare(strict_types=1);
  *    admin/map-settings.php から制御できるようにするため)
  *
  * フェーズ4での追加:
- *  - 管理者ログイン・一般ログインの入口ボタン(Logto)。/admin/ と同じ sign-in.php を使う
+ *  - ログインの入口ボタン(Logto)と、小さな「管理画面からログイン」。/admin/ と同じ sign-in.php を使う(2026-12-11 に 1 つに)
  *  - APK ダウンロード導線と、教職員氏名を解除するパスワード入力 UI
  *    (証明書の導線は 1.0.5 で外した。下の info-panel を参照)
  */
@@ -414,7 +414,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     : null;
 ?>
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-km-app-ui>
 
 <head>
     <meta charset="UTF-8">
@@ -530,13 +530,11 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     </style>
     <?php
     /*
-     * Beta「検索・経路案内の画面をアプリと同じにする」(2026-12-10、段 36-3。Main/app-ui.js)。表示調整の保存(map-style.js の km-map-tuning-v1)を
-     * **描く前に**見て <html data-km-app-ui> を付ける(app.js が読み終わるまでいつもの画面が一瞬出ないように)。切り替えは app.js の syncAppUi
+     * 「アプリと同じ画面」(2026-12-10 に Beta で足し(段 36-3)、2026-12-13 の段 38-5 で正式に。利用者「正式にする」)。
+     * 印 <html data-km-app-ui> は上の <html> にいつも付く(描く前から付くので、いつもの画面が一瞬出ることも無い)。
+     * 地図編集(window.isAdmin)では app.js の syncAppUi が外す。戻すときは <html> の印を外せば、全員がいつもの画面に戻る
      */
     ?>
-    <script<?= km_csp_nonce_attr() ?>>
-        try { if (JSON.parse(window.localStorage.getItem('km-map-tuning-v1') || '{}').betaAppUi === true) document.documentElement.setAttribute('data-km-app-ui', ''); } catch (e) { /* 読めなければいつもの画面 */ }
-    </script>
     <?php // 配備のあとに「ページを更新してください」と出す(2026-11-02。lib/release.php・Main/release-watch.js) ?>
     <?= km_release_tags() ?>
 </head>
@@ -592,6 +590,15 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                                 <?php // サインインの期限が切れ、取り直せなかった教職員(W-50)。黙って氏名を消さず、理由を出す ?>
                                 <span class="user-chip" role="status">教職員の表示を出すには、サインインし直してください</span>
                             <?php endif; ?>
+                            <?php if ($kmTestMode === null): ?>
+                                <?php
+                                // 「管理画面へ」(2026-12-11、段 37-3。利用者「ログイン済みでも、管理画面へを追加する」)。
+                                // **書ける管理者にだけ出す。** 地図の表示のたびに Logto へ尋ねない(段 36-1 と同じ理由)ので、サーバーでは隠して置き、
+                                // Main/route-debug.js が今もしている api/route-report.php の state(書ける管理者か)が true のときだけ hidden を外す。
+                                // 管理画面は別のオリジンで Cookie も別なので、向こうで初めて開くときはサインインがもう一度要ることがある
+                                ?>
+                                <a href="<?= km_home_e(km_site_admin_origin()) ?>/admin/" class="secondary-btn km-admin-link" data-km-admin-link hidden>管理画面へ</a>
+                            <?php endif; ?>
                             <?php if ($kmTestMode !== null): ?>
                                 <?php
                                 // **展示の PC では来場者に押させない**(2026-10-19)。閉じた欄の中に、係の人の合言葉の欄を置く。
@@ -617,21 +624,22 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                             <?php endif; ?>
                         <?php else: ?>
                             <?php
-                            // **管理画面のオリジン(admin.ito4.jp)でサインインさせる**(2026-09-17)。公開側でサインインしてから
-                            // /admin/ へ移ると、セッションの Cookie はホスト名ごとなので管理用のホストでもう一度サインインが要った。
-                            // 別オリジンにしていなければ km_site_admin_origin() は公開側と同じ
+                            // **ログインは 1 つ**(2026-12-11、段 37-3。利用者の文書「Website UI 改善案」の案 5)。
+                            // それまでは「管理者ログイン」と「一般ログイン」が同じ大きさで並び、教職員が管理者ログインを選んで
+                            // 地図に教員室が出なかった(11-18)。地図に入るのはこの「ログイン」(教職員もこちら)
                             ?>
-                            <a href="<?= km_home_e(km_site_admin_origin()) ?>/sign-in.php?mode=signIn&return=<?= km_home_e(rawurlencode('/admin/')) ?>" class="secondary-btn login-btn">
-                                管理者ログイン
-                            </a>
                             <a href="/sign-in.php?mode=signIn&return=<?= km_home_e(rawurlencode('/')) ?>" class="secondary-btn login-btn">
-                                一般ログイン
+                                ログイン
                             </a>
                             <?php
-                            // 2026-11-19: 管理者ログインで入っても地図(このホスト)にはサインインしない(Cookie はホスト名ごと)。
-                            // 承認された教職員が管理者ログインで入り、地図に教員室が出なかった(11-18)
+                            // 管理画面の入口は下に小さく。**管理画面のオリジン(admin.ito4.jp)でサインインさせる**(2026-09-17)。公開側でサインインしてから
+                            // /admin/ へ移ると、セッションの Cookie はホスト名ごとなので管理用のホストでもう一度サインインが要った。
+                            // 別オリジンにしていなければ km_site_admin_origin() は公開側と同じ。
+                            // 2026-11-19: 管理画面からのログインでは地図(このホスト)にはサインインしない(Cookie はホスト名ごと)。
+                            // 文は文字の節ごとに訳す(Main/i18n.js)ので、リンクと案内は別の要素にする
                             ?>
-                            <p class="km-auth-note">管理者ログインは管理画面だけに入ります。地図で教職員の情報を見るには一般ログインを使ってください。</p>
+                            <a href="<?= km_home_e(km_site_admin_origin()) ?>/sign-in.php?mode=signIn&return=<?= km_home_e(rawurlencode('/admin/')) ?>" class="km-auth-admin-link">管理画面からログイン</a>
+                            <p class="km-auth-note">管理画面からのログインは管理画面だけに入ります。地図で教職員の情報を見るには、上の「ログイン」を使ってください。</p>
                         <?php endif; ?>
                     </div>
         <?php
@@ -967,6 +975,18 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
         <div class="km-route-dock">
         <?php /* 経路が使う階(2026-10-24、利用者の指示「ルートを設定したときに、使用する階を常時表示」)。中身は Main/app.js の renderRouteFloors */ ?>
         <div id="km-route-floors" class="km-route-floors" role="group" aria-label="この経路が使う階" hidden></div>
+        <?php
+        /*
+         * 経路を 1 手ずつ(2026-12-11、段 37-4。Beta「経路を 1 手ずつ」。利用者の文書「Website UI 改善案」の案 7+1)。
+         * 手 = 曲がる所・乗り継ぎ・到着(道順の一覧と同じ並び)。前へ・次へでその手の所へ寄せる(別の階ならその階へ)。
+         * Beta が OFF なら出さない。中身と動きは Main/app.js の renderRouteSteps・goToRouteMove
+         */
+        ?>
+        <div id="km-route-steps" class="km-route-steps" role="group" aria-label="経路を 1 手ずつ" hidden>
+            <button type="button" class="km-route-steps-btn" data-km-route-step="-1" aria-label="前の手">‹ 前へ</button>
+            <span class="km-route-steps-now" aria-live="polite"><span class="km-route-steps-count"></span><span class="km-route-steps-text"></span></span>
+            <button type="button" class="km-route-steps-btn" data-km-route-step="1" aria-label="次の手">次へ ›</button>
+        </div>
         <div id="km-route-bar" class="km-route-bar" role="region" aria-label="ルート案内" hidden>
             <button id="km-route-close" type="button" class="km-route-close" title="案内をやめる(経路を消す)"><span aria-hidden="true">&times;</span><span class="km-route-close-text">案内をやめる</span></button>
             <button id="km-route-target" type="button" class="km-route-target" title="行き先を地図の真ん中に出す">
@@ -1379,7 +1399,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <?php // 塗った区画を押して地点を選ぶ判定(2026-12-10、段 36-2。app.js の pickAreaAt が使う。app.js より前) ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/area-pick.js')) ?>"></script>
     <script defer src="<?= km_home_e(km_public_asset('Main/app.js')) ?>"></script>
-    <?php // Beta「検索・経路案内の画面をアプリと同じにする」(2026-12-10、段 36-3)。app.js の kmEntryApi・kmAppUiApi を使うので app.js の後 ?>
+    <?php // 「アプリと同じ画面」(2026-12-10 に Beta で足し(段 36-3)、段 38-5 で正式に)。app.js の kmEntryApi・kmAppUiApi を使うので app.js の後 ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/app-ui.js')) ?>"></script>
     <?php
     /*

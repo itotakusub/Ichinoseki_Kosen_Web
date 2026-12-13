@@ -356,6 +356,120 @@
     }
 
     /*
+     * ======== 経路を 1 手ずつ ========(2026-12-11、段 37-4。Beta「経路を 1 手ずつ」。利用者の文書「Website UI 改善案」の案 7+1)
+     * 地図の札は短く(「↱ 右へ」と目印の名前の 2 行目)。帯・道順の一覧・アプリの文は今の turnPhrase のまま
+     */
+
+    /** 札に出す短い文。「↱ 右へ」「↩ 引き返す」。知らない向きは '' */
+    function turnShortText(turn) {
+        const words = TURN_SHORT[turn];
+        if (!words) return '';
+        return (TURN_ARROWS[turn] ? TURN_ARROWS[turn] + ' ' : '') + words;
+    }
+
+    /** 目印の名前を max 字(既定 10)までに切る。長ければ max - 1 字と「…」。字は見た目の 1 字で数える(絵文字を割らない) */
+    function clipLandmarkName(name, max) {
+        const limit = typeof max === 'number' && max >= 2 ? Math.floor(max) : 10;
+        const chars = Array.from(String(name || '').trim());
+        if (chars.length <= limit) return chars.join('');
+        return chars.slice(0, limit - 1).join('') + '…';
+    }
+
+    /**
+     * 手(曲がる所・乗り継ぎ・到着)を経路の順に並べる。同じ地点なら 曲がる所 → 乗り継ぎ → 到着 の順(道順の一覧と同じ)。
+     * moves は [{index, kind: 'turn' | 'transfer' | 'goal', …}]。元の並びは変えずに新しい配列を返す
+     */
+    function orderRouteMoves(moves) {
+        const rank = { turn: 0, transfer: 1, goal: 2 };
+        return (Array.isArray(moves) ? moves : [])
+            .filter(function (m) { return m && typeof m.index === 'number' && Number.isFinite(m.index); })
+            .map(function (m, i) { return { m: m, i: i }; })
+            .sort(function (a, b) {
+                return a.m.index - b.m.index || (rank[a.m.kind] || 0) - (rank[b.m.kind] || 0) || a.i - b.i;
+            })
+            .map(function (x) { return x.m; });
+    }
+
+    /** 前へ・次へで動いた先の番号(0 〜 count - 1 に収める)。手が無ければ 0 */
+    function stepMoveIndex(current, delta, count) {
+        if (!(count > 0)) return 0;
+        const now = Number.isFinite(current) ? Math.floor(current) : 0;
+        return Math.min(count - 1, Math.max(0, now + (Number.isFinite(delta) ? Math.trunc(delta) : 0)));
+    }
+
+    /*
+     * ======== 残りの距離と時間・方面看板・着いたら・今いる建物 ========
+     * (2026-12-12、段 38-3。利用者の文書「カーナビ参考_UI提案」の N-2〜N-4 と「Web版_実機確認」の目印)
+     */
+
+    /** 歩く速さの目安(m/分)。80 m = 1 分 */
+    const WALK_METERS_PER_MINUTE = 80;
+
+    /**
+     * points[from] から終わりまでの長さ(地図の座標のまま)。階が変わる所(階段・出入口の乗り継ぎ)の間は数えない。
+     * points は [{x, y, floor}]。from が範囲の外・数でなければ頭から
+     */
+    function routeLengthFrom(points, from) {
+        const list = Array.isArray(points) ? points : [];
+        const start = Number.isFinite(Number(from)) ? Math.max(0, Math.floor(Number(from))) : 0;
+        let total = 0;
+        for (let i = start + 1; i < list.length; i++) {
+            const a = list[i - 1];
+            const b = list[i];
+            if (!a || !b || String(a.floor) !== String(b.floor)) continue;
+            const d = Math.hypot(Number(b.x) - Number(a.x), Number(b.y) - Number(a.y));
+            if (Number.isFinite(d)) total += d;
+        }
+        return total;
+    }
+
+    /**
+     * 「約 120 m・約 2 分」。m は 1 の位で丸める。時間は 80 m = 1 分で切り上げ、80 m までは「1 分以内」。
+     * 1 m 未満・数でなければ ''(もう着いている)
+     */
+    function distanceTimeText(meters) {
+        const m = Number(meters);
+        if (!Number.isFinite(m) || m < 1) return '';
+        const rounded = Math.round(m);
+        const time = m <= WALK_METERS_PER_MINUTE ? '1 分以内' : '約 ' + Math.ceil(m / WALK_METERS_PER_MINUTE) + ' 分';
+        return '約 ' + rounded + ' m・' + time;
+    }
+
+    /**
+     * 乗り継ぎの方面看板(N-3)。「▲ 階段 A から 3F へ(講義室1 方面)」。
+     * ▲▼ は屋内の階の数で決める(外・建物の階をまたぐときは →)。placeLabel は乗り継ぐ所の名前、
+     * toward は次の階で最初に向かう所の名前(どちらも無ければ付けない)
+     */
+    function transferSignText(fromFloor, toFloor, placeLabel, toLabel, toward) {
+        const a = floorNumber(fromFloor);
+        const b = floorNumber(toFloor);
+        const arrow = a !== null && b !== null && a !== b ? (b > a ? '▲' : '▼') : '→';
+        const place = String(placeLabel || '').trim();
+        const name = String(toward || '').trim();
+        return arrow + ' ' + (place ? place + 'から ' : '') + String(toLabel || '').trim() + ' へ' + (name ? '(' + name + ' 方面)' : '');
+    }
+
+    /** 到着の手の文(N-4)。「🏁 講義室1に到着」 */
+    function arrivalText(goalName) {
+        return '🏁 ' + String(goalName || '目的地').trim() + 'に到着';
+    }
+
+    /**
+     * 建物の名前 name が、nodes(同じ階で続けて通る地点)の建物か。副題が name・名前が「name …」「… name」なら、その建物の中を通っている。
+     * 「専攻科・教育棟の中で専攻科・教育棟を目印に左へ」を出さないため(目印の候補から外す)。name が空なら false
+     */
+    function landmarkIsCurrentBuilding(name, nodes) {
+        const target = String(name || '').trim();
+        if (target === '') return false;
+        return (Array.isArray(nodes) ? nodes : []).some(function (node) {
+            if (!node) return false;
+            if (String(node.subtitle || '').trim() === target) return true;
+            const own = String(node.nameJa || node.name || '').trim();
+            return own !== target && (own.startsWith(target + ' ') || own.endsWith(' ' + target));
+        });
+    }
+
+    /*
      * ======== 階段の上り・下り ========(2026-10-30、振り返りのフェーズ 3 の 3。アプリの StairGuide.kt と同じ)
      */
 
@@ -534,6 +648,15 @@
         routeNodeFloors: routeNodeFloors,
         turnPhrase: turnPhrase,
         turnArrow: turnArrow,
+        turnShortText: turnShortText,
+        clipLandmarkName: clipLandmarkName,
+        orderRouteMoves: orderRouteMoves,
+        stepMoveIndex: stepMoveIndex,
+        routeLengthFrom: routeLengthFrom,
+        distanceTimeText: distanceTimeText,
+        transferSignText: transferSignText,
+        arrivalText: arrivalText,
+        landmarkIsCurrentBuilding: landmarkIsCurrentBuilding,
         floorNumber: floorNumber,
         floorRangeLabel: floorRangeLabel,
         stairReach: stairReach,

@@ -200,46 +200,22 @@ try {
         return [$rank($a), (string) ($a['startsAt'] ?? '')] <=> [$rank($b), (string) ($b['startsAt'] ?? '')];
     });
 
-    $schedule = km_event_schedule_all($pdo);
-    $inWindow = $event === null || ($event['startsAt'] ?? null) === null || ($event['endsAt'] ?? null) === null
-        ? []
-        : array_values(array_filter($schedule, static fn (array $s): bool => $s['startsAt'] >= (string) $event['startsAt'] && $s['startsAt'] < (string) $event['endsAt']));
-    $stalls = array_values(array_filter(km_stalls_all($pdo), static fn (array $s): bool => !$s['revoked']));
-    $posters = km_posters_all($pdo);
-    $posterMode = km_poster_mode($pdo);
-    $switches = km_map_switches($pdo);
-    $publishedNotices = array_values(array_filter(km_notices_all($pdo), static fn (array $n): bool => $n['isPublished']));
-    $currentNotices = km_notices_current(date('Y-m-d'), $publishedNotices);
-    $eventCollect = km_event_collect_enabled($pdo);
-    $access = km_map_access_config();
-    $accessPath = km_map_access_config_path();
-    $accessWritable = is_file($accessPath) ? is_writable($accessPath) : is_writable(dirname($accessPath));
-    $appConfig = km_app_map_config();
-    $releases = [];
-    foreach (km_app_map_release_status($appConfig) as $release) {
-        $releases[$release['slug']] = $release + ['paused' => km_app_map_is_paused((array) ($appConfig['maps'][$release['slug']] ?? []))];
-    }
-    $appWindow = km_map_event_overlay_for_app($pdo);
-    $appWindowIds = array_map(static fn (array $e): int => (int) $e['id'], $appWindow['overlay']['events'] ?? []);
-    $archivePreview = km_poster_archive_preview($pdo);
-
-    $steps = km_event_setup_steps([
-        'event' => $event,
-        'now' => $now,
-        'scheduleInWindow' => count($inWindow),
-        'schedulePublic' => count(array_filter($inWindow, static fn (array $s): bool => $s['isPublic'])),
-        'stalls' => count($stalls),
-        'posters' => count($posters),
-        'postersOn' => count(array_filter($posters, static fn (array $p): bool => $p['isEnabled'])),
+    // 事実の集め方はダッシュボードの「今やること」と同じ関数(2026-12-11、段 37-5。_inc/event-setup-status.php)
+    [
+        'steps' => $steps,
+        'inWindow' => $inWindow,
+        'stalls' => $stalls,
+        'posters' => $posters,
         'posterMode' => $posterMode,
-        'tutorial' => $switches['tutorial'],
-        'notices' => $switches['notices'],
-        'noticesCurrent' => count($currentNotices),
+        'switches' => $switches,
+        'currentNotices' => $currentNotices,
         'eventCollect' => $eventCollect,
-        'access' => ['mode' => $access['mode'], 'mapMode' => $access['mapMode'], 'hasPassword' => $access['passwordHash'] !== null, 'eventOpensMap' => $access['eventOpensMap']],
+        'access' => $access,
+        'accessWritable' => $accessWritable,
         'releases' => $releases,
-        'appWindowIds' => $appWindowIds,
-    ]);
+        'appWindow' => $appWindow,
+    ] = km_event_setup_collect($pdo, $event, $now);
+    $archivePreview = km_poster_archive_preview($pdo);
 } catch (Throwable $exception) {
     error_log('event-setup.php: ' . $exception->getMessage());
     $dbError = km_admin_error_message($exception, 'データベースに接続できませんでした。');
@@ -277,9 +253,9 @@ $notice = match ((string) ($_GET['saved'] ?? '')) {
 };
 
 $stateBadge = static fn (string $state): string => match ($state) {
-    'ok' => '<span class="badge text-bg-success km-setup-mark" title="済み">✓</span>',
-    'warn' => '<span class="badge text-bg-warning km-setup-mark" title="足りない">!</span>',
-    default => '<span class="badge bg-body-secondary text-body-secondary border km-setup-mark" title="任意">―</span>',
+    'ok' => '<span class="badge text-bg-success km-setup-mark" title="済み" data-i18n-attr="title:page.eventSetup.markOk">✓</span>',
+    'warn' => '<span class="badge text-bg-warning km-setup-mark" title="足りない" data-i18n-attr="title:page.eventSetup.markWarn">!</span>',
+    default => '<span class="badge bg-body-secondary text-body-secondary border km-setup-mark" title="任意" data-i18n-attr="title:page.eventSetup.markOptional">―</span>',
 };
 $dt = static fn (?string $value): string => $value === null || $value === '' ? '' : str_replace(' ', 'T', substr($value, 0, 16));
 $short = static fn (?string $value): string => $value === null || $value === '' ? '—' : substr($value, 0, 16);
@@ -312,7 +288,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
           <div class="container-fluid">
 
             <?php if ($notice !== null): ?>
-              <div class="alert alert-success" role="alert"><?= km_e($notice) ?></div>
+              <?php // 知らせは辞書のキーでも出す(段 38-2。数の入る bulk・republished・finished は日本語のまま) ?>
+              <div class="alert alert-success" role="alert"<?= in_array((string) ($_GET['saved'] ?? ''), ['created', 'saved', 'enabled', 'disabled'], true) ? ' data-i18n="page.eventSetup.saved.' . km_e((string) $_GET['saved']) . '"' : '' ?>><?= km_e($notice) ?></div>
             <?php endif; ?>
             <?php foreach ($errors as $error): ?>
               <div class="alert alert-danger" role="alert"><?= km_e($error) ?></div>
@@ -321,7 +298,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="alert alert-warning" role="alert"><?= km_e($dbError) ?></div>
             <?php endif; ?>
             <?php if (!$canWrite): ?>
-              <div class="alert alert-info" role="alert">書き込みの権限が無いので、見るだけです。</div>
+              <div class="alert alert-info" role="alert" data-i18n="page.eventSetup.readOnly">書き込みの権限が無いので、見るだけです。</div>
             <?php endif; ?>
 
             <?php // ---- どのイベントか ---- ?>
@@ -329,9 +306,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="card-body d-flex flex-wrap align-items-end gap-2">
                 <form method="get" class="d-flex flex-wrap align-items-end gap-2 me-auto">
                   <div>
-                    <label class="form-label mb-1" for="km-setup-event">準備するイベント</label>
+                    <label class="form-label mb-1" for="km-setup-event" data-i18n="page.eventSetup.pickEvent">準備するイベント</label>
                     <select class="form-select" id="km-setup-event" name="event">
-                      <option value="new" <?= $event === null ? 'selected' : '' ?>>(新しく作る)</option>
+                      <option value="new" <?= $event === null ? 'selected' : '' ?> data-i18n="page.eventSetup.newEvent">(新しく作る)</option>
                       <?php foreach ($events as $row): ?>
                         <option value="<?= (int) $row['id'] ?>" <?= $event !== null && $row['id'] === $event['id'] ? 'selected' : '' ?>>
                           <?= km_e($row['name']) ?>(<?= km_e($short($row['startsAt'] ?? null)) ?> 〜 <?= km_e($short($row['endsAt'] ?? null)) ?>)<?= $row['isActive'] ? ' ・開催中' : '' ?>
@@ -339,16 +316,16 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php endforeach; ?>
                     </select>
                   </div>
-                  <button type="submit" class="btn btn-outline-primary">開く</button>
+                  <button type="submit" class="btn btn-outline-primary" data-i18n="page.eventSetup.open">開く</button>
                 </form>
-                <a class="btn btn-outline-secondary btn-sm" href="./map-events.php">イベントモードの一覧</a>
+                <a class="btn btn-outline-secondary btn-sm" href="./map-events.php" data-i18n="page.eventSetup.eventList">イベントモードの一覧</a>
               </div>
             </div>
 
             <div class="row g-4 mb-4" id="km-setup-step">
               <?php // ---- 左: 手順 ---- ?>
               <div class="col-12 col-lg-4 col-xxl-3">
-                <nav class="list-group km-setup-steps" aria-label="セットアップの手順">
+                <nav class="list-group km-setup-steps" aria-label="セットアップの手順" data-i18n-attr="aria-label:page.eventSetup.stepsLabel">
                   <?php foreach ($steps as $n => $s): ?>
                     <?php $reachable = $event !== null || $n === 1; ?>
                     <?php if ($reachable): ?>
@@ -358,8 +335,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php endif; ?>
                         <?= $stateBadge($s['state']) ?>
                         <span class="flex-grow-1 text-break">
-                          <span class="d-block fw-semibold"><?= $n ?>. <?= km_e($s['title']) ?></span>
-                          <span class="d-block fs-7 km-setup-reason"><?= km_e($s['reason']) ?></span>
+                          <span class="d-block fw-semibold"><?= $n ?>. <span data-i18n="page.eventSetup.step.<?= (int) $n ?>"><?= km_e($s['title']) ?></span></span>
+                          <?php $reasonKey = km_event_setup_reason_key($s['reason']); ?><span class="d-block fs-7 km-setup-reason"<?= $reasonKey !== null ? ' data-i18n="' . $reasonKey . '"' : '' ?>><?= km_e($s['reason']) ?></span>
                         </span>
                     <?php if ($reachable): ?>
                       </a>
@@ -374,7 +351,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="col-12 col-lg-8 col-xxl-9 order-first order-lg-0">
                 <div class="card h-100">
                   <div class="card-header">
-                    <h3 class="card-title"><?= $step ?>. <?= km_e(KM_EVENT_SETUP_STEPS[$step]) ?></h3>
+                    <h3 class="card-title"><?= $step ?>. <span data-i18n="page.eventSetup.step.<?= (int) $step ?>"><?= km_e(KM_EVENT_SETUP_STEPS[$step]) ?></span></h3>
                     <?php if ($event !== null): ?>
                       <div class="card-tools fs-7 text-body-secondary"><?= km_e($event['name']) ?></div>
                     <?php endif; ?>
@@ -383,99 +360,99 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php $hidden = '<input type="hidden" name="event_id" value="' . ($event === null ? '' : (int) $event['id']) . '">'; ?>
 
                     <?php if ($step === 1): ?>
-                      <p class="fs-7 text-body-secondary">会期の名前と、開始・終了の日時を入れてください。<strong>終了の日時を過ぎると、地図は自動で元に戻ります</strong>(アプリへ配る地図の期限もここに合わせます)。</p>
+                      <p class="fs-7 text-body-secondary" data-i18n-html="page.eventSetup.s1Intro">会期の名前と、開始・終了の日時を入れてください。<strong>終了の日時を過ぎると、地図は自動で元に戻ります</strong>(アプリへ配る地図の期限もここに合わせます)。</p>
                       <form method="post">
                         <?= km_csrf_field() ?><?= $hidden ?>
                         <input type="hidden" name="form_action" value="step1">
                         <fieldset <?= $canWrite ? '' : 'disabled' ?>>
                           <div class="mb-3">
-                            <label class="form-label" for="km-setup-name">イベント名</label>
-                            <input class="form-control" id="km-setup-name" name="name" maxlength="100" required value="<?= km_e((string) ($event['name'] ?? '')) ?>" placeholder="高専祭 2026">
+                            <label class="form-label" for="km-setup-name" data-i18n="page.eventSetup.s1Name">イベント名</label>
+                            <input class="form-control" id="km-setup-name" name="name" maxlength="100" required value="<?= km_e((string) ($event['name'] ?? '')) ?>" placeholder="高専祭 2026" data-i18n-attr="placeholder:page.eventSetup.s1NamePlaceholder">
                           </div>
                           <div class="row g-3 mb-3">
                             <div class="col-12 col-md-6">
-                              <label class="form-label" for="km-setup-start">開始日時</label>
+                              <label class="form-label" for="km-setup-start" data-i18n="page.eventSetup.s1Start">開始日時</label>
                               <input type="datetime-local" class="form-control" id="km-setup-start" name="starts_at" required value="<?= km_e($dt($event['startsAt'] ?? null)) ?>">
                             </div>
                             <div class="col-12 col-md-6">
-                              <label class="form-label" for="km-setup-end">終了日時</label>
+                              <label class="form-label" for="km-setup-end" data-i18n="page.eventSetup.s1End">終了日時</label>
                               <input type="datetime-local" class="form-control" id="km-setup-end" name="ends_at" required value="<?= km_e($dt($event['endsAt'] ?? null)) ?>">
                             </div>
                           </div>
-                          <button type="submit" class="btn btn-primary"><?= $event === null ? '作って次へ' : '保存' ?></button>
+                          <button type="submit" class="btn btn-primary" data-i18n="page.eventSetup.<?= $event === null ? 's1Create' : 'save' ?>"><?= $event === null ? '作って次へ' : '保存' ?></button>
                           <?php if ($event === null): ?>
-                            <span class="fs-7 text-body-secondary ms-2">作った時点では無効のままです(8 で有効にします)。</span>
+                            <span class="fs-7 text-body-secondary ms-2" data-i18n="page.eventSetup.s1CreateHint">作った時点では無効のままです(8 で有効にします)。</span>
                           <?php endif; ?>
                         </fieldset>
                       </form>
 
                     <?php elseif ($step === 2): ?>
-                      <p class="fs-7 text-body-secondary">会期中の地図の出し方です。通行止め・臨時の地点・臨時名称は地図編集で直します。</p>
+                      <p class="fs-7 text-body-secondary" data-i18n="page.eventSetup.s2Intro">会期中の地図の出し方です。通行止め・臨時の地点・臨時名称は地図編集で直します。</p>
                       <ul class="fs-7">
-                        <li>通行止め <?= (int) $event['closureCount'] ?> 件・臨時の地点 <?= (int) $event['poiCount'] ?> 件・臨時名称 <?= (int) $event['aliasCount'] ?> 件・表示しない地点 <?= (int) $event['hiddenCount'] ?> 件</li>
+                        <li><span data-i18n="page.eventSetup.s2Closures">通行止め</span> <?= (int) $event['closureCount'] ?>・<span data-i18n="page.eventSetup.s2Pois">臨時の地点</span> <?= (int) $event['poiCount'] ?>・<span data-i18n="page.eventSetup.s2Aliases">臨時名称</span> <?= (int) $event['aliasCount'] ?>・<span data-i18n="page.eventSetup.s2Hidden">表示しない地点</span> <?= (int) $event['hiddenCount'] ?></li>
                       </ul>
-                      <a class="btn btn-outline-primary btn-sm mb-3" href="./map-editor.php?event=<?= (int) $event['id'] ?>"><i class="bi bi-pin-map me-1" aria-hidden="true"></i>地図編集で通行止め・臨時の地点を直す</a>
+                      <a class="btn btn-outline-primary btn-sm mb-3" href="./map-editor.php?event=<?= (int) $event['id'] ?>"><i class="bi bi-pin-map me-1" aria-hidden="true"></i><span data-i18n="page.eventSetup.s2Editor">地図編集で通行止め・臨時の地点を直す</span></a>
                       <form method="post">
                         <?= km_csrf_field() ?><?= $hidden ?>
                         <input type="hidden" name="form_action" value="step2">
                         <fieldset <?= $canWrite ? '' : 'disabled' ?>>
                           <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" id="km-setup-only" name="only_event_nodes" <?= $event['onlyEventNodes'] ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="km-setup-only"><strong>期間中はイベントの地点だけを出す</strong>
-                              <span class="d-block fs-7 text-body-secondary">企画の番号がある地点・臨時の地点・トイレ・階段・出入口だけを出します(経路は通れます)。</span></label>
+                            <label class="form-check-label" for="km-setup-only"><strong data-i18n="page.eventSetup.s2Only">期間中はイベントの地点だけを出す</strong>
+                              <span class="d-block fs-7 text-body-secondary" data-i18n="page.eventSetup.s2OnlyHint">企画の番号がある地点・臨時の地点・トイレ・階段・出入口だけを出します(経路は通れます)。</span></label>
                           </div>
                           <div class="form-check mb-3">
                             <input class="form-check-input" type="checkbox" id="km-setup-hide" name="hide_occupant_names" <?= $event['hideOccupantNames'] ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="km-setup-hide"><strong>期間中は教職員氏名を隠す</strong>
-                              <span class="d-block fs-7 text-body-secondary">外部の来場者が見るため、解除の合言葉を知っている人にも出しません。</span></label>
+                            <label class="form-check-label" for="km-setup-hide"><strong data-i18n="page.eventSetup.s2Hide">期間中は教職員氏名を隠す</strong>
+                              <span class="d-block fs-7 text-body-secondary" data-i18n="page.eventSetup.s2HideHint">外部の来場者が見るため、解除の合言葉を知っている人にも出しません。</span></label>
                           </div>
-                          <button type="submit" class="btn btn-primary">保存</button>
+                          <button type="submit" class="btn btn-primary" data-i18n="page.eventSetup.save">保存</button>
                         </fieldset>
                       </form>
 
                     <?php elseif ($step === 3): ?>
-                      <p class="fs-7 text-body-secondary">会期の中(<?= km_e($short($event['startsAt'] ?? null)) ?> 〜 <?= km_e($short($event['endsAt'] ?? null)) ?>)に始まる予定です。足す・直すはスケジュールの画面で行います。</p>
+                      <p class="fs-7 text-body-secondary"><span data-i18n="page.eventSetup.s3Window">会期の中に始まる予定です</span>(<?= km_e($short($event['startsAt'] ?? null)) ?> 〜 <?= km_e($short($event['endsAt'] ?? null)) ?>)。<span data-i18n="page.eventSetup.s3Hint">足す・直すはスケジュールの画面で行います。</span></p>
                       <?php if ($inWindow === []): ?>
-                        <p class="mb-3">会期の中に始まる予定はまだありません。</p>
+                        <p class="mb-3" data-i18n="page.eventSetup.s3Empty">会期の中に始まる予定はまだありません。</p>
                       <?php else: ?>
                         <div class="table-responsive mb-3">
                           <table class="table table-sm mb-0">
-                            <thead><tr><th>始まり</th><th>企画</th><th>見出し</th><th>公開</th></tr></thead>
+                            <thead><tr><th data-i18n="page.schedule.start">始まり</th><th data-i18n="page.schedule.colProject">企画</th><th data-i18n="page.posters.title_">見出し</th><th data-i18n="page.eventSetup.s3Public">公開</th></tr></thead>
                             <tbody>
                               <?php foreach (array_slice($inWindow, 0, 8) as $item): ?>
-                                <tr><td class="text-nowrap"><?= km_e($short($item['startsAt'])) ?></td><td><?= km_e((string) ($item['projectNo'] ?? '')) ?></td><td><?= km_e($item['title']) ?></td><td><?= $item['isPublic'] ? '公開' : '—' ?></td></tr>
+                                <tr><td class="text-nowrap"><?= km_e($short($item['startsAt'])) ?></td><td><?= km_e((string) ($item['projectNo'] ?? '')) ?></td><td><?= km_e($item['title']) ?></td><td><?= $item['isPublic'] ? '<span data-i18n="page.eventSetup.s3Public">公開</span>' : '—' ?></td></tr>
                               <?php endforeach; ?>
                             </tbody>
                           </table>
                         </div>
-                        <?php if (count($inWindow) > 8): ?><p class="fs-7 text-body-secondary">ほか <?= count($inWindow) - 8 ?> 件</p><?php endif; ?>
+                        <?php if (count($inWindow) > 8): ?><p class="fs-7 text-body-secondary"><span data-i18n="page.eventSetup.s3More">ほか</span> <?= count($inWindow) - 8 ?></p><?php endif; ?>
                       <?php endif; ?>
-                      <a class="btn btn-outline-primary btn-sm" href="./schedule.php">スケジュールを開く</a>
-                      <a class="btn btn-outline-secondary btn-sm" href="./schedule.php#schedule-csv">CSV でまとめて取り込む</a>
+                      <a class="btn btn-outline-primary btn-sm" href="./schedule.php" data-i18n="page.eventSetup.s3Open">スケジュールを開く</a>
+                      <a class="btn btn-outline-secondary btn-sm" href="./schedule.php#schedule-csv" data-i18n="page.eventSetup.s3Csv">CSV でまとめて取り込む</a>
 
                     <?php elseif ($step === 4): ?>
                       <div class="mb-4">
-                        <h4 class="fs-6 fw-semibold">屋台</h4>
-                        <p class="mb-2">使っている屋台 <?= count($stalls) ?> 件。</p>
-                        <a class="btn btn-outline-primary btn-sm" href="./stalls.php">屋台を開く</a>
+                        <h4 class="fs-6 fw-semibold" data-i18n="page.stalls.listTitle">屋台</h4>
+                        <p class="mb-2"><span data-i18n="page.eventSetup.s4Stalls">使っている屋台</span> <?= count($stalls) ?></p>
+                        <a class="btn btn-outline-primary btn-sm" href="./stalls.php" data-i18n="page.eventSetup.s4OpenStalls">屋台を開く</a>
                       </div>
-                      <h4 class="fs-6 fw-semibold">ポスター・広告</h4>
+                      <h4 class="fs-6 fw-semibold" data-i18n="side.posters">ポスター・広告</h4>
                       <form method="post" class="d-flex flex-wrap align-items-center gap-3 mb-3">
                         <?= km_csrf_field() ?><?= $hidden ?>
                         <input type="hidden" name="form_action" value="poster_mode">
                         <fieldset class="d-flex flex-wrap align-items-center gap-3" <?= $canWrite ? '' : 'disabled' ?>>
-                          <span class="fs-7">出し方:</span>
+                          <span class="fs-7" data-i18n="page.eventSetup.s4Mode">出し方:</span>
                           <?php foreach (KM_POSTER_MODES as $modeValue => $modeLabel): ?>
                             <span class="form-check form-check-inline m-0">
                               <input class="form-check-input" type="radio" name="mode" id="km-setup-mode-<?= km_e($modeValue) ?>" value="<?= km_e($modeValue) ?>" <?= $posterMode === $modeValue ? 'checked' : '' ?>>
-                              <label class="form-check-label" for="km-setup-mode-<?= km_e($modeValue) ?>"><?= km_e($modeLabel) ?></label>
+                              <label class="form-check-label" for="km-setup-mode-<?= km_e($modeValue) ?>" data-i18n="page.posters.mode.<?= km_e($modeValue) ?>"><?= km_e($modeLabel) ?></label>
                             </span>
                           <?php endforeach; ?>
-                          <button type="submit" class="btn btn-sm btn-primary">保存</button>
+                          <button type="submit" class="btn btn-sm btn-primary" data-i18n="page.eventSetup.save">保存</button>
                         </fieldset>
                       </form>
                       <?php $kmPosterBulkList = true; require __DIR__ . '/_inc/partials/poster-bulk.php'; ?>
-                      <a class="btn btn-outline-primary btn-sm mt-3" href="./posters.php">ポスター・広告を開く(足す・直す)</a>
+                      <a class="btn btn-outline-primary btn-sm mt-3" href="./posters.php" data-i18n="page.eventSetup.s4OpenPosters">ポスター・広告を開く(足す・直す)</a>
 
                     <?php elseif ($step === 5): ?>
                       <form method="post">
@@ -483,27 +460,27 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <input type="hidden" name="form_action" value="step5">
                         <fieldset <?= $canWrite ? '' : 'disabled' ?>>
                           <div class="mb-3">
-                            <label class="form-label" for="km-setup-banner">地図の上の帯の文</label>
-                            <input class="form-control" id="km-setup-banner" name="banner_text" maxlength="255" value="<?= km_e((string) ($event['bannerText'] ?? '')) ?>" placeholder="高専祭 開催中!順路にご協力ください">
-                            <div class="form-text">空欄ならイベント名を出します。</div>
+                            <label class="form-label" for="km-setup-banner" data-i18n="page.eventSetup.s5Banner">地図の上の帯の文</label>
+                            <input class="form-control" id="km-setup-banner" name="banner_text" maxlength="255" value="<?= km_e((string) ($event['bannerText'] ?? '')) ?>" placeholder="高専祭 開催中!順路にご協力ください" data-i18n-attr="placeholder:page.eventSetup.s5BannerPlaceholder">
+                            <div class="form-text" data-i18n="page.eventSetup.s5BannerHint">空欄ならイベント名を出します。</div>
                           </div>
                           <div class="mb-3">
-                            <label class="form-label" for="km-setup-banner-url">帯のリンク</label>
+                            <label class="form-label" for="km-setup-banner-url" data-i18n="page.eventSetup.s5Url">帯のリンク</label>
                             <input class="form-control" id="km-setup-banner-url" name="banner_url" maxlength="255" value="<?= km_e((string) ($event['bannerUrl'] ?? '')) ?>" placeholder="/schedule.php">
-                            <div class="form-text">このサイトの中のパスだけ(/ で始まるもの)。</div>
+                            <div class="form-text" data-i18n="page.eventSetup.s5UrlHint">このサイトの中のパスだけ(/ で始まるもの)。</div>
                           </div>
                           <div class="form-check mb-1">
                             <input class="form-check-input" type="checkbox" id="km-setup-tutorial" name="tutorial" <?= $switches['tutorial'] ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="km-setup-tutorial">地図を開いたときにチュートリアル(操作の案内)を出す</label>
+                            <label class="form-check-label" for="km-setup-tutorial" data-i18n="page.eventSetup.s5Tutorial">地図を開いたときにチュートリアル(操作の案内)を出す</label>
                           </div>
                           <div class="form-check mb-3">
                             <input class="form-check-input" type="checkbox" id="km-setup-notices" name="notices" <?= $switches['notices'] ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="km-setup-notices">地図を開いたときにお知らせを出す(いま出るもの <?= count($currentNotices) ?> 件)</label>
+                            <label class="form-check-label" for="km-setup-notices"><span data-i18n="page.eventSetup.s5Notices">地図を開いたときにお知らせを出す(いま出るもの</span> <?= count($currentNotices) ?>)</label>
                           </div>
-                          <button type="submit" class="btn btn-primary">保存</button>
+                          <button type="submit" class="btn btn-primary" data-i18n="page.eventSetup.save">保存</button>
                         </fieldset>
                       </form>
-                      <a class="btn btn-outline-secondary btn-sm mt-3" href="./notices.php">お知らせとチュートリアルを開く(文を書く)</a>
+                      <a class="btn btn-outline-secondary btn-sm mt-3" href="./notices.php" data-i18n="page.eventSetup.s5Open">お知らせとチュートリアルを開く(文を書く)</a>
 
                     <?php elseif ($step === 6): ?>
                       <form method="post">
@@ -512,18 +489,18 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <fieldset <?= $canWrite ? '' : 'disabled' ?>>
                           <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" id="km-setup-collect" name="event_collect" <?= $eventCollect ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="km-setup-collect">会期中は、来場者(ログインしていない人も)の操作も記録する</label>
-                            <div class="form-text">最初の画面で「情報を収集するのを許可します」(チェック済み)を出し、外した人の操作は記録しません。誰の操作かは残しません。記録は<a href="./test-mode.php">テスト用アカウント</a>の画面で見られます。</div>
+                            <label class="form-check-label" for="km-setup-collect" data-i18n="page.eventSetup.s6Collect">会期中は、来場者(ログインしていない人も)の操作も記録する</label>
+                            <div class="form-text" data-i18n-html="page.eventSetup.s6Hint">最初の画面で「情報を収集するのを許可します」(チェック済み)を出し、外した人の操作は記録しません。誰の操作かは残しません。記録は<a href="./test-mode.php">テスト用アカウント</a>の画面で見られます。</div>
                           </div>
-                          <button type="submit" class="btn btn-primary">保存</button>
+                          <button type="submit" class="btn btn-primary" data-i18n="page.eventSetup.save">保存</button>
                         </fieldset>
                       </form>
 
                     <?php elseif ($step === 7): ?>
                       <ul class="mb-3">
-                        <li>地図: <?= $access['mapMode'] === 'password' ? '合言葉で開く' : '誰でも見られる' ?></li>
-                        <li>教職員名: <?= km_e(match ($access['mode']) { 'public' => '出す', 'password' => '合言葉で出す', default => '出さない' }) ?></li>
-                        <li>合言葉: <?= $access['passwordHash'] !== null ? '決めてある' : '<strong class="text-danger">まだ無い</strong>' ?></li>
+                        <li><span data-i18n="page.eventSetup.s7Map">地図:</span> <span data-i18n="page.eventSetup.s7Map.<?= $access['mapMode'] === 'password' ? 'password' : 'open' ?>"><?= $access['mapMode'] === 'password' ? '合言葉で開く' : '誰でも見られる' ?></span></li>
+                        <li><span data-i18n="page.eventSetup.s7Names">教職員名:</span> <span data-i18n="page.eventSetup.s7Names.<?= km_e(in_array($access['mode'], ['public', 'password'], true) ? (string) $access['mode'] : 'hidden') ?>"><?= km_e(match ($access['mode']) { 'public' => '出す', 'password' => '合言葉で出す', default => '出さない' }) ?></span></li>
+                        <li><span data-i18n="page.eventSetup.s7Password">合言葉:</span> <?= $access['passwordHash'] !== null ? '<span data-i18n="page.eventSetup.s7PasswordSet">決めてある</span>' : '<strong class="text-danger" data-i18n="page.eventSetup.s7PasswordNone">まだ無い</strong>' ?></li>
                       </ul>
                       <?php if ($accessWritable): ?>
                         <form method="post">
@@ -532,68 +509,68 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <fieldset <?= $canWrite ? '' : 'disabled' ?>>
                             <div class="form-check mb-2">
                               <input class="form-check-input" type="checkbox" id="km-setup-opens" name="event_opens_map" <?= $access['eventOpensMap'] ? 'checked' : '' ?>>
-                              <label class="form-check-label" for="km-setup-opens">会期中は、地図を合言葉なしで出す</label>
-                              <div class="form-text">効くのは地図だけで、教職員名の錠は変えません(教職員名は 2 の「隠す」も効きます)。</div>
+                              <label class="form-check-label" for="km-setup-opens" data-i18n="page.eventSetup.s7Opens">会期中は、地図を合言葉なしで出す</label>
+                              <div class="form-text" data-i18n="page.eventSetup.s7OpensHint">効くのは地図だけで、教職員名の錠は変えません(教職員名は 2 の「隠す」も効きます)。</div>
                             </div>
-                            <button type="submit" class="btn btn-primary">保存</button>
+                            <button type="submit" class="btn btn-primary" data-i18n="page.eventSetup.save">保存</button>
                           </fieldset>
                         </form>
                       <?php else: ?>
-                        <div class="alert alert-warning fs-7">設定のファイル(config/map-access.local.php)に書けないので、ここでは変えられません。</div>
+                        <div class="alert alert-warning fs-7" data-i18n="page.eventSetup.s7NotWritable">設定のファイル(config/map-access.local.php)に書けないので、ここでは変えられません。</div>
                       <?php endif; ?>
-                      <a class="btn btn-outline-secondary btn-sm mt-3" href="./map-settings.php">地図の公開設定を開く(合言葉を変える)</a>
+                      <a class="btn btn-outline-secondary btn-sm mt-3" href="./map-settings.php" data-i18n="page.eventSetup.s7Open">地図の公開設定を開く(合言葉を変える)</a>
 
                     <?php elseif ($step === 8): ?>
-                      <p>いまの状態: <strong><?= km_e($steps[8]['reason'] ?? '') ?></strong></p>
-                      <p class="fs-7 text-body-secondary">有効にしても、地図に出るのは開始の時刻(<?= km_e($short($event['startsAt'] ?? null)) ?>)から終了の時刻(<?= km_e($short($event['endsAt'] ?? null)) ?>)までです(時刻で自動に切り替わります)。<strong>アプリへ配る地図に入るのも有効にしたあと</strong>です(続けて 9)。</p>
+                      <?php $reasonKey = km_event_setup_reason_key((string) ($steps[8]['reason'] ?? '')); ?><p><span data-i18n="page.eventSetup.s8Now">いまの状態:</span> <strong<?= $reasonKey !== null ? ' data-i18n="' . $reasonKey . '"' : '' ?>><?= km_e($steps[8]['reason'] ?? '') ?></strong></p>
+                      <p class="fs-7 text-body-secondary"><span data-i18n="page.eventSetup.s8Window">有効にしても、地図に出るのは開始から終了の時刻までです(時刻で自動に切り替わります)</span>(<?= km_e($short($event['startsAt'] ?? null)) ?> 〜 <?= km_e($short($event['endsAt'] ?? null)) ?>)。<strong data-i18n="page.eventSetup.s8App">アプリへ配る地図に入るのも有効にしたあとです(続けて 9)。</strong></p>
                       <?php $openWarns = array_filter($steps, static fn (array $s, int $n): bool => $n < 8 && $s['state'] === 'warn', ARRAY_FILTER_USE_BOTH); ?>
                       <?php if ($openWarns !== []): ?>
-                        <div class="alert alert-warning fs-7">まだ ! があります: <?= km_e(implode('・', array_map(static fn (int $n): string => $n . '. ' . KM_EVENT_SETUP_STEPS[$n], array_keys($openWarns)))) ?></div>
+                        <div class="alert alert-warning fs-7"><span data-i18n="page.eventSetup.s8Warns">まだ ! があります:</span> <?= km_e(implode('・', array_map(static fn (int $n): string => $n . '. ' . KM_EVENT_SETUP_STEPS[$n], array_keys($openWarns)))) ?></div>
                       <?php endif; ?>
                       <form method="post" class="d-inline">
                         <?= km_csrf_field() ?><?= $hidden ?>
                         <fieldset class="d-inline" <?= $canWrite ? '' : 'disabled' ?>>
                           <?php if (!$event['isEnabled']): ?>
                             <button type="submit" name="form_action" value="enable" class="btn btn-success"
-                                    <?= $openWarns !== [] ? 'data-km-confirm="まだ ! が残っています。それでも有効にしますか?"' : '' ?>>
-                              <i class="bi bi-play-fill me-1" aria-hidden="true"></i>有効にする
+                                    <?= $openWarns !== [] ? 'data-km-confirm="まだ ! が残っています。それでも有効にしますか?" data-km-confirm-i18n="page.eventSetup.s8ConfirmEnable"' : '' ?>>
+                              <i class="bi bi-play-fill me-1" aria-hidden="true"></i><span data-i18n="page.eventSetup.s8Enable">有効にする</span>
                             </button>
                           <?php else: ?>
-                            <button type="submit" name="form_action" value="disable" class="btn btn-outline-warning" data-km-confirm="イベントを無効にします。地図は元に戻ります。よろしいですか?">無効にする</button>
+                            <button type="submit" name="form_action" value="disable" class="btn btn-outline-warning" data-km-confirm="イベントを無効にします。地図は元に戻ります。よろしいですか?" data-km-confirm-i18n="page.eventSetup.s8ConfirmDisable" data-i18n="page.eventSetup.s8Disable">無効にする</button>
                           <?php endif; ?>
                         </fieldset>
                       </form>
 
                     <?php elseif ($step === 9): ?>
-                      <p class="fs-7 text-body-secondary">
+                      <p class="fs-7 text-body-secondary" data-i18n="page.eventSetup.s9Intro">
                         アプリの地図は、配った時点の内容を焼き込んだ写しです。会期の準備ができたら配り直してください(入力は要りません。前回の設定のまま版を上げます。
                         イベント用の期限は会期の終わりになります)。
                       </p>
-                      <p class="fs-7">いま配り直すと入るイベント: <strong><?= km_e($appWindow['overlay']['events'] === [] ? 'なし' : implode('・', array_map(static fn (array $e): string => (string) $e['name'], $appWindow['overlay']['events']))) ?></strong></p>
+                      <p class="fs-7"><span data-i18n="page.eventSetup.s9Events">いま配り直すと入るイベント:</span> <strong><?= km_e($appWindow['overlay']['events'] === [] ? '—' : implode('・', array_map(static fn (array $e): string => (string) $e['name'], $appWindow['overlay']['events']))) ?></strong></p>
                       <div class="table-responsive mb-2">
                         <table class="table table-sm align-middle mb-0">
-                          <thead><tr><th>配信</th><th>版</th><th>期限</th><th>状態</th><th></th></tr></thead>
+                          <thead><tr><th data-i18n="page.eventSetup.s9Release">配信</th><th data-i18n="page.eventSetup.s9Revision">版</th><th data-i18n="page.eventSetup.s9Expires">期限</th><th data-i18n="page.posters.colState">状態</th><th></th></tr></thead>
                           <tbody>
                             <?php foreach (['kosen-event' => 'イベント用(管理アプリの書き出し)', 'kosen-main' => 'Website の正本'] as $slug => $slugLabel): ?>
                               <?php $release = $releases[$slug] ?? null; ?>
                               <tr>
-                                <td><?= km_e($slugLabel) ?><div class="fs-7 text-body-secondary"><?= km_e($slug) ?></div></td>
+                                <td><span data-i18n="page.eventSetup.s9Slug.<?= km_e($slug) ?>"><?= km_e($slugLabel) ?></span><div class="fs-7 text-body-secondary"><?= km_e($slug) ?></div></td>
                                 <?php if ($release === null): ?>
-                                  <td colspan="3" class="text-body-secondary">まだ配信していません</td><td></td>
+                                  <td colspan="3" class="text-body-secondary" data-i18n="page.eventSetup.s9NotYet">まだ配信していません</td><td></td>
                                 <?php else: ?>
                                   <td><?= (int) $release['revision'] ?></td>
-                                  <td><?= km_e($release['expiresAt'] === null ? '不明' : (new DateTimeImmutable($release['expiresAt']))->format('Y-m-d H:i')) ?></td>
+                                  <td><?= km_e($release['expiresAt'] === null ? '—' : (new DateTimeImmutable($release['expiresAt']))->format('Y-m-d H:i')) ?></td>
                                   <td>
-                                    <?php if ($release['paused']): ?><span class="badge text-bg-secondary">止めている</span>
-                                    <?php elseif ($release['expired']): ?><span class="badge text-bg-danger">期限切れ</span>
-                                    <?php else: ?><span class="badge text-bg-success">配信中</span><?php endif; ?>
+                                    <?php if ($release['paused']): ?><span class="badge text-bg-secondary" data-i18n="page.posters.stateOff">止めている</span>
+                                    <?php elseif ($release['expired']): ?><span class="badge text-bg-danger" data-i18n="page.eventSetup.s9Expired">期限切れ</span>
+                                    <?php else: ?><span class="badge text-bg-success" data-i18n="page.eventSetup.s9Live">配信中</span><?php endif; ?>
                                   </td>
                                   <td>
                                     <form method="post" class="m-0">
                                       <?= km_csrf_field() ?><?= $hidden ?>
                                       <input type="hidden" name="form_action" value="republish">
                                       <input type="hidden" name="slug" value="<?= km_e($slug) ?>">
-                                      <fieldset <?= $canWrite ? '' : 'disabled' ?>><button type="submit" class="btn btn-sm btn-primary text-nowrap" title="最新の内容で配り直す">配り直す</button></fieldset>
+                                      <fieldset <?= $canWrite ? '' : 'disabled' ?>><button type="submit" class="btn btn-sm btn-primary text-nowrap" title="最新の内容で配り直す" data-i18n-attr="title:page.eventSetup.s9RepublishTitle" data-i18n="page.eventSetup.s9Republish">配り直す</button></fieldset>
                                     </form>
                                   </td>
                                 <?php endif; ?>
@@ -602,25 +579,25 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           </tbody>
                         </table>
                       </div>
-                      <a class="btn btn-outline-secondary btn-sm" href="./map-publish.php">地図の配信を開く(最初の配信・アクセスコード)</a>
+                      <a class="btn btn-outline-secondary btn-sm" href="./map-publish.php" data-i18n="page.eventSetup.s9Open">地図の配信を開く(最初の配信・アクセスコード)</a>
 
                     <?php elseif ($step === 10): ?>
-                      <h4 class="fs-6 fw-semibold">控え</h4>
-                      <p class="fs-7 mb-1">本番の全体の控え(DB・アップロードしたファイル・設定)は、<strong>毎晩 2:40 に自動で</strong>取っています。会期の直前に取りたいときは、PC の <code>server</code> フォルダで次を実行してください。</p>
+                      <h4 class="fs-6 fw-semibold" data-i18n="page.eventSetup.s10Backup">控え</h4>
+                      <p class="fs-7 mb-1" data-i18n-html="page.eventSetup.s10BackupHint">本番の全体の控え(DB・アップロードしたファイル・設定)は、<strong>毎晩 2:40 に自動で</strong>取っています。会期の直前に取りたいときは、PC の <code>server</code> フォルダで次を実行してください。</p>
                       <pre class="km-api-example mb-3"><code class="user-select-all">pwsh -File .\scripts\deploy-to-host.ps1 -BackupOnly</code></pre>
-                      <h4 class="fs-6 fw-semibold">最終確認</h4>
+                      <h4 class="fs-6 fw-semibold" data-i18n="page.eventSetup.s10Final">最終確認</h4>
                       <ul class="list-unstyled mb-0">
                         <?php foreach ($steps as $n => $s): ?>
                           <?php if ($n === 10) { continue; } ?>
-                          <li class="d-flex gap-2 mb-1"><?= $stateBadge($s['state']) ?><a class="text-nowrap" href="<?= km_e($stepUrl($n)) ?>"><?= $n ?>. <?= km_e($s['title']) ?></a><span class="fs-7 text-body-secondary"><?= km_e($s['reason']) ?></span></li>
+                          <li class="d-flex gap-2 mb-1"><?= $stateBadge($s['state']) ?><a class="text-nowrap" href="<?= km_e($stepUrl($n)) ?>"><?= $n ?>. <span data-i18n="page.eventSetup.step.<?= (int) $n ?>"><?= km_e($s['title']) ?></span></a><?php $reasonKey = km_event_setup_reason_key($s['reason']); ?><span class="fs-7 text-body-secondary"<?= $reasonKey !== null ? ' data-i18n="' . $reasonKey . '"' : '' ?>><?= km_e($s['reason']) ?></span></li>
                         <?php endforeach; ?>
                       </ul>
                     <?php endif; ?>
 
                     <?php if ($event !== null && $step < 10): ?>
                       <div class="border-top mt-4 pt-3 d-flex justify-content-between">
-                        <?php if ($step > 1): ?><a class="btn btn-sm btn-outline-secondary" href="<?= km_e($stepUrl($step - 1)) ?>">← <?= $step - 1 ?>. <?= km_e(KM_EVENT_SETUP_STEPS[$step - 1]) ?></a><?php else: ?><span></span><?php endif; ?>
-                        <a class="btn btn-sm btn-outline-primary" href="<?= km_e($stepUrl($step + 1)) ?>"><?= $step + 1 ?>. <?= km_e(KM_EVENT_SETUP_STEPS[$step + 1]) ?> →</a>
+                        <?php if ($step > 1): ?><a class="btn btn-sm btn-outline-secondary" href="<?= km_e($stepUrl($step - 1)) ?>">← <?= $step - 1 ?>. <span data-i18n="page.eventSetup.step.<?= (int) ($step - 1) ?>"><?= km_e(KM_EVENT_SETUP_STEPS[$step - 1]) ?></span></a><?php else: ?><span></span><?php endif; ?>
+                        <a class="btn btn-sm btn-outline-primary" href="<?= km_e($stepUrl($step + 1)) ?>"><?= $step + 1 ?>. <span data-i18n="page.eventSetup.step.<?= (int) ($step + 1) ?>"><?= km_e(KM_EVENT_SETUP_STEPS[$step + 1]) ?></span> →</a>
                       </div>
                     <?php endif; ?>
                   </div>
@@ -632,34 +609,34 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php if ($event !== null): ?>
               <div class="card mb-4 <?= $ended ? 'border-warning' : '' ?>" id="km-setup-finish">
                 <div class="card-header">
-                  <h3 class="card-title">会期を終える</h3>
-                  <?php if ($ended): ?><div class="card-tools"><span class="badge text-bg-warning">会期は終わっています</span></div><?php endif; ?>
+                  <h3 class="card-title" data-i18n="page.eventSetup.finishTitle">会期を終える</h3>
+                  <?php if ($ended): ?><div class="card-tools"><span class="badge text-bg-warning" data-i18n="page.eventSetup.finishEnded">会期は終わっています</span></div><?php endif; ?>
                 </div>
                 <form method="post" class="card-body">
                   <?= km_csrf_field() ?><?= $hidden ?>
                   <input type="hidden" name="form_action" value="finish">
                   <fieldset <?= $canWrite ? '' : 'disabled' ?>>
-                    <p class="fs-7 text-body-secondary">✓を付けたものを、押したときにまとめて行います。<?= $ended ? '' : '会期がまだ終わっていないので、✓は外してあります(付ければ途中でも押せます)。' ?></p>
+                    <p class="fs-7 text-body-secondary"><span data-i18n="page.eventSetup.finishIntro">✓を付けたものを、押したときにまとめて行います。</span><?= $ended ? '' : '<span data-i18n="page.eventSetup.finishNotEnded">会期がまだ終わっていないので、✓は外してあります(付ければ途中でも押せます)。</span>' ?></p>
                     <div class="form-check mb-2">
                       <input class="form-check-input" type="checkbox" id="km-finish-disable" name="disable_event" <?= $event['isEnabled'] ? $checkIfEnded : 'disabled' ?>>
-                      <label class="form-check-label" for="km-finish-disable">イベントを無効にする<?= $event['isEnabled'] ? '' : '(もう無効です)' ?></label>
+                      <label class="form-check-label" for="km-finish-disable"><span data-i18n="page.eventSetup.finishDisable">イベントを無効にする</span><?= $event['isEnabled'] ? '' : '<span data-i18n="page.eventSetup.finishAlreadyDisabled">(もう無効です)</span>' ?></label>
                     </div>
                     <?php $eventRelease = $releases['kosen-event'] ?? null; ?>
                     <div class="form-check mb-2">
                       <input class="form-check-input" type="checkbox" id="km-finish-pause" name="pause_event_map" <?= $eventRelease !== null && !$eventRelease['paused'] ? $checkIfEnded : 'disabled' ?>>
-                      <label class="form-check-label" for="km-finish-pause">アプリのイベント用の配信を止める<?= $eventRelease === null ? '(配信していません)' : ($eventRelease['paused'] ? '(もう止めています)' : '') ?>
-                        <span class="d-block fs-7 text-body-secondary">これから取りに来る端末は受け取れなくなります。もう受け取った端末の地図は、期限(会期の終わり)で消えます。</span></label>
+                      <label class="form-check-label" for="km-finish-pause"><span data-i18n="page.eventSetup.finishPause">アプリのイベント用の配信を止める</span><?= $eventRelease === null ? '<span data-i18n="page.eventSetup.finishNoRelease">(配信していません)</span>' : ($eventRelease['paused'] ? '<span data-i18n="page.eventSetup.finishAlreadyPaused">(もう止めています)</span>' : '') ?>
+                        <span class="d-block fs-7 text-body-secondary" data-i18n="page.eventSetup.finishPauseHint">これから取りに来る端末は受け取れなくなります。もう受け取った端末の地図は、期限(会期の終わり)で消えます。</span></label>
                     </div>
                     <div class="form-check mb-3">
                       <input class="form-check-input" type="checkbox" id="km-finish-archive" name="archive_posters" <?= $archivePreview['count'] > 0 ? $checkIfEnded : 'disabled' ?>>
                       <label class="form-check-label" for="km-finish-archive">
-                        <strong>ポスター・広告を全部、控えへ移して消す</strong>(<?= (int) $archivePreview['count'] ?> 件・画像 <?= (int) $archivePreview['images'] ?> 枚・<?= km_e($size($archivePreview['bytes'])) ?>)
-                        <span class="d-block fs-7 text-body-secondary">止めているものも広告も全部です。控え(zip)は<a href="./backups.php#poster-archives">バックアップ</a>の画面からダウンロードできます。画面から戻す機能はありません。控えが書けなかったときは何も消しません。</span>
+                        <strong data-i18n="page.eventSetup.finishArchive">ポスター・広告を全部、控えへ移して消す</strong>(<?= (int) $archivePreview['count'] ?>・<span data-i18n="page.eventSetup.finishImages">画像</span> <?= (int) $archivePreview['images'] ?>・<?= km_e($size($archivePreview['bytes'])) ?>)
+                        <span class="d-block fs-7 text-body-secondary" data-i18n-html="page.eventSetup.finishArchiveHint">止めているものも広告も全部です。控え(zip)は<a href="./backups.php#poster-archives">バックアップ</a>の画面からダウンロードできます。画面から戻す機能はありません。控えが書けなかったときは何も消しません。</span>
                       </label>
                     </div>
                     <button type="submit" class="btn btn-warning"
                             data-km-confirm="会期を終えます。✓を付けたものを行います。<?= $archivePreview['count'] > 0 ? 'ポスター・広告を消すと、画面からは戻せません(控えの zip はバックアップの画面から落とせます)。' : '' ?>よろしいですか?">
-                      <i class="bi bi-flag me-1" aria-hidden="true"></i>会期を終える
+                      <i class="bi bi-flag me-1" aria-hidden="true"></i><span data-i18n="page.eventSetup.finishTitle">会期を終える</span>
                     </button>
                   </fieldset>
                 </form>

@@ -8,11 +8,11 @@ require __DIR__ . '/_inc/guard.php';
 $KM_PAGE = [
     'nav' => 'settings',
     'titleKey' => 'page.settings.title',
-    'title' => '設定 | KosenMap 管理',
+    'title' => '管理画面の設定 | KosenMap 管理',
     'h1Key' => 'page.settings.h1',
-    'h1' => '設定',
+    'h1' => '管理画面の設定',
     'crumbs' => [
-        ['key' => 'page.settings.h1', 'text' => '設定'],
+        ['key' => 'page.settings.h1', 'text' => '管理画面の設定'],
     ],
 ];
 

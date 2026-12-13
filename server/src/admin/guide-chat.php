@@ -25,12 +25,12 @@ require_once dirname(__DIR__) . '/lib/admin-log.php';
 $KM_PAGE = [
     'nav' => 'guideChat',
     'titleKey' => 'page.guideChat.title',
-    'title' => '案内チャット | KosenMap 管理',
+    'title' => '案内チャット(AI) | KosenMap 管理',
     'h1Key' => 'page.guideChat.h1',
-    'h1' => '案内チャット',
+    'h1' => '案内チャット(AI)',
     'crumbs' => [
         ['key' => 'side.groupEvent', 'text' => '会期'],
-        ['key' => 'page.guideChat.h1', 'text' => '案内チャット'],
+        ['key' => 'page.guideChat.h1', 'text' => '案内チャット(AI)'],
     ],
 ];
 
@@ -318,6 +318,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php if ($usage === []): ?>
                       <p class="text-body-secondary text-center my-3">まだ使われていません。</p>
                     <?php else: ?>
+                      <div class="table-responsive">
                       <table class="table table-sm mb-0">
                         <thead><tr><th>日</th><th class="text-end">聞いた</th><th class="text-end">LLM なしで答えた</th><th class="text-end">LLM に届かなかった</th></tr></thead>
                         <tbody>
@@ -331,6 +332,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <?php endforeach; ?>
                         </tbody>
                       </table>
+                      </div>
                     <?php endif; ?>
                   </div>
                 </div>

@@ -23,7 +23,7 @@ $KM_PAGE = [
     'h1Key' => 'page.apkInbox.h1',
     'h1' => 'アプリの受け箱',
     'crumbs' => [
-        ['key' => 'page.downloads.h1', 'text' => 'ダウンロード'],
+        ['key' => 'page.downloads.h1', 'text' => 'アプリの配布'],
         ['key' => 'page.apkInbox.h1', 'text' => 'アプリの受け箱'],
     ],
 ];
@@ -150,7 +150,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <span class="badge text-bg-secondary">しない(押して公開)</span>
                     <?php endif; ?>
                   </span>
-                  <button type="submit" name="enabled" value="<?= $autoPublish ? '0' : '1' ?>" class="btn btn-sm btn-outline-secondary ms-auto">
+                  <button type="submit" name="enabled" value="<?= $autoPublish ? '0' : '1' ?>" class="btn btn-sm btn-outline-secondary ms-auto" data-km-confirm="<?= $autoPublish ? '自動で公開をやめますか?(届いた版は、この画面で「公開する」を押すまで配られません)' : '自動で公開しますか?(検めに通った版は、届いたらすぐ全員に配られます)' ?>">
                     <?= $autoPublish ? '自動で公開しない(押して公開する)' : '自動で公開する' ?>
                   </button>
                 </div>
@@ -220,20 +220,20 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <form method="post" class="d-inline">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="id" value="<?= (int) $selected['id'] ?>" />
-                        <button type="submit" name="action" value="publish" class="btn btn-primary">
+                        <button type="submit" name="action" value="publish" class="btn btn-primary" data-km-confirm="この版を公開しますか?(これからアプリを入れる人・更新する人に配られます)">
                           <i class="bi bi-cloud-upload me-1" aria-hidden="true"></i>公開する
                         </button>
                       </form>
                       <form method="post" class="d-inline ms-auto">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="id" value="<?= (int) $selected['id'] ?>" />
-                        <button type="submit" name="action" value="cancel" class="btn btn-outline-secondary">取り消す</button>
+                        <button type="submit" name="action" value="cancel" class="btn btn-outline-secondary" data-km-confirm="この届けを取り消しますか?(公開せずに捨てます。元に戻せません)">取り消す</button>
                       </form>
                     <?php elseif ($pdo !== null && km_apk_inbox_can_rollback($pdo, $selected)): ?>
                       <form method="post" class="d-inline">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="id" value="<?= (int) $selected['id'] ?>" />
-                        <button type="submit" name="action" value="rollback" class="btn btn-outline-warning">
+                        <button type="submit" name="action" value="rollback" class="btn btn-outline-warning" data-km-confirm="前の版に戻しますか?(これから入れる人に前の版を配ります。新しい版を入れた端末は下がりません)">
                           <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>前の版に戻す
                         </button>
                       </form>

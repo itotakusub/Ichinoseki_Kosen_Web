@@ -435,12 +435,12 @@ foreach (['paused' => '配信を停止しました。', 'resumed' => '配信を�
 $KM_PAGE = [
     'nav' => 'mapPublish',
     'titleKey' => 'page.mapPublish.title',
-    'title' => 'アプリへ地図を配信する | KosenMap 管理',
+    'title' => '地図の配信 | KosenMap 管理',
     'h1Key' => 'page.mapPublish.h1',
-    'h1' => 'アプリへ地図を配信する',
+    'h1' => '地図の配信',
     'crumbs' => [
         ['key' => 'side.groupApp', 'text' => 'アプリ'],
-        ['key' => 'page.mapPublish.h1', 'text' => 'アプリへ地図を配信する'],
+        ['key' => 'page.mapPublish.h1', 'text' => '地図の配信'],
     ],
 ];
 
@@ -628,6 +628,7 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
         <?php if ($codes === []): ?>
           <p data-i18n="page.mapPublish.noCodes">まだありません。</p>
         <?php else: ?>
+          <div class="table-responsive">
           <table class="table table-sm align-middle">
             <tbody>
               <?php foreach ($codes as $index => $code): ?>
@@ -668,6 +669,7 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
               <?php endforeach; ?>
             </tbody>
           </table>
+          </div>
         <?php endif; ?>
 
         <form method="post">
@@ -728,6 +730,7 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
                     次のコードは、どの配信にもつながっていません。入れた端末は地図を受け取れません。
                     付け替えるか、止めてください。
                   </div>
+                  <div class="table-responsive">
                   <table class="table table-sm align-middle mb-0">
                     <thead>
                       <tr>
@@ -795,6 +798,7 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
                       <?php endforeach; ?>
                     </tbody>
                   </table>
+                  </div>
                 </div>
               </div>
             <?php endif; ?>
@@ -988,7 +992,8 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
               <div class="col-12 col-xl-6">
                 <div class="card mb-4">
                   <div class="card-header">
-                    <h3 class="card-title" data-i18n="page.mapPublish.publishTitle">配信する</h3>
+                    <?php // 上の「配信する」と同じ名前が 2 つ並んでいた(段 38-1。利用者の文書 K-4) ?>
+                    <h3 class="card-title" data-i18n="page.mapPublish.publishEventTitle">イベント中の配信</h3>
                   </div>
                   <div class="card-body">
                     <form method="post" enctype="multipart/form-data"

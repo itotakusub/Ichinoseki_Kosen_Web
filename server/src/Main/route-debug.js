@@ -577,8 +577,19 @@
             return;
         }
         post({ action: 'state' }).then((json) => {
-            if (json && json.success && json.canReport) install();
+            if (json && json.success && json.canReport) {
+                install();
+                showAdminLinks();
+            }
         }).catch(() => { /* 尋ねられなければ出さない */ });
+    }
+
+    /**
+     * アカウントの欄の「管理画面へ」を出す(2026-12-11、段 37-3。利用者「ログイン済みでも、管理画面へを追加する」)。
+     * index.php が hidden で置いておき、書ける管理者と分かったときだけ外す(地図の表示のたびに Logto へ尋ねない)
+     */
+    function showAdminLinks() {
+        document.querySelectorAll('[data-km-admin-link]').forEach((link) => { link.hidden = false; });
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

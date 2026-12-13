@@ -488,8 +488,9 @@
     // 左下の操作に「履歴」を足す(map-tuning.js の「表示調整」と同じ形)
     const bar = document.getElementById('km-action-bar');
     if (bar) {
-        // km-history-open は Beta「アプリと同じ画面」(段 36-3)の並べ替えの目印
-        const historyButton = el('button', 'km-action-btn km-history-open');
+        // km-history-btn は Beta「アプリと同じ画面」(段 36-3)の並べ替えの目印。
+        // 一覧の行の km-history-open とは分ける(2026-12-12、段 38-3。同じ名前だと行の形が効き、このボタンだけ背が高かった)
+        const historyButton = el('button', 'km-action-btn km-history-btn');
         historyButton.type = 'button';
         historyButton.title = '履歴とブックマーク';
         historyButton.appendChild(el('span', 'km-action-icon', '🕘'));

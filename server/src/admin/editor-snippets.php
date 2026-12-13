@@ -168,7 +168,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="card mb-4">
               <div class="card-header"><h3 class="card-title mb-0">取り込む</h3></div>
               <div class="card-body">
-                <form method="post" action="./editor-snippets.php" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2 m-0">
+                <form method="post" action="./editor-snippets.php" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2 m-0" data-km-confirm="この JSON を取り込みますか?(いまの雛形と入れ替わります)">
                   <?= km_csrf_field() ?>
                   <input type="hidden" name="form_action" value="import">
                   <input class="form-control w-auto" type="file" name="json" accept=".json,application/json" required aria-label="取り込む JSON">
@@ -184,7 +184,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="card mb-4">
                 <div class="card-header"><h3 class="card-title mb-0">同梱の雛形に戻す</h3></div>
                 <div class="card-body">
-                  <form method="post" action="./editor-snippets.php" class="m-0">
+                  <form method="post" action="./editor-snippets.php" class="m-0" data-km-confirm="同梱の雛形に戻しますか?(取り込んだ雛形は使わなくなります。残したいときは先に「いまの雛形を書き出す」)">
                     <?= km_csrf_field() ?>
                     <input type="hidden" name="form_action" value="reset">
                     <button type="submit" class="btn btn-outline-danger"<?= $KM_ADMIN_CAN_WRITE ? '' : ' disabled' ?>>同梱の雛形に戻す</button>

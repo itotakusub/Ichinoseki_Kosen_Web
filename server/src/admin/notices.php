@@ -167,15 +167,15 @@ $value = static function (string $key) use ($form, $editing, $today) {
 /** 一覧の状態の札 */
 $statusOf = static function (array $row) use ($today): array {
     if (!$row['isPublished']) {
-        return ['text-bg-secondary', '下書き'];
+        return ['text-bg-secondary', '下書き', 'draft'];
     }
     if ($row['date'] > $today) {
-        return ['text-bg-info', '公開待ち(' . km_notice_date_label($row['date']) . 'から)'];
+        return ['text-bg-info', '公開待ち(' . km_notice_date_label($row['date']) . 'から)', ''];
     }
     if ($row['showOnWelcome'] && ($row['until'] === null || $today <= $row['until'])) {
-        return ['text-bg-success', '公開中・最初の画面に出している'];
+        return ['text-bg-success', '公開中・最初の画面に出している', 'welcome'];
     }
-    return ['text-bg-primary', '公開中'];
+    return ['text-bg-primary', '公開中', 'live'];
 };
 
 require __DIR__ . '/_inc/partials/head.php';
@@ -204,16 +204,17 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="alert alert-danger" role="alert"><?= km_e($message) ?></div>
             <?php endforeach; ?>
             <?php if ($notice !== null): ?>
-              <div class="alert alert-success" role="alert"><?= km_e($notice) ?></div>
+              <?php // 知らせは辞書のキーでも出す(段 38-2) ?>
+              <div class="alert alert-success" role="alert" data-i18n="page.notices.saved.<?= km_e((string) ($_GET['saved'] ?? '')) ?>"><?= km_e($notice) ?></div>
             <?php endif; ?>
 
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-megaphone me-2 mt-1" aria-hidden="true"></i>
               <div>
-                「公開する」を付けたお知らせだけが、公開ページ(お知らせの一覧とくわしいページ)に出ます。
+                <span data-i18n="page.notices.intro">「公開する」を付けたお知らせだけが、公開ページ(お知らせの一覧とくわしいページ)に出ます。
                 「最初の画面に出す」も付けると、地図を開いたときの「はじめに」の先頭に短い文を出します(読んだ人には出し直しません)。
-                保存の前に「プレビュー」で見た目を確かめられます。
-                <a href="/notice.php" target="_blank" rel="noopener noreferrer" class="ms-1">公開ページを開く <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                保存の前に「プレビュー」で見た目を確かめられます。</span>
+                <a href="/notice.php" target="_blank" rel="noopener noreferrer" class="ms-1"><span data-i18n="page.notices.openPublic">公開ページを開く</span> <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
               </div>
             </div>
 
@@ -229,7 +230,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 ?>
                 <div class="card mb-4" id="map-switches">
                   <div class="card-header">
-                    <h3 class="card-title mb-0">地図を開いたときに出すもの</h3>
+                    <h3 class="card-title mb-0" data-i18n="page.notices.switchesTitle">地図を開いたときに出すもの</h3>
                   </div>
                   <form method="post" action="./notices.php">
                     <?= km_csrf_field() ?>
@@ -237,19 +238,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <div class="card-body">
                       <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" role="switch" id="switch-tutorial" name="tutorial_enabled" value="1"<?= $switches['tutorial'] ? ' checked' : '' ?>>
-                        <label class="form-check-label" for="switch-tutorial">チュートリアル(初めての人への操作の案内)</label>
+                        <label class="form-check-label" for="switch-tutorial" data-i18n="page.notices.switchTutorial">チュートリアル(初めての人への操作の案内)</label>
                       </div>
                       <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" role="switch" id="switch-notices" name="notices_enabled" value="1"<?= $switches['notices'] ? ' checked' : '' ?>>
-                        <label class="form-check-label" for="switch-notices">お知らせ(「はじめに」の先頭と、引き出しの「お知らせ」のボタン)</label>
+                        <label class="form-check-label" for="switch-notices" data-i18n="page.notices.switchNotices">お知らせ(「はじめに」の先頭と、引き出しの「お知らせ」のボタン)</label>
                       </div>
-                      <div class="form-text">
+                      <div class="form-text" data-i18n="page.notices.switchesHint">
                         チュートリアルを止めると、広告はチュートリアルの終わりではなく、「はじめに」を閉じたときに出します。
                         お知らせを止めても、ここで書いたお知らせは消えません。公開ページ(お知らせの一覧とくわしいページ)には、止めていても「公開する」を付けたものが出ます。
                       </div>
                     </div>
                     <div class="card-footer text-end">
-                      <button type="submit" class="btn btn-primary btn-sm">保存</button>
+                      <button type="submit" class="btn btn-primary btn-sm" data-i18n="page.posters.save">保存</button>
                     </div>
                   </form>
                   <?php
@@ -262,58 +263,58 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?= km_csrf_field() ?>
                     <input type="hidden" name="form_action" value="tutorial_end">
                     <div class="card-body">
-                      <h4 class="fs-6 fw-semibold">チュートリアルの終わりの知らせ</h4>
-                      <p class="fs-7 text-body-secondary">
+                      <h4 class="fs-6 fw-semibold" data-i18n="page.notices.endTitle">チュートリアルの終わりの知らせ</h4>
+                      <p class="fs-7 text-body-secondary" data-i18n-html="page.notices.endIntro">
                         チュートリアルが終わったとき(最後まで進んだ・スキップした)に出します。広告を出したときは、広告を閉じたあとに出ます。
                         見出しは「🎉 チュートリアルが終わりました」で固定です。<strong>ポスターの出し方(3 段階)とは関係なく出ます。</strong>
                       </p>
                       <div class="mb-3">
-                        <label class="form-label" for="km-end-text">本文</label>
+                        <label class="form-label" for="km-end-text" data-i18n="page.notices.endText">本文</label>
                         <textarea class="form-control" id="km-end-text" name="end_text" rows="2" maxlength="<?= KM_TUTORIAL_END_TEXT_MAX ?>"><?= km_e($tutorialEnd['text']) ?></textarea>
                       </div>
                       <div class="mb-3">
-                        <label class="form-label" for="km-end-survey">アンケートの URL(https)</label>
+                        <label class="form-label" for="km-end-survey" data-i18n="page.notices.endSurvey">アンケートの URL(https)</label>
                         <input class="form-control" type="url" id="km-end-survey" name="end_survey_url" maxlength="255" placeholder="https://forms.gle/…" value="<?= km_e($tutorialEnd['ownSurveyUrl']) ?>">
                         <div class="form-text">
-                          「このページのアンケートを募集中です。こちら」と QR を出します。空なら <a href="./test-mode.php">テスト用アカウント</a>の画面で決めたアンケートの URL を使います
-                          <?php if ($tutorialEnd['ownSurveyUrl'] === '' && $tutorialEnd['surveyUrl'] !== ''): ?>(いまは <code><?= km_e($tutorialEnd['surveyUrl']) ?></code>)<?php elseif ($tutorialEnd['surveyUrl'] === ''): ?>(いまはどちらも空なので、アンケートの行は出しません)<?php endif; ?>。
+                          <span data-i18n-html="page.notices.endSurveyHint">「このページのアンケートを募集中です。こちら」と QR を出します。空なら <a href="./test-mode.php">テスト用アカウント</a>の画面で決めたアンケートの URL を使います</span>
+                          <?php if ($tutorialEnd['ownSurveyUrl'] === '' && $tutorialEnd['surveyUrl'] !== ''): ?>(<span data-i18n="page.notices.endSurveyNow">いまは</span> <code><?= km_e($tutorialEnd['surveyUrl']) ?></code>)<?php elseif ($tutorialEnd['surveyUrl'] === ''): ?><span data-i18n="page.notices.endSurveyNone">(いまはどちらも空なので、アンケートの行は出しません)</span><?php endif; ?>。
                         </div>
                       </div>
                       <div class="form-check mb-0">
                         <input class="form-check-input" type="checkbox" id="km-end-phone" name="end_phone_qr" value="1" <?= $tutorialEnd['phoneQr'] ? 'checked' : '' ?>>
-                        <label class="form-check-label" for="km-end-phone">「スマホでもマップを見ることができます」と、地図の QR(<?= km_e(km_site_url(null, '/')) ?>)を出す</label>
+                        <label class="form-check-label" for="km-end-phone"><span data-i18n="page.notices.endPhone">「スマホでもマップを見ることができます」と、地図の QR を出す</span>(<?= km_e(km_site_url(null, '/')) ?>)</label>
                       </div>
                     </div>
                     <div class="card-footer text-end">
-                      <button type="submit" class="btn btn-primary btn-sm">保存</button>
+                      <button type="submit" class="btn btn-primary btn-sm" data-i18n="page.posters.save">保存</button>
                     </div>
                   </form>
                 </div>
 
                 <div class="card mb-4">
                   <div class="card-header d-flex align-items-center">
-                    <h3 class="card-title mb-0">お知らせの一覧</h3>
-                    <a class="btn btn-sm btn-primary ms-auto" href="./notices.php#notice-form"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新しく書く</a>
+                    <h3 class="card-title mb-0" data-i18n="page.notices.listTitle">お知らせの一覧</h3>
+                    <a class="btn btn-sm btn-primary ms-auto" href="./notices.php#notice-form"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i><span data-i18n="page.notices.new">新しく書く</span></a>
                   </div>
                   <div class="card-body p-0">
                     <?php if ($rows === []): ?>
-                      <p class="text-body-secondary text-center my-4">まだお知らせがありません。</p>
+                      <p class="text-body-secondary text-center my-4" data-i18n="page.notices.empty">まだお知らせがありません。</p>
                     <?php else: ?>
                       <div class="list-group list-group-flush">
                         <?php foreach ($rows as $row): ?>
-                          <?php [$badgeClass, $badgeText] = $statusOf($row); ?>
+                          <?php [$badgeClass, $badgeText, $badgeKey] = $statusOf($row); ?>
                           <div class="list-group-item<?= $editing !== null && $editing['id'] === $row['id'] ? ' bg-body-tertiary' : '' ?>">
                             <div class="d-flex align-items-start gap-2">
                               <div class="flex-grow-1">
-                                <span class="badge <?= km_e($badgeClass) ?>"><?= km_e($badgeText) ?></span>
+                                <span class="badge <?= km_e($badgeClass) ?>"<?= $badgeKey !== '' ? ' data-i18n="page.notices.status.' . $badgeKey . '"' : '' ?>><?= km_e($badgeText) ?></span>
                                 <?php // 題は利用者が入れた自由文なので data-i18n は付けない ?>
                                 <div class="fw-semibold mt-1"><?= km_e($row['title']) ?></div>
                                 <div class="fs-7 text-body-secondary"><?= km_e(km_notice_date_label($row['date'])) ?><?= $row['showOnWelcome'] ? '・最初の画面' . ($row['until'] !== null ? 'は ' . km_e(km_notice_date_label($row['until'])) . ' まで' : '(終わりなし)') : '' ?></div>
                               </div>
                               <div class="text-nowrap">
-                                <a class="btn btn-sm btn-outline-primary" href="./notices.php?edit=<?= (int) $row['id'] ?>#notice-form">編集</a>
+                                <a class="btn btn-sm btn-outline-primary" href="./notices.php?edit=<?= (int) $row['id'] ?>#notice-form" data-i18n="page.posters.edit">編集</a>
                                 <?php if ($row['isPublished']): ?>
-                                  <a class="btn btn-sm btn-outline-secondary" href="/notice.php?id=<?= (int) $row['id'] ?>" target="_blank" rel="noopener noreferrer" title="公開ページで見る"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                  <a class="btn btn-sm btn-outline-secondary" href="/notice.php?id=<?= (int) $row['id'] ?>" target="_blank" rel="noopener noreferrer" title="公開ページで見る" data-i18n-attr="title:page.notices.viewPublic"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                                 <?php endif; ?>
                               </div>
                             </div>
@@ -328,7 +329,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="col-12 col-xl-7">
                 <div class="card mb-4" id="notice-form">
                   <div class="card-header">
-                    <h3 class="card-title"><?= $editId !== null && ($editing !== null || $form !== null) ? 'お知らせを編集' : 'お知らせを書く' ?></h3>
+                    <?php $noticeFormEdit = $editId !== null && ($editing !== null || $form !== null); ?>
                   </div>
                   <?php // プレビューのあとは、下のプレビューの所まで送る(保存は別の画面へ移るので関係しない) ?>
                   <form method="post" action="./notices.php<?= $editId !== null ? '?edit=' . (int) $editId : '' ?>#notice-preview">
@@ -338,57 +339,57 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <input type="hidden" name="id" value="<?= (int) $editId ?>">
                       <?php endif; ?>
                       <div class="mb-3">
-                        <label class="form-label" for="km-notice-title">題</label>
+                        <label class="form-label" for="km-notice-title" data-i18n="page.notices.fieldTitle">題</label>
                         <input type="text" class="form-control" id="km-notice-title" name="title" maxlength="<?= KM_NOTICE_TITLE_MAX ?>" required value="<?= km_e((string) $value('title')) ?>">
                       </div>
                       <div class="mb-3">
-                        <label class="form-label" for="km-notice-summary">短い文(最初の画面とくわしいページの先頭に出す)</label>
+                        <label class="form-label" for="km-notice-summary" data-i18n="page.notices.fieldSummary">短い文(最初の画面とくわしいページの先頭に出す)</label>
                         <textarea class="form-control" id="km-notice-summary" name="summary" rows="4" maxlength="<?= KM_NOTICE_SUMMARY_MAX ?>" required><?= km_e((string) $value('summary')) ?></textarea>
-                        <div class="form-text"><?= KM_NOTICE_SUMMARY_MAX ?> 字まで。地図を開いたときに読まれるので、何があったか・どうしてほしいかを短く。</div>
+                        <div class="form-text"><?= KM_NOTICE_SUMMARY_MAX ?> <span data-i18n="page.notices.fieldSummaryHint">字まで。地図を開いたときに読まれるので、何があったか・どうしてほしいかを短く。</span></div>
                       </div>
                       <div class="mb-3">
-                        <label class="form-label" for="km-notice-body">本文(くわしいページ)</label>
+                        <label class="form-label" for="km-notice-body" data-i18n="page.notices.fieldBody">本文(くわしいページ)</label>
                         <textarea class="form-control font-monospace" id="km-notice-body" name="body" rows="14" maxlength="<?= KM_NOTICE_BODY_MAX ?>"><?= km_e((string) $value('body')) ?></textarea>
-                        <div class="form-text">
+                        <div class="form-text" data-i18n-html="page.notices.fieldBodyHint">
                           書き方: <code>## 見出し</code> の行が見出しになります。空の行で段落を分けます。HTML やリンクは書けません(文字のまま出ます)。空でもかまいません。
                         </div>
                       </div>
                       <div class="row g-3 mb-3">
                         <div class="col-12 col-md-6">
-                          <label class="form-label" for="km-notice-date">日付</label>
+                          <label class="form-label" for="km-notice-date" data-i18n="page.notices.fieldDate">日付</label>
                           <input type="date" class="form-control" id="km-notice-date" name="published_on" required value="<?= km_e((string) $value('publishedOn')) ?>">
-                          <div class="form-text">この日から公開ページに出ます(公開するを付けたとき)。</div>
+                          <div class="form-text" data-i18n="page.notices.fieldDateHint">この日から公開ページに出ます(公開するを付けたとき)。</div>
                         </div>
                         <div class="col-12 col-md-6">
-                          <label class="form-label" for="km-notice-until">最初の画面に出す最後の日(任意)</label>
+                          <label class="form-label" for="km-notice-until" data-i18n="page.notices.fieldUntil">最初の画面に出す最後の日(任意)</label>
                           <input type="date" class="form-control" id="km-notice-until" name="show_until" value="<?= km_e((string) $value('showUntil')) ?>">
-                          <div class="form-text">空なら終わりを決めません。過ぎてもくわしいページは残ります。</div>
+                          <div class="form-text" data-i18n="page.notices.fieldUntilHint">空なら終わりを決めません。過ぎてもくわしいページは残ります。</div>
                         </div>
                       </div>
                       <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="km-notice-welcome" name="show_on_welcome" value="1" <?= $value('showOnWelcome') ? 'checked' : '' ?>>
-                        <label class="form-check-label" for="km-notice-welcome">最初の画面(「はじめに」)に出す</label>
+                        <label class="form-check-label" for="km-notice-welcome" data-i18n="page.notices.fieldWelcome">最初の画面(「はじめに」)に出す</label>
                       </div>
                       <div class="form-check mb-0">
                         <input class="form-check-input" type="checkbox" id="km-notice-published" name="is_published" value="1" <?= $value('isPublished') ? 'checked' : '' ?>>
-                        <label class="form-check-label" for="km-notice-published">公開する(付けなければ下書き)</label>
+                        <label class="form-check-label" for="km-notice-published" data-i18n="page.notices.fieldPublished">公開する(付けなければ下書き)</label>
                       </div>
                     </div>
                     <div class="card-footer d-flex flex-wrap gap-2">
-                      <button type="submit" name="form_action" value="preview" class="btn btn-outline-primary" formnovalidate><i class="bi bi-eye me-1" aria-hidden="true"></i>プレビュー</button>
-                      <button type="submit" name="form_action" value="save" class="btn btn-primary">保存</button>
+                      <button type="submit" name="form_action" value="preview" class="btn btn-outline-primary" formnovalidate><i class="bi bi-eye me-1" aria-hidden="true"></i><span data-i18n="page.posters.preview">プレビュー</span></button>
+                      <button type="submit" name="form_action" value="save" class="btn btn-primary" data-i18n="page.posters.save">保存</button>
                       <?php if ($editId !== null): ?>
-                        <a class="btn btn-outline-secondary" href="./notices.php">やめる</a>
+                        <a class="btn btn-outline-secondary" href="./notices.php" data-i18n="page.posters.cancel">やめる</a>
                       <?php endif; ?>
                     </div>
                   </form>
                   <?php if ($editId !== null && $editing !== null): ?>
                     <div class="card-footer border-top-0 pt-0 text-end">
-                      <form method="post" class="d-inline" data-km-confirm="「<?= km_e($editing['title']) ?>」を消します。公開ページからも消え、戻せません。よろしいですか?">
+                      <form method="post" class="d-inline" data-km-confirm="「<?= km_e($editing['title']) ?>」を消します。公開ページからも消え、戻せません。よろしいですか?" data-km-confirm-i18n="page.notices.confirmDelete" data-km-confirm-name="<?= km_e($editing['title']) ?>">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="form_action" value="delete">
                         <input type="hidden" name="id" value="<?= (int) $editing['id'] ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">このお知らせを消す</button>
+                        <button type="submit" class="btn btn-sm btn-outline-danger" data-i18n="page.notices.delete">このお知らせを消す</button>
                       </form>
                     </div>
                   <?php endif; ?>
@@ -398,13 +399,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php // プレビュー(保存していない)。公開ページと同じ組み立て ?>
                   <div class="card mb-4 border-primary" id="notice-preview">
                     <div class="card-header bg-primary-subtle">
-                      <h3 class="card-title mb-0"><i class="bi bi-eye me-1" aria-hidden="true"></i>プレビュー(まだ保存していません)</h3>
+                      <h3 class="card-title mb-0"><i class="bi bi-eye me-1" aria-hidden="true"></i><span data-i18n="page.notices.previewTitle">プレビュー(まだ保存していません)</span></h3>
                     </div>
                     <div class="card-body">
                       <?php if (!$preview['isPublished']): ?>
-                        <div class="alert alert-secondary py-2">「公開する」が付いていないので、保存しても下書きのままです(公開ページにも最初の画面にも出ません)。</div>
+                        <div class="alert alert-secondary py-2" data-i18n="page.notices.previewDraft">「公開する」が付いていないので、保存しても下書きのままです(公開ページにも最初の画面にも出ません)。</div>
                       <?php elseif ($preview['showOnWelcome'] && ($preview['until'] === null || $preview['until'] >= $today)): ?>
-                        <h4 class="h6">地図の最初の画面(「はじめに」の先頭)</h4>
+                        <h4 class="h6" data-i18n="page.notices.previewWelcome">地図の最初の画面(「はじめに」の先頭)</h4>
                         <section class="km-welcome-notice mb-4" aria-label="お知らせ">
                           <p class="km-welcome-notice-head">📢 お知らせ(<?= km_e(km_notice_date_label($preview['date'])) ?>)</p>
                           <b class="km-welcome-notice-title"><?= km_e($preview['title']) ?></b>
@@ -412,9 +413,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <span class="km-welcome-notice-link">くわしく読む ↗</span>
                         </section>
                       <?php else: ?>
-                        <div class="alert alert-secondary py-2">「最初の画面に出す」が付いていないか、出す期間が終わっているので、最初の画面には出しません。</div>
+                        <div class="alert alert-secondary py-2" data-i18n="page.notices.previewNoWelcome">「最初の画面に出す」が付いていないか、出す期間が終わっているので、最初の画面には出しません。</div>
                       <?php endif; ?>
-                      <h4 class="h6">くわしいページ(/notice.php)</h4>
+                      <h4 class="h6" data-i18n="page.notices.previewDetail">くわしいページ(/notice.php)</h4>
                       <div class="km-notice-preview">
                         <h1><?= km_e($preview['title']) ?></h1>
                         <?php /* 文字は km_notice_detail_html が全部エスケープする */ ?>

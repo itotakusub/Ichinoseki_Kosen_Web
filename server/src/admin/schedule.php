@@ -217,7 +217,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
           <div class="container-fluid">
 
             <?php if ($notice !== null): ?>
-              <div class="alert alert-success" role="alert"><?= km_e($notice) ?></div>
+              <?php // 知らせは辞書のキーでも出す(段 38-2。行の数の入る imported は日本語のまま) ?>
+              <div class="alert alert-success" role="alert"<?= ($_GET['saved'] ?? '') !== 'imported' ? ' data-i18n="page.schedule.saved.' . km_e((string) $_GET['saved']) . '"' : '' ?>><?= km_e($notice) ?></div>
             <?php endif; ?>
             <?php foreach ($errors as $error): ?>
               <div class="alert alert-danger" role="alert"><?= km_e($error) ?></div>
@@ -230,19 +231,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="col-xl-8">
                 <div class="card mb-4" id="schedule-list">
                   <div class="card-header">
-                    <h3 class="card-title">スケジュール(<?= count($rows) ?> 件)</h3>
+                    <h3 class="card-title"><span data-i18n="page.schedule.listTitle">スケジュール</span>(<?= count($rows) ?> <span data-i18n="page.schedule.items">件</span>)</h3>
                   </div>
                   <div class="card-body">
-                    <p class="text-body-secondary fs-7 mb-2">
+                    <p class="text-body-secondary fs-7 mb-2" data-i18n-html="page.schedule.intro">
                       場所は<strong>企画の番号</strong>で決まります(番号は管理アプリで地点に振ります)。
                       「一般に出す」の行だけが、公開の地図の地点の詳細と「スケジュール」の一覧に出ます。今日より前に終わった行は公開の地図には出ません。
                     </p>
                     <?php if ($rows === []): ?>
-                      <p class="mb-0">まだありません。右の欄から足してください。</p>
+                      <p class="mb-0" data-i18n="page.schedule.empty">まだありません。右の欄から足してください。</p>
                     <?php else: ?>
                       <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
-                          <thead><tr><th>日時</th><th>企画</th><th>催し</th><th>場所</th><th>一般</th><th></th></tr></thead>
+                          <thead><tr><th data-i18n="page.schedule.colTime">日時</th><th data-i18n="page.schedule.colProject">企画</th><th data-i18n="page.schedule.colTitle">催し</th><th data-i18n="page.schedule.colPlace">場所</th><th data-i18n="page.schedule.colPublic">一般</th><th></th></tr></thead>
                           <?php /* 場所: 会場(選んだ地点)を先に、企画の番号の地点を後に。「一般」はスタッフだけのとき札を添える */ ?>
                           <tbody>
                             <?php foreach ($rows as $row): ?>
@@ -256,12 +257,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                 </td>
                                 <td class="fs-7">
                                   <?php if ($row['venueNodeId'] !== null): ?>
-                                    <div><span class="badge text-bg-secondary">会場</span> <?= km_e($nodeNames[$row['venueNodeId']] ?? 'この地点は地図にありません') ?></div>
+                                    <div><span class="badge text-bg-secondary" data-i18n="page.schedule.venueBadge">会場</span> <?= km_e($nodeNames[$row['venueNodeId']] ?? 'この地点は地図にありません') ?></div>
                                   <?php endif; ?>
                                   <?php if ($row['projectNo'] === null): ?>
-                                    <?php if ($row['venueNodeId'] === null): ?><span class="text-body-secondary">場所なし</span><?php endif; ?>
+                                    <?php if ($row['venueNodeId'] === null): ?><span class="text-body-secondary" data-i18n="page.schedule.noPlace">場所なし</span><?php endif; ?>
                                   <?php elseif ($place === ''): ?>
-                                    <span class="text-danger">この番号の地点が地図にありません</span>
+                                    <span class="text-danger" data-i18n="page.schedule.projectMissing">この番号の地点が地図にありません</span>
                                   <?php else: ?>
                                     <?= km_e($place) ?>
                                   <?php endif; ?>
@@ -273,19 +274,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
                                     <input type="hidden" name="public" value="<?= $row['isPublic'] ? '0' : '1' ?>">
                                     <div class="form-check form-switch m-0">
-                                      <input class="form-check-input" type="checkbox" role="switch" aria-label="一般に出す" data-km-autosubmit <?= $row['isPublic'] ? 'checked' : '' ?> <?= $KM_ADMIN_CAN_WRITE ? '' : 'disabled' ?>>
+                                      <input class="form-check-input" type="checkbox" role="switch" aria-label="一般に出す" data-i18n-attr="aria-label:page.schedule.publicSwitch" data-km-autosubmit <?= $row['isPublic'] ? 'checked' : '' ?> <?= $KM_ADMIN_CAN_WRITE ? '' : 'disabled' ?>>
                                     </div>
                                   </form>
-                                  <?php if ($row['audience'] === 'staff'): ?><span class="badge text-bg-warning">スタッフだけ</span><?php endif; ?>
+                                  <?php if ($row['audience'] === 'staff'): ?><span class="badge text-bg-warning" data-i18n="page.schedule.audience.staff">スタッフだけ</span><?php endif; ?>
                                 </td>
                                 <td class="text-nowrap">
-                                  <a class="btn btn-outline-secondary btn-sm" href="./schedule.php?edit=<?= (int) $row['id'] ?>#schedule-form">直す</a>
+                                  <a class="btn btn-outline-secondary btn-sm" href="./schedule.php?edit=<?= (int) $row['id'] ?>#schedule-form" data-i18n="page.schedule.edit">直す</a>
                                   <?php if ($KM_ADMIN_CAN_WRITE): ?>
-                                    <form method="post" class="d-inline" data-km-confirm="「<?= km_e($row['title']) ?>」をスケジュールから消しますか？">
+                                    <form method="post" class="d-inline" data-km-confirm="「<?= km_e($row['title']) ?>」をスケジュールから消しますか？" data-km-confirm-i18n="page.schedule.confirmDelete" data-km-confirm-name="<?= km_e($row['title']) ?>">
                                       <?= km_csrf_field() ?>
                                       <input type="hidden" name="form_action" value="delete">
                                       <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
-                                      <button type="submit" class="btn btn-outline-danger btn-sm">消す</button>
+                                      <button type="submit" class="btn btn-outline-danger btn-sm" data-i18n="page.schedule.delete">消す</button>
                                     </form>
                                   <?php endif; ?>
                                 </td>
@@ -300,25 +301,25 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
                 <div class="card mb-4" id="project-numbers">
                   <div class="card-header">
-                    <h3 class="card-title">企画の番号と地点(<?= count($allNumbers) ?> 件)</h3>
+                    <h3 class="card-title"><span data-i18n="page.schedule.numbersTitle">企画の番号と地点</span>(<?= count($allNumbers) ?> <span data-i18n="page.schedule.items">件</span>)</h3>
                   </div>
                   <div class="card-body">
-                    <p class="text-body-secondary fs-7 mb-2">
+                    <p class="text-body-secondary fs-7 mb-2" data-i18n="page.schedule.numbersIntro">
                       管理アプリで地点に振った番号と、名前が番号の一時地点(イベントの臨時の地点)です(地図・イベントを取り込むと入れ替わります)。1 つの地点に番号がいくつも、1 つの番号に地点がいくつも付けられます。
                       ポスターは「ポスター・広告」で番号を選ぶと、その番号の地点に出ます。
                     </p>
                     <?php if ($allNumbers === []): ?>
-                      <p class="mb-0">まだありません。管理アプリの地点の編集で「企画の番号」を入れ、地図を取り込んでください。</p>
+                      <p class="mb-0" data-i18n="page.schedule.numbersEmpty">まだありません。管理アプリの地点の編集で「企画の番号」を入れ、地図を取り込んでください。</p>
                     <?php else: ?>
                       <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
-                          <thead><tr><th>番号</th><th>地点</th><th>スケジュール</th></tr></thead>
+                          <thead><tr><th data-i18n="page.schedule.colNumber">番号</th><th data-i18n="page.schedule.colNode">地点</th><th data-i18n="page.schedule.listTitle">スケジュール</th></tr></thead>
                           <tbody>
                             <?php foreach ($allNumbers as $number): ?>
                               <tr>
                                 <td><span class="badge text-bg-info"><?= km_e((string) $number) ?></span></td>
                                 <td class="fs-7"><?= km_e($placeLabel((string) $number)) ?></td>
-                                <td><?= (int) ($scheduleCount[(string) $number] ?? 0) ?> 件</td>
+                                <td><?= (int) ($scheduleCount[(string) $number] ?? 0) ?> <span data-i18n="page.schedule.items">件</span></td>
                               </tr>
                             <?php endforeach; ?>
                           </tbody>
@@ -332,11 +333,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="col-xl-4">
                 <div class="card mb-4" id="schedule-form">
                   <div class="card-header">
-                    <h3 class="card-title"><?= $editing !== null ? '直す' : '足す' ?></h3>
+                    <h3 class="card-title" data-i18n="page.schedule.<?= $editing !== null ? 'formEdit' : 'formAdd' ?>"><?= $editing !== null ? '直す' : '足す' ?></h3>
                   </div>
                   <div class="card-body">
                     <?php if (!$KM_ADMIN_CAN_WRITE): ?>
-                      <p class="mb-0 text-body-secondary">読み取り専用のアカウントです。</p>
+                      <p class="mb-0 text-body-secondary" data-i18n="page.schedule.readOnly">読み取り専用のアカウントです。</p>
                     <?php else: ?>
                       <form method="post">
                         <?= km_csrf_field() ?>
@@ -345,56 +346,56 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <input type="hidden" name="id" value="<?= (int) $editing['id'] ?>">
                         <?php endif; ?>
                         <div class="mb-3">
-                          <label class="form-label" for="km-schedule-title">催しの名前</label>
+                          <label class="form-label" for="km-schedule-title" data-i18n="page.schedule.title_">催しの名前</label>
                           <input class="form-control" type="text" id="km-schedule-title" name="title" maxlength="<?= KM_SCHEDULE_TITLE_MAX ?>" required value="<?= km_e((string) $value('title')) ?>">
                         </div>
                         <div class="mb-3">
-                          <label class="form-label" for="km-schedule-project">企画の番号(場所)</label>
-                          <input class="form-control" type="text" id="km-schedule-project" name="project_no" maxlength="<?= KM_MAP_PROJECT_NUMBER_MAX_LENGTH ?>" placeholder="例: A-1" list="km-schedule-numbers" value="<?= km_e((string) $value('projectNo')) ?>">
+                          <label class="form-label" for="km-schedule-project" data-i18n="page.schedule.projectNo">企画の番号(場所)</label>
+                          <input class="form-control" type="text" id="km-schedule-project" name="project_no" maxlength="<?= KM_MAP_PROJECT_NUMBER_MAX_LENGTH ?>" placeholder="例: A-1" data-i18n-attr="placeholder:page.posters.projectPlaceholder" list="km-schedule-numbers" value="<?= km_e((string) $value('projectNo')) ?>">
                           <datalist id="km-schedule-numbers"><?php foreach ($allNumbers as $number): ?><option value="<?= km_e((string) $number) ?>"><?= km_e($placeLabel((string) $number)) ?></option><?php endforeach; ?></datalist>
-                          <div class="form-text">空なら場所なし(一覧にだけ出ます)。番号の地点がいくつあれば、全部に出ます。</div>
+                          <div class="form-text" data-i18n="page.schedule.projectHint">空なら場所なし(一覧にだけ出ます)。番号の地点がいくつあれば、全部に出ます。</div>
                         </div>
                         <div class="mb-3">
-                          <label class="form-label" for="km-schedule-organizer">団体(任意)</label>
+                          <label class="form-label" for="km-schedule-organizer" data-i18n="page.schedule.organizer">団体(任意)</label>
                           <input class="form-control" type="text" id="km-schedule-organizer" name="organizer" maxlength="<?= KM_SCHEDULE_ORGANIZER_MAX ?>" value="<?= km_e((string) $value('organizer')) ?>">
                         </div>
                         <div class="row g-2 mb-3">
                           <div class="col-12">
-                            <label class="form-label" for="km-schedule-start">始まり</label>
+                            <label class="form-label" for="km-schedule-start" data-i18n="page.schedule.start">始まり</label>
                             <input class="form-control" type="datetime-local" id="km-schedule-start" name="starts_at" required value="<?= km_e($datetimeValue((string) $value('startsAt'))) ?>">
                           </div>
                           <div class="col-12">
-                            <label class="form-label" for="km-schedule-end">終わり(任意)</label>
+                            <label class="form-label" for="km-schedule-end" data-i18n="page.schedule.end">終わり(任意)</label>
                             <input class="form-control" type="datetime-local" id="km-schedule-end" name="ends_at" value="<?= km_e($datetimeValue((string) $value('endsAt'))) ?>">
                           </div>
                         </div>
                         <div class="mb-3">
-                          <label class="form-label" for="km-schedule-description">説明(任意)</label>
+                          <label class="form-label" for="km-schedule-description" data-i18n="page.posters.description">説明(任意)</label>
                           <textarea class="form-control" id="km-schedule-description" name="description" rows="3" maxlength="<?= KM_SCHEDULE_DESCRIPTION_MAX ?>"><?= km_e((string) $value('description')) ?></textarea>
                         </div>
                         <div class="mb-3">
-                          <label class="form-label" for="km-schedule-venue">会場(任意)</label>
+                          <label class="form-label" for="km-schedule-venue" data-i18n="page.schedule.venue">会場(任意)</label>
                           <select class="form-select" id="km-schedule-venue" name="venue_node_id">
-                            <option value="">— 企画の番号の場所だけ —</option>
+                            <option value="" data-i18n="page.stalls.nodeNone">— 企画の番号の場所だけ —</option>
                             <?php foreach ($nodeNames as $nodeId => $nodeLabel): ?>
                               <option value="<?= km_e((string) $nodeId) ?>"<?= (string) $nodeId === $venueValue ? ' selected' : '' ?>><?= km_e($nodeLabel) ?></option>
                             <?php endforeach; ?>
                           </select>
-                          <div class="form-text">ステージの演目など、企画の番号の無い催しの場所。公開の地図の「会場 × 時間」の表の列になります。</div>
+                          <div class="form-text" data-i18n="page.schedule.venueHint">ステージの演目など、企画の番号の無い催しの場所。公開の地図の「会場 × 時間」の表の列になります。</div>
                         </div>
                         <fieldset class="mb-3">
-                          <legend class="form-label fs-6">見せる相手</legend>
+                          <legend class="form-label fs-6" data-i18n="page.schedule.audience">見せる相手</legend>
                           <?php foreach (KM_SCHEDULE_AUDIENCES as $audienceKey => $audienceLabel): ?>
                             <div class="form-check">
                               <input class="form-check-input" type="radio" name="audience" id="km-schedule-audience-<?= km_e($audienceKey) ?>" value="<?= km_e($audienceKey) ?>"<?= $audienceKey === $audienceValue ? ' checked' : '' ?>>
-                              <label class="form-check-label" for="km-schedule-audience-<?= km_e($audienceKey) ?>"><?= km_e($audienceLabel) ?></label>
+                              <label class="form-check-label" for="km-schedule-audience-<?= km_e($audienceKey) ?>" data-i18n="page.schedule.audience.<?= km_e($audienceKey) ?>"><?= km_e($audienceLabel) ?></label>
                             </div>
                           <?php endforeach; ?>
-                          <div class="form-text">スタッフだけ: 教職員の組織のアカウントでサインインした人の地図にだけ出ます(係の集合・搬入など)。出さない: 管理画面にだけ残ります。</div>
+                          <div class="form-text" data-i18n="page.schedule.audienceHint">スタッフだけ: 教職員の組織のアカウントでサインインした人の地図にだけ出ます(係の集合・搬入など)。出さない: 管理画面にだけ残ります。</div>
                         </fieldset>
-                        <button type="submit" class="btn btn-primary"><?= $editing !== null ? '直す' : '足す' ?></button>
+                        <button type="submit" class="btn btn-primary" data-i18n="page.schedule.<?= $editing !== null ? 'submitEdit' : 'submitAdd' ?>"><?= $editing !== null ? '直す' : '足す' ?></button>
                         <?php if ($editing !== null): ?>
-                          <a class="btn btn-outline-secondary" href="./schedule.php">やめる</a>
+                          <a class="btn btn-outline-secondary" href="./schedule.php" data-i18n="page.posters.cancel">やめる</a>
                         <?php endif; ?>
                       </form>
                     <?php endif; ?>
@@ -404,15 +405,15 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <div class="card mb-4" id="schedule-csv">
                   <div class="card-header"><h3 class="card-title">CSV(Excel)</h3></div>
                   <div class="card-body">
-                    <p class="text-body-secondary fs-7">書き出した CSV を Excel で直して取り込めます。id のある行は直し、id が空の行は足します(消すのはこの画面で)。
+                    <p class="text-body-secondary fs-7" data-i18n="page.schedule.csvIntro">書き出した CSV を Excel で直して取り込めます。id のある行は直し、id が空の行は足します(消すのはこの画面で)。
                       会場は「会場の地点id」か、地図の名前とそっくり同じ「会場」。見せる相手は「一般」「スタッフだけ」「出さない」。</p>
-                    <a class="btn btn-outline-secondary btn-sm mb-3" href="./schedule.php?export=csv"><i class="bi bi-download me-1" aria-hidden="true"></i>CSV を書き出す</a>
+                    <a class="btn btn-outline-secondary btn-sm mb-3" href="./schedule.php?export=csv"><i class="bi bi-download me-1" aria-hidden="true"></i><span data-i18n="page.schedule.csvExport">CSV を書き出す</span></a>
                     <?php if ($KM_ADMIN_CAN_WRITE): ?>
                       <form method="post" enctype="multipart/form-data" class="mb-0">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="form_action" value="import_preview">
-                        <input class="form-control form-control-sm mb-2" type="file" name="csv" accept=".csv,text/csv" aria-label="取り込む CSV">
-                        <button type="submit" class="btn btn-outline-primary btn-sm">読んで確かめる(まだ入れません)</button>
+                        <input class="form-control form-control-sm mb-2" type="file" name="csv" accept=".csv,text/csv" aria-label="取り込む CSV" data-i18n-attr="aria-label:page.schedule.csvFile">
+                        <button type="submit" class="btn btn-outline-primary btn-sm" data-i18n="page.schedule.csvPreview">読んで確かめる(まだ入れません)</button>
                       </form>
                     <?php endif; ?>
                   </div>
@@ -422,28 +423,28 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
             <?php if ($importPreview !== null): ?>
               <div class="card mb-4" id="schedule-import">
-                <div class="card-header"><h3 class="card-title">取り込みの確かめ(<?= count($importPreview['rows']) ?> 行)</h3></div>
+                <div class="card-header"><h3 class="card-title"><span data-i18n="page.schedule.importTitle">取り込みの確かめ</span>(<?= count($importPreview['rows']) ?>)</h3></div>
                 <div class="card-body">
                   <?php if ($importPreview['errors'] !== []): ?>
                     <div class="alert alert-danger" role="alert">
-                      直してからもう一度選んでください。誤りがあるうちは 1 行も入れません。
+                      <span data-i18n="page.schedule.importErrors">直してからもう一度選んでください。誤りがあるうちは 1 行も入れません。</span>
                       <ul class="mb-0"><?php foreach ($importPreview['errors'] as $importError): ?><li><?= km_e($importError) ?></li><?php endforeach; ?></ul>
                     </div>
                   <?php endif; ?>
                   <div class="table-responsive">
                     <table class="table table-sm align-middle">
-                      <thead><tr><th>行</th><th>する</th><th>日時</th><th>企画</th><th>催し</th><th>会場</th><th>見せる相手</th></tr></thead>
+                      <thead><tr><th data-i18n="page.schedule.colLine">行</th><th data-i18n="page.schedule.colAction">する</th><th data-i18n="page.schedule.colTime">日時</th><th data-i18n="page.schedule.colProject">企画</th><th data-i18n="page.schedule.colTitle">催し</th><th data-i18n="page.schedule.colVenue">会場</th><th data-i18n="page.schedule.audience">見せる相手</th></tr></thead>
                       <tbody>
                         <?php foreach ($importPreview['rows'] as $importRow): ?>
                           <?php $f = $importRow['fields']; ?>
                           <tr>
                             <td><?= (int) $importRow['line'] ?></td>
-                            <td><?= $importRow['id'] === null ? '<span class="badge text-bg-success">足す</span>' : '<span class="badge text-bg-info">直す #' . (int) $importRow['id'] . '</span>' ?></td>
+                            <td><?= $importRow['id'] === null ? '<span class="badge text-bg-success" data-i18n="page.schedule.actionAdd">足す</span>' : '<span class="badge text-bg-info"><span data-i18n="page.schedule.actionEdit">直す</span> #' . (int) $importRow['id'] . '</span>' ?></td>
                             <td class="fs-7 text-nowrap"><?= km_e($formatTime($f['startsAt'], $f['endsAt'])) ?></td>
                             <td><?= km_e((string) ($f['projectNo'] ?? '')) ?></td>
                             <td><?= km_e($f['title']) ?></td>
                             <td class="fs-7"><?= km_e($f['venueNodeId'] !== null ? ($nodeNames[$f['venueNodeId']] ?? '') : '') ?></td>
-                            <td><?= km_e(KM_SCHEDULE_AUDIENCES[$f['audience']]) ?></td>
+                            <td data-i18n="page.schedule.audience.<?= km_e((string) $f['audience']) ?>"><?= km_e(KM_SCHEDULE_AUDIENCES[$f['audience']]) ?></td>
                           </tr>
                         <?php endforeach; ?>
                       </tbody>
@@ -454,8 +455,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?= km_csrf_field() ?>
                       <input type="hidden" name="form_action" value="import_commit">
                       <input type="hidden" name="token" value="<?= km_e($importPreview['token']) ?>">
-                      <button type="submit" class="btn btn-primary">この <?= count($importPreview['rows']) ?> 行を取り込む</button>
-                      <a class="btn btn-outline-secondary" href="./schedule.php">やめる</a>
+                      <button type="submit" class="btn btn-primary"><span data-i18n="page.schedule.importCommit">取り込む</span>(<?= count($importPreview['rows']) ?>)</button>
+                      <a class="btn btn-outline-secondary" href="./schedule.php" data-i18n="page.posters.cancel">やめる</a>
                     </form>
                   <?php endif; ?>
                 </div>

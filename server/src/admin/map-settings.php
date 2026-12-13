@@ -120,12 +120,12 @@ try {
 $KM_PAGE = [
     'nav' => 'mapSettings',
     'titleKey' => 'page.mapSettings.title',
-    'title' => '地図データ公開設定 | KosenMap 管理',
+    'title' => '地図の公開設定 | KosenMap 管理',
     'h1Key' => 'page.mapSettings.h1',
-    'h1' => '地図データ公開設定',
+    'h1' => '地図の公開設定',
     'crumbs' => [
         ['key' => 'side.groupMap', 'text' => '地図'],
-        ['key' => 'page.mapSettings.h1', 'text' => '地図データ公開設定'],
+        ['key' => 'page.mapSettings.h1', 'text' => '地図の公開設定'],
     ],
 ];
 

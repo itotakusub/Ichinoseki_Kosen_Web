@@ -389,28 +389,34 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="row">
                     <div class="col-12 col-lg-4">
                       <h4 class="fs-6 fw-bold">よく打たれた語・カテゴリー</h4>
+                      <div class="table-responsive">
                       <table class="table table-sm fs-7">
                         <?php foreach ($summary['searches'] as $row): ?>
                           <tr><td><?= km_e($row['text']) ?></td><td class="text-end"><?= (int) $row['count'] ?></td></tr>
                         <?php endforeach; ?>
                       </table>
+                      </div>
                     </div>
                     <div class="col-12 col-lg-4">
                       <h4 class="fs-6 fw-bold">よく探された場所</h4>
                       <p class="text-body-secondary fs-7 mb-1">検索で当たった・選んだ・詳細を開いた・経路の目的地にした数</p>
+                      <div class="table-responsive">
                       <table class="table table-sm fs-7">
                         <?php foreach ($summary['places'] as $row): ?>
                           <tr><td><?= km_e($nodeName($row['node'])) ?></td><td class="text-end"><?= (int) $row['count'] ?></td></tr>
                         <?php endforeach; ?>
                       </table>
+                      </div>
                     </div>
                     <div class="col-12 col-lg-4">
                       <h4 class="fs-6 fw-bold">よく引かれた経路</h4>
+                      <div class="table-responsive">
                       <table class="table table-sm fs-7">
                         <?php foreach ($summary['routes'] as $row): ?>
                           <tr><td><?= km_e($nodeName($row['from'])) ?> → <?= km_e($nodeName($row['to'])) ?></td><td class="text-end"><?= (int) $row['count'] ?></td></tr>
                         <?php endforeach; ?>
                       </table>
+                      </div>
                       <h4 class="fs-6 fw-bold mt-3">見られた階</h4>
                       <p class="fs-7">
                         <?php foreach ($summary['floors'] as $row): ?>

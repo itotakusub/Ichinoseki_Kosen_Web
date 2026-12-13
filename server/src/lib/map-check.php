@@ -644,3 +644,51 @@ function km_map_check_outdoor_rooms_digest(array $plan): string
     sort($ids, SORT_STRING);
     return hash('sha256', implode(',', $ids));
 }
+
+/*
+ * ======== 最後の点検の件数 ========(2026-12-12、段 38-1。利用者の文書 K-2「地図の点検の件数を今やることに」)
+ *
+ * 点検は網と全地点で届くかを計算して重い。ダッシュボードを開くたびには回さず、**点検の画面を開いたときの件数と時刻**を
+ * km_settings に残し、ダッシュボード(admin/_inc/todo.php)はそれを読む。値は {"n":件数,"at":UNIX 時刻}(255 字に収まる)
+ */
+const KM_MAP_CHECK_LAST_SETTING = 'map_check_last';
+
+/**
+ * 点検の画面の件数。**純粋関数**。並べる節(届かない地点・名前・英語…)の地点の数と、名前と階が同じ組の数を足す。
+ * 表記の揺れ(トイレの書き方・建物名の揺れ)は「見て決める」もので直す件数ではないので入れない。
+ *
+ * @param list<array{0:string, 1:string, 2:list<string>}> $sections admin/map-check.php の $sections
+ * @param list<mixed> $duplicates km_map_check_duplicates の結果
+ */
+function km_map_check_issue_total(array $sections, array $duplicates): int
+{
+    $total = count($duplicates);
+    foreach ($sections as $section) {
+        $total += count((array) ($section[2] ?? []));
+    }
+    return $total;
+}
+
+/** 点検の件数を残す(点検の画面を GET で開いたとき)。書けなくても画面は出す(呼ぶ側で握る) */
+function km_map_check_last_write(PDO $pdo, int $count, int $at): void
+{
+    require_once __DIR__ . '/settings.php';
+    km_setting_set($pdo, KM_MAP_CHECK_LAST_SETTING, (string) json_encode(['n' => max(0, $count), 'at' => $at]));
+}
+
+/** @return array{count:int, at:int}|null まだ点検していない・読めない形なら null */
+function km_map_check_last_read(PDO $pdo): ?array
+{
+    require_once __DIR__ . '/settings.php';
+    return km_map_check_last_parse(km_setting_get($pdo, KM_MAP_CHECK_LAST_SETTING, ''));
+}
+
+/** km_settings の値を読む。**純粋関数**(check.php が試す) */
+function km_map_check_last_parse(string $value): ?array
+{
+    $data = json_decode($value, true);
+    if (!is_array($data) || !is_int($data['n'] ?? null) || !is_int($data['at'] ?? null) || $data['at'] <= 0) {
+        return null;
+    }
+    return ['count' => max(0, $data['n']), 'at' => $data['at']];
+}

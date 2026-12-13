@@ -86,7 +86,19 @@ $isApp = ($KM_PAGE['layout'] ?? 'app') === 'app';
           return;
         }
         // 押したボタンに data-km-confirm があればそちらを使う(2026-11-03。1 つのフォームでボタンごとに確かめを変える)
-        const message = event.submitter?.dataset.kmConfirm ?? form.dataset.kmConfirm;
+        const holder = event.submitter?.dataset.kmConfirm !== undefined ? event.submitter : form;
+        let message = holder.dataset.kmConfirm;
+        /*
+         * data-km-confirm-i18n に辞書のキーがあれば、英語の画面ではそちらの文にする(2026-12-12、段 38-1)。
+         * キーが辞書に無いとき(t がキーをそのまま返す)は data-km-confirm の日本語の文を出す。
+         * calendar.php・mailbox.php が各自の script で window.confirm を出していたのを、ここ 1 か所に寄せた
+         */
+        const key = holder.dataset.kmConfirmI18n;
+        if (key && window.KmI18n) {
+          const translated = window.KmI18n.t(key);
+          // 文の中の {name} は data-km-confirm-name の値(屋台の名前など。段 38-2)
+          if (translated && translated !== key) message = translated.replaceAll('{name}', holder.dataset.kmConfirmName ?? '');
+        }
         if (message && !window.confirm(message)) {
           event.preventDefault();
         }
@@ -111,6 +123,8 @@ $isApp = ($KM_PAGE['layout'] ?? 'app') === 'app';
     <script src="<?= km_e(km_asset('./assets/js/services.js')) ?>"></script>
     <?php // お知らせを ✗ で閉じる(閉じたものはブラウザに覚える。2026-10-05) ?>
     <script src="<?= km_e(km_asset('./assets/js/km-notice.js')) ?>"></script>
+    <?php // メニューの検索(Ctrl+K。段 37-5 の A2)。英語名を辞書から引くので ja.js・en.js・i18n.js の後 ?>
+    <script src="<?= km_e(km_asset('./assets/js/menu-search.js')) ?>"></script>
     <?php endif; ?>
     <!--end::KosenMap Admin(i18n)-->
     <!--end::Script-->
