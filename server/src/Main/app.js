@@ -464,27 +464,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentMarkers = [];
     let adminEdges = []; // 管理者用の全経路表示用
 
-    // UI要素
-    const startInput = document.getElementById('start-input');
-    const endInput = document.getElementById('end-input');
-    // 経由地の欄(段 9-3)。「経由地を使う」が ON のときだけ見せる(viaActive)
-    const viaInput = document.getElementById('via-input');
-    const viaField = document.getElementById('km-route-via-field');
-    const searchBtn = document.getElementById('search-btn');
-    const resetBtn = document.getElementById('reset-btn');
-    const mobileSearchToggle = document.getElementById('mobile-search-toggle');
-    const searchPanel = document.getElementById('search-panel');
+    /*
+     * 経路の端の名前(2026-12-14、段 41。正式化の段 2)。それまでは経路の欄(出発地・目的地・経由地の入力欄)の文字が正本だったが、
+     * 欄はアプリと同じ画面(段 38-5 で正式)で隠したまま使われていなかったので、欄ごと外して名前をここに持つ。
+     * 地点(routeStartId など)が決まっているときの見せ方の名前。経路を引くのは runRoute(下の方)。
+     * var にする(起動の早い所・宣言より前の関数からも読まれる。let だと宣言前の参照で止まる)
+     */
+    var routeStartLabel = '';
+    var routeEndLabel = '';
+    var routeViaLabel = '';
 
     /*
-     * ルート案内の帯(index.php の #km-route-bar)。2026-09-25 に下から出るシート
-     * (guidance-panel)から置き換えた。**出すのは次に目指す 1 か所だけ。**
-     * 手順の組み立ては buildRouteSteps、帯の書き換えは renderRouteBar(下の方)。
+     * 案内の文(次の動き・残り)は renderRouteBar が組み立て、経路の上のカード(Main/app-ui.js)へ渡す。
+     * 段 41 で通常の画面の帯(#km-route-bar)は外した(カードが同じ文を出す)。
      */
-    const routeBar = document.getElementById('km-route-bar');
-    const routeText = document.getElementById('km-route-text');
-    const routeSub = document.getElementById('km-route-sub');
-    const routeCloseBtn = document.getElementById('km-route-close');
-    const routeTargetBtn = document.getElementById('km-route-target');
     let routeSteps = [];
     // 曲がる所と目印(computeRouteTurns。2026-10-30、振り返りのフェーズ 3 の 3)
     let routeTurnList = [];
@@ -497,15 +490,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     let routeMoves = [];
     let routeTurnIndex = 0;
 
-    /**
-     * 検索パネルの開閉。**スマホ専用ではなくなった**(以前は .hidden-mobile という名前で、
-     * 実際にモバイル幅でしか効かなかった)。デスクトップでも幅360pxのパネルが地図に
-     * 重なって見える範囲を狭めていたため、どの画面幅でも畳めるようにしてある。
-     *
-     * ボタンは左下の操作バーのピル(`.km-action-btn`)。
-     * **`textContent` で丸ごと書き換えない** —— 中に絵文字と文字の2つの要素があり、
-     * 丸ごと入れ替えると次に開いたとき差し替える先が消えている。
-     */
     /*
      * ページごと送られたままにしない(2026-10-24、利用者の指摘)。スマホでキーボードを出すと、ブラウザが入力欄を見せようとして
      * ページ全体を上へ送ることがあり、閉じたあとも上の検索の窓が画面の外に残った。このページは送らない作り
@@ -521,126 +505,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('focusout', () => window.setTimeout(resetPageScroll, 150));
     if (window.visualViewport) window.visualViewport.addEventListener('resize', () => window.setTimeout(resetPageScroll, 150));
 
-    /*
-     * 経路の欄の下端を CSS へ渡す(2026-11-23、段 8-4。再検証 U2)。幅 768px 以下では欄が上いっぱいに出るので、
-     * 右の階の切り替えを欄の下から始める(styles.css の body.km-route-panel-open .floor-nav)。欄の高さは中身で変わるので測り続ける
-     */
-    function publishRoutePanelBottom() {
-        if (!searchPanel) return;
-        const bottom = searchPanel.classList.contains('collapsed') ? 0 : Math.round(searchPanel.getBoundingClientRect().bottom);
-        document.documentElement.style.setProperty('--km-route-panel-bottom', bottom + 'px');
-    }
-    if (searchPanel && typeof ResizeObserver === 'function') new ResizeObserver(publishRoutePanelBottom).observe(searchPanel);
-    if (searchPanel) searchPanel.addEventListener('transitionend', publishRoutePanelBottom);
-
-    function setSearchPanelCollapsed(collapsed, refit = true) {
-        if (!searchPanel) return;
-        /*
-         * 「アプリと同じ画面」(段 36-3。段 38-5 で正式)では経路の欄を開かない(隠してあり、開くと詳細の引き出しを閉じてしまう)。
-         * 起動の早い所からも呼ばれるので <html> の印で見る(index.php の <html> にいつも付き、地図編集では syncAppUi が外す)
-         */
-        if (!collapsed && document.documentElement.hasAttribute('data-km-app-ui')) collapsed = true;
-        searchPanel.classList.toggle('collapsed', collapsed);
-        publishRoutePanelBottom();
-        // 経路の欄と左の引き出し(場所の詳細など)は同じ左側に出る。経路の欄を開いたら引き出しは閉じる(2026-10-23)
-        if (!collapsed && window.KmSheet) window.KmSheet.close();
-        document.body.classList.toggle('km-route-panel-open', !collapsed);
-        if (mobileSearchToggle) {
-            const icon = mobileSearchToggle.querySelector('.km-action-icon');
-            const label = mobileSearchToggle.querySelector('.km-action-label');
-            // 場所の検索は上の窓に移ったので、このボタンは「経路」(2026-10-23)
-            if (icon) icon.textContent = collapsed ? '🧭' : '✕';
-            // 開いているときは「畳む」(経路は消さない。2026-11-22、検証 #2)
-            if (label) label.textContent = collapsed ? '経路' : '畳む';
-            mobileSearchToggle.classList.toggle('is-active', !collapsed);
-            mobileSearchToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-        }
-        /*
-         * 畳んだぶん地図を広く使えるよう、収まりを取り直す。
-         *
-         * **起動時の1回だけは取り直さない**(`refit = false`)。
-         * `refitCurrentFloor()` はこの下で `let` 宣言している `currentFloorBounds` を
-         * 読むので、まだ宣言に達していない時点で呼ぶと
-         * 「Cannot access 'currentFloorBounds' before initialization」で止まり、
-         * **地図が読み込み画面のまま出てこない**(実際にそうなった)。
-         * どのみち階を出すときに収まりを取り直すので、ここで呼ぶ必要が無い。
-         */
-        if (!refit) return;
-
-        /*
-         * **畳み終えてから測る。**
-         *
-         * 収まりの計算(`mapFitPadding`)はパネルの実寸を読む。押した直後は
-         * まだ変形の途中(0.3秒)で、パネルは画面の外に居る位置を返す ——
-         * その値で余白を決めると **0 として扱われ、地図がシートの下へ潜ったまま**になる。
-         * 開いた側でだけ起きるので、閉じる操作では気づけなかった。
-         *
-         * 保険のタイマーも置く。動きを減らす設定などで変形が起きないと
-         * `transitionend` は飛んでこない。
-         */
-        let refitted = false;
-        const finish = () => {
-            if (refitted) return;
-            refitted = true;
-            refitCurrentFloor();
-        };
-        searchPanel.addEventListener('transitionend', finish, { once: true });
-        window.setTimeout(finish, 400);
-    }
-
-    if (mobileSearchToggle && searchPanel) {
-        mobileSearchToggle.addEventListener('click', () => {
-            /*
-             * 左の引き出し(ジャンルの一覧・場所の詳細)が開いているときは、必ず開く(2026-11-22、検証 #27)。
-             * 引き出しは開いている経路の欄の上に重なるので、切り替えにすると「開いていた欄を閉じる」になり、押しても開かないように見えた
-             */
-            const sheetOpen = Boolean(window.KmSheet && window.KmSheet.isOpen());
-            setSearchPanelCollapsed(sheetOpen ? false : !searchPanel.classList.contains('collapsed'));
-        });
-
-        /*
-         * **スマホでは畳んだ状態から始める**(2026-09-05)。
-         * 下から出るシートが開いたまま読み込むと、画面の下半分が入力欄で埋まり、
-         * 地図が見える前に「まず閉じる」から始めることになる。
-         * アプリも同じで、検索は押して開く(`MapScreen.kt` の `showSearchDialog`)。
-         *
-         * PC は左に立つカードで地図と場所を取り合わないので、開いたまま。
-         *
-         * **どちらの場合もこの関数を通す。** 開いたままにする側で呼ばないと、
-         * ピルが「検索」と書かれたまま(=閉じているときの顔)で開いた状態になり、
-         * 押すとどうなるのかが読めない。
-         */
-        /*
-         * 2026-10-23 から PC でも畳んで始める(Google マップ風。まず上の窓で場所を探し、「経路」で開く)
-         */
-        setSearchPanelCollapsed(true, false);
-    }
-
-    /*
-     * パネル自身の「閉じる」(2026-09-05、利用者の指示)。
-     *
-     * 開け閉ての的は左下のピルにもあるが、**PC では開いたパネルが左上、ピルが左下**で、
-     * 画面の端から端まで離れている。閉じ方を探して目を動かすことになっていた。
-     *
-     * **状態は増やさない** —— 同じ `setSearchPanelCollapsed()` を通すので、
-     * ピルの顔(🔍/✕)もこちらで閉じたときに一緒に戻る。
-     */
-    const searchCloseBtn = document.getElementById('search-close');
-    if (searchCloseBtn && searchPanel) {
-        searchCloseBtn.addEventListener('click', () => setSearchPanelCollapsed(true));
-    }
-
-    const datalist = document.getElementById('node-options');
     const floorBtns = document.querySelectorAll('.floor-btn');
 
     // 管理者用グローバル変数 (builder.jsと共有)
     window.builderMode = "none";
     window.selectedNodesForEdge = [];
 
-    // セレクトボックスの初期化（全ノードをプルダウンに追加）
-    if (!window.isAdmin) {
-        populateSelectBoxes();
-    }
 
     // ---- Leaflet マップ初期化 ----
     // mapStyle(下で const にする)より前なので、window から直接読む
@@ -1033,7 +903,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // betaFixedLabels(地図を動かしても札を動かさない)は 2026-11-27 に足した(段 26-2b。scheduleDeclutter・showSelectedLabelOnly)
     // betaAutoPaths(見取り図から経路を作る)は 2026-11-27 に Release にして外した(段 27-1。kmSyncAutoPaths はいつも網を読む)
     // betaFacilityText(建物は名前だけ)は 2026-12-10 に足した(段 36-2。createNodeMarker)
-    // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。renderTurnPins・renderRouteSteps)
+    // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。renderTurnPins。前へ・次へは段 41 からカードと経路の節)
     // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。appUiOn は地図編集のほかいつも true)
     const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
     function kmBeta(key) {
@@ -1149,7 +1019,7 @@ document.addEventListener('DOMContentLoaded', async () => {
      */
     let autoPathsLoad = null;
     function rerouteIfShown() {
-        if (currentRoutePath && searchBtn && (routeStartId || (startInput && startInput.value)) && (routeEndId || (endInput && endInput.value))) searchBtn.click();
+        if (currentRoutePath && (routeStartId || routeStartLabel) && (routeEndId || routeEndLabel)) runRoute();
     }
     function kmSyncAutoPaths() {
         if (!graphData || !graphData.nodes || window.isAdmin) return;
@@ -1768,7 +1638,7 @@ document.addEventListener('DOMContentLoaded', async () => {
          */
         /*
          * ボタン(2026-10-23 から Google マップ風に「目的地にする」「ここから出発」「共有」)。
-         * 「目的地にする」はここを目的地にして、出発地を選んでもらう(経路の欄が開く)。
+         * 「目的地にする」はここを目的地にして、出発地を選んでもらう(詳細の下の経路の行で言う)。
          * 2026-11-23 まで「🧭 経路」だった。段 9-2(利用者「分かりやすく『ここから出発』『目的地にする』に」)で名前を変えた
          */
         const share = `<button type="button" class="popup-btn secondary km-detail-share" data-km-share="place" data-km-node="${escapeHtml(id)}">↗ 共有</button>`;
@@ -2074,11 +1944,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         const height = window.innerHeight;
         let top = EDGE_GAP, left = EDGE_GAP, right = EDGE_GAP, bottom = EDGE_GAP;
 
-        // 上の検索の窓と、その下の種類のチップ(2026-10-23 に上のバーから置き換えた)
-        ['km-searchbox', 'km-category-chips'].forEach((elementId) => {
-            const element = document.getElementById(elementId);
-            if (isPanelVisible(element)) top = Math.max(top, element.getBoundingClientRect().bottom + PANEL_GAP);
-        });
 
         // 左の引き出し(場所の詳細など。Main/km-sheet.js)。PC は左に立つ、スマホは下から出る
         const sheetEl = document.getElementById('km-sheet');
@@ -2088,17 +1953,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 left = Math.max(left, sheetEl.offsetWidth + PANEL_GAP);
             } else {
                 bottom = Math.max(bottom, sheetEl.offsetHeight + PANEL_GAP);
-            }
-        }
-
-        const panel = document.getElementById('search-panel');
-        if (isPanelVisible(panel)) {
-            const rect = panel.getBoundingClientRect();
-            // デスクトップでは左に立つ縦長のカード、モバイルでは上いっぱいの欄(2026-10-24 に下から上へ移した)
-            if (width > 768) {
-                left = Math.max(left, rect.right + PANEL_GAP);
-            } else {
-                top = Math.max(top, rect.bottom + PANEL_GAP);
             }
         }
 
@@ -2118,12 +1972,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             bottom = Math.max(bottom, height - actionBar.getBoundingClientRect().top + PANEL_GAP);
         }
 
-        // ルート案内の帯(操作ピルのすぐ上)。出ている間は、経路がその裏に潜らないように
-        const routeBarEl = document.getElementById('km-route-bar');
-        if (routeBarEl && !routeBarEl.hidden && isPanelVisible(routeBarEl)) {
-            bottom = Math.max(bottom, height - routeBarEl.getBoundingClientRect().top + PANEL_GAP);
-        }
-        // 帯の上の「使う階」の列(2026-11-23、段 8-5。再検証 U6: 「出発」の印と経路の始まりがこの列の裏に入っていた)
+        // 「使う階」の列(2026-11-23、段 8-5。再検証 U6: 「出発」の印と経路の始まりがこの列の裏に入っていた)
         const routeFloorsBox = document.getElementById('km-route-floors');
         if (routeFloorsBox && !routeFloorsBox.hidden && isPanelVisible(routeFloorsBox)) {
             bottom = Math.max(bottom, height - routeFloorsBox.getBoundingClientRect().top + PANEL_GAP);
@@ -2878,7 +2727,7 @@ document.addEventListener('DOMContentLoaded', async () => {
      */
     /** 端へ寄せた案内の札も、自分の点からこれだけは札の内側に残す(px。段 26-1) */
     const KM_PIN_SHIFT_KEEP = 10;
-    const KM_UI_BLOCK_SELECTORS =['#km-searchbox', '#km-category-chips', '#floor-nav', '#km-action-bar', '.km-route-dock', '.km-account', '.km-building-bar'];
+    const KM_UI_BLOCK_SELECTORS =['#floor-nav', '#km-action-bar', '.km-route-dock', '.km-account', '.km-building-bar'];
     function labelBlockedBoxes() {
         const ui = [];
         KM_UI_BLOCK_SELECTORS.forEach((selector) => {
@@ -3119,13 +2968,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     function setChromeHidden(hidden) {
         document.body.classList.toggle('km-chrome-hidden', hidden);
     }
-    /** 使っている最中は隠さない(検索に打っている・候補・アカウントの欄・経路の欄が開いている) */
+    /** 使っている最中は隠さない(アカウントの欄・左下の操作に触れている・アカウントの欄が開いている) */
     function chromeInUse() {
         const active = document.activeElement;
-        if (active && active.closest && active.closest('#km-searchbox, #km-account, #km-category-chips, #km-action-bar')) return true;
+        if (active && active.closest && active.closest('#km-account, #km-action-bar')) return true;
         const account = document.getElementById('km-account');
-        if (account && account.open) return true;
-        return document.body.classList.contains('km-route-panel-open');
+        return Boolean(account && account.open);
     }
     window.map.on('zoomend', function () {
         if (floorFitZoom === null) return;
@@ -3313,9 +3161,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // 保存できなくても、この画面の間は効く
             }
             rebuildDijkstra();
-            if (currentRoutePath && startInput && endInput && startInput.value && endInput.value) {
-                searchBtn.click();
-            }
+            rerouteIfShown();
         });
     }
 
@@ -3335,16 +3181,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             rebuildDijkstra();
             updateRouteOptionsState();
             if (key === 'rain') showRainWeather();
-            if (currentRoutePath && startInput && endInput && startInput.value && endInput.value) {
-                searchBtn.click();
-            }
+            rerouteIfShown();
         });
     });
 
     /*
      * ======== 経由地(Beta)========(2026-11-24、段 9-3。利用者「経由地もルート設定でできるようにしましょう(Beta にして既定で OFF)」)
      *
-     * 「経路の設定」の「経由地を使う(Beta)」が ON のときだけ、経路の欄に経由地の欄、場所の詳しい情報に「経由地にする」を出す。
+     * 「経路の設定」の「経由地を使う(Beta)」が ON のときだけ、場所の詳しい情報に「経由地にする」を出す(段 41 までは経路の欄にも経由地の欄)。
      * 経路は「出発地 → 経由地」と「経由地 → 目的地」を findRoute で引いてつなぐ(routeThrough。段 23-2 で経由地をいくつでも)。帯の案内・曲がる所・使う階は、
      * つないだ経路で数える。帯の区間は増やさない(同じ階で経由地に着いても、区間を進める手立てが無いため)。
      * 経由地がいまの区間の中にあれば、帯に「経由: …」を添える。共有のリンクには via= を足す(OFF の人が開いても経由地つきで引く)。
@@ -3361,26 +3205,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     function clearVia() {
         routeViaId = null;
         routeViaPoi = null;
-        if (viaInput) viaInput.value = '';
+        routeViaLabel = '';
         routeVias = [];
         renderViaList();
     }
     function syncViaField() {
-        const active = viaActive();
-        if (viaField) viaField.hidden = !active;
-        // 隠した欄の経由地は使わない(OFF にしたら外す)
-        if (!active) clearVia();
+        // 「経由地を使う」が OFF なら経由地は使わない(OFF にしたら外す)
+        if (!viaActive()) clearVia();
         renderViaList();
     }
     /*
-     * 欄で選んであった経由地を一覧へ移す(段 23-2)。Beta を ON にしたとき・一覧に足す前。打っただけ(選んでいない)の言葉は欄に残す
+     * 1 つで選んであった経由地を一覧へ移す(段 23-2)。Beta を ON にしたとき・一覧に足す前
      */
     function moveViaInputToList() {
-        if (!viaInput || !routeViaId || viaInput.value.trim() === '') return;
-        routeVias.push({ id: routeViaId, poi: routeViaPoi, label: viaInput.value.trim() });
+        if (!routeViaId || routeViaLabel === '') return;
+        routeVias.push({ id: routeViaId, poi: routeViaPoi, label: routeViaLabel });
         routeViaId = null;
         routeViaPoi = null;
-        viaInput.value = '';
+        routeViaLabel = '';
     }
 
     /*
@@ -3388,108 +3230,68 @@ document.addEventListener('DOMContentLoaded', async () => {
      *
      * 利用者の決め: 回る順は両方 —— ふだんは足した順(↑ ↓ で入れ替え・× で外す)、「近い順に並べ直す」で短い順にする。
      * 共有のリンクにはすべての経由地を入れ、KM_VIA_SHARE_MAX を超えたら作らない。
-     * 名前は textContent で入れる(地点の名前に < があっても HTML にしない)
+     * 段 41(2026-12-14): 一覧を描くのはアプリと同じ画面の経路の節(Main/app-ui.js)。ここは中身を持ち、変わったら km:via-change で知らせる
+     * (経路の欄の一覧 #km-via-list は欄ごと外した。入れ替え・外す・並べ直すは kmAppUiApi の moveVia・removeVia・optimizeVias)
      */
-    const viaListWrap = document.getElementById('km-via-list-wrap');
-    const viaList = document.getElementById('km-via-list');
-    const viaCount = document.getElementById('km-via-count');
-    const viaOptimizeBtn = document.getElementById('km-via-optimize');
     function renderViaList() {
-        if (viaInput) viaInput.placeholder = multiViaActive() ? '経由地を足す(Beta)' : '経由地(Beta・空なら通らない)';
-        if (!viaListWrap || !viaList) return;
-        viaListWrap.hidden = !(viaActive() && routeVias.length > 0);
-        viaList.innerHTML = '';
-        routeVias.forEach((stop, i) => {
-            const item = document.createElement('li');
-            item.className = 'km-via-item';
-            const num = document.createElement('span');
-            num.className = 'km-via-num';
-            num.textContent = String(i + 1);
-            const name = document.createElement('span');
-            name.className = 'km-via-name';
-            name.textContent = stop.label;
-            item.append(num, name);
-            [['up', '↑', '前へ', i === 0], ['down', '↓', '後ろへ', i === routeVias.length - 1], ['remove', '×', '外す', false]].forEach(([act, mark, title, disabled]) => {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'km-via-btn';
-                button.dataset.kmVia = act;
-                button.dataset.kmViaAt = String(i);
-                button.textContent = mark;
-                button.title = title;
-                button.setAttribute('aria-label', title);
-                button.disabled = disabled;
-                item.appendChild(button);
-            });
-            viaList.appendChild(item);
-        });
-        if (viaOptimizeBtn) viaOptimizeBtn.hidden = routeVias.length < 2;
-        if (viaCount) {
-            viaCount.textContent = `経由地 ${routeVias.length} か所`
-                + (routeVias.length > KM_VIA_SHARE_MAX ? ` · 経由地が ${KM_VIA_SHARE_MAX} を超えると共有リンクは作れません` : '');
-        }
+        window.dispatchEvent(new CustomEvent('km:via-change', { detail: { count: routeVias.length } }));
     }
     // 一覧を変えたら、経路を出していれば引き直す(出していなければ一覧だけ)
     function rerouteAfterViaChange() {
         renderViaList();
-        if (currentRoutePath && searchBtn) searchBtn.click();
+        if (currentRoutePath) runRoute();
     }
-    if (viaList) {
-        viaList.addEventListener('click', (event) => {
-            const button = event.target.closest('[data-km-via]');
-            if (!button || button.disabled) return;
-            const at = Number(button.dataset.kmViaAt);
-            if (!(at >= 0 && at < routeVias.length)) return;
-            const act = button.dataset.kmVia;
-            if (act === 'remove') {
-                routeVias.splice(at, 1);
-            } else {
-                const to = act === 'up' ? at - 1 : at + 1;
-                if (to < 0 || to >= routeVias.length) return;
-                [routeVias[at], routeVias[to]] = [routeVias[to], routeVias[at]];
-            }
-            rerouteAfterViaChange();
-        });
+    /** 経由地の at 番目を 1 つ前(-1)・後ろ(+1)へ。範囲の外なら何もしない */
+    function moveVia(at, delta) {
+        const to = at + delta;
+        if (!(at >= 0 && at < routeVias.length) || to < 0 || to >= routeVias.length) return;
+        [routeVias[at], routeVias[to]] = [routeVias[to], routeVias[at]];
+        rerouteAfterViaChange();
     }
-    if (viaOptimizeBtn) {
-        viaOptimizeBtn.addEventListener('click', () => {
-            const startNode = routeStartId || (startInput ? resolveNodeByLabel(startInput.value) : null);
-            const endNode = routeEndId || (endInput ? resolveNodeByLabel(endInput.value) : null);
-            if (!startNode || !endNode) {
-                setRouteHint('出発地と目的地を先に選んでください', true);
-                return;
-            }
-            moveViaInputToList();
-            const stops = routeVias.slice();
-            // 経由地が多いと長さの表(経由地の数の 2 乗ほど findRoute を引く)に時間がかかる。そのときだけ一言を出してから数える
-            const run = () => {
-                const points = [startNode].concat(stops.map((s) => s.id), [endNode]);
-                const memo = new Map();
-                const cost = (a, b) => {
-                    if (points[a] === points[b]) return 0;
-                    const key = a + '>' + b;
-                    if (!memo.has(key)) {
-                        const leg = dijkstra.findRoute(points[a], points[b]);
-                        memo.set(key, leg ? dijkstra.lastPathCost : Infinity);
-                    }
-                    return memo.get(key);
-                };
-                const order = orderViasShortest(stops.length, cost);
-                routeVias = order.map((i) => stops[i]);
-                // 引き直しが一言を消すので、引き直してから出す
-                rerouteAfterViaChange();
-                setRouteHint('近い順に並べ直しました');
+    /** 経由地の at 番目を外す */
+    function removeVia(at) {
+        if (!(at >= 0 && at < routeVias.length)) return;
+        routeVias.splice(at, 1);
+        rerouteAfterViaChange();
+    }
+    /** 経由地を近い順に並べ直す(出発地と目的地は動かさない) */
+    function optimizeVias() {
+        const startNode = routeStartId || resolveNodeByLabel(routeStartLabel);
+        const endNode = routeEndId || resolveNodeByLabel(routeEndLabel);
+        if (!startNode || !endNode) {
+            setRouteHint('出発地と目的地を先に選んでください', true);
+            return;
+        }
+        moveViaInputToList();
+        const stops = routeVias.slice();
+        // 経由地が多いと長さの表(経由地の数の 2 乗ほど findRoute を引く)に時間がかかる。そのときだけ一言を出してから数える
+        const run = () => {
+            const points = [startNode].concat(stops.map((s) => s.id), [endNode]);
+            const memo = new Map();
+            const cost = (a, b) => {
+                if (points[a] === points[b]) return 0;
+                const key = a + '>' + b;
+                if (!memo.has(key)) {
+                    const leg = dijkstra.findRoute(points[a], points[b]);
+                    memo.set(key, leg ? dijkstra.lastPathCost : Infinity);
+                }
+                return memo.get(key);
             };
-            if (stops.length >= 9) {
-                setRouteHint('並べ直しています…');
-                window.setTimeout(run, 30);
-            } else {
-                run();
-            }
-        });
+            const order = orderViasShortest(stops.length, cost);
+            routeVias = order.map((i) => stops[i]);
+            // 引き直しが一言を消すので、引き直してから出す
+            rerouteAfterViaChange();
+            setRouteHint('近い順に並べ直しました');
+        };
+        if (stops.length >= 9) {
+            setRouteHint('並べ直しています…');
+            window.setTimeout(run, 30);
+        } else {
+            run();
+        }
     }
     /*
-     * Beta を切り替えたとき(段 23-2)。ON: 欄で選んであった経由地を一覧へ。OFF: 一覧の最初の 1 つを欄へ戻し、残りは外す
+     * Beta を切り替えたとき(段 23-2)。ON: 1 つで選んであった経由地を一覧へ。OFF: 一覧の最初の 1 つを 1 つの形へ戻し、残りは外す
      * (共有のリンクで出した一覧はそのまま)。経路を出していれば引き直す
      */
     window.addEventListener('km:beta-change', (event) => {
@@ -3500,10 +3302,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (!routeViaFromShare && routeVias.length > 0) {
             const first = routeVias[0];
             routeVias = [];
-            if (viaInput && viaInput.value.trim() === '') {
+            if (routeViaLabel === '') {
                 routeViaId = first.id;
                 routeViaPoi = first.poi;
-                viaInput.value = first.label;
+                routeViaLabel = first.label;
             }
         }
         rerouteAfterViaChange();
@@ -3593,13 +3395,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /**
-     * 経路を引くときの経由地(段 9-3・段 23-2)。欄が出ていなければ空。一覧(Beta)の後ろに、欄に入っている 1 つを足す。
-     * 欄の言葉が地点に当たらなければ null(「候補から選んで」と出す)
+     * 経路を引くときの経由地(段 9-3・段 23-2)。「経由地を使う」が OFF なら空。一覧(Beta)の後ろに、1 つの形で選んである経由地を足す。
+     * 名前が地点に当たらなければ null(「候補から選んで」と出す)
      */
     function plannedVias() {
         if (!viaActive()) return [];
         const list = multiViaActive() ? routeVias.slice() : [];
-        const typed = viaInput ? viaInput.value.trim() : '';
+        const typed = routeViaLabel.trim();
         if (typed !== '') {
             const id = routeViaId || resolveNodeByLabel(typed);
             if (!id) return null;
@@ -3618,9 +3420,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             const hadVia = routeViaIndexes.length > 0;
             syncViaField();
             updateRouteOptionsState();
-            // 詳しい情報の「経由地にする」は、次に場所を開いたときから出し入れする(経路の欄と詳しい情報は同時に開かない)
+            // 詳しい情報の「経由地にする」は、次に場所を開いたときから出し入れする
             // 経由地つきの経路を出していて OFF にしたら、経由地なしで引き直す
-            if (hadVia && !viaBox.checked && currentRoutePath && searchBtn) searchBtn.click();
+            if (hadVia && !viaBox.checked && currentRoutePath) runRoute();
         });
     }
     syncViaField();
@@ -3660,9 +3462,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (rainBox) rainBox.checked = state.rain;
                 rebuildDijkstra();
                 updateRouteOptionsState();
-                if (currentRoutePath && startInput && endInput && startInput.value && endInput.value) {
-                    searchBtn.click();
-                }
+                rerouteIfShown();
             }
         }
         showRainWeather();
@@ -3722,29 +3522,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof window.kmTestLog === 'function') window.kmTestLog(kind, data);
     }
 
-    // 出発地・目的地の欄に打った語(候補から選んだときも change が来る)。地点に当たれば一緒に残す
-    [[startInput, 'start'], [endInput, 'goal']].forEach(([input, field]) => {
-        if (!input) return;
-        input.addEventListener('change', () => {
-            const text = input.value.trim();
-            if (text === '') return;
-            testLog('search', { field: field, text: text, node: resolveNodeByLabel(text) });
-        });
-    });
-
-    // 手で打ち直したら、選んであった地点(id)は捨てる。案内開始は打った文字から引く
-    if (startInput) startInput.addEventListener('input', () => { routeStartId = null; routeStartPoi = null; });
-    if (endInput) endInput.addEventListener('input', () => { routeEndId = null; routeEndPoi = null; });
-    if (viaInput) viaInput.addEventListener('input', () => { routeViaId = null; routeViaPoi = null; });
-
     // 共有のリンクから引いている間だけ true(focusFromUrl)。km:route に載せて履歴に入れないようにする
     let routeFromShare = false;
 
-    // ---- UIイベントリスナー ----
-    if (searchBtn) {
-        searchBtn.addEventListener('click', () => {
-            const startText = startInput.value;
-            const endText = endInput.value;
+    /*
+     * 経路を引く(出発地・目的地・経由地の今の状態から)。段 41(2026-12-14)までは経路の欄の「案内開始」(#search-btn)を押す形で、
+     * 呼ぶ側もそのボタンを押していた。欄を外したのでこの関数を直に呼ぶ。名前だけで地点が決まっていなければ名前で引く
+     */
+    function runRoute() {
+        {
+            const startText = routeStartLabel;
+            const endText = routeEndLabel;
 
             const startNode = routeStartId || resolveNodeByLabel(startText);
             const endNode = routeEndId || resolveNodeByLabel(endText);
@@ -3816,16 +3604,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 currentRoutePath = path;
                 routeViaIndexes = joined.viaIndexes;
                 routeViaStops = stops;
-                syncRouteShareLimit();
                 routeFitPending = true;
                 setRouteHint('');
-                // 候補の箱と、欄へのフォーカスの予約を片付ける(検証 #1・#44・#48)
-                cancelRouteFocus();
-                ['km-start-results', 'km-end-results', 'km-via-results'].forEach((listId) => {
-                    const list = document.getElementById(listId);
-                    if (list) { list.hidden = true; list.innerHTML = ''; }
-                });
-                if (document.activeElement === startInput || document.activeElement === endInput || document.activeElement === viaInput) document.activeElement.blur();
                 /*
                  * 好みを変えて引き直したときも、**最初の区間から**案内し直す ——
                  * 経路が変われば、それまでの「いま何番目」は別の経路の番号になる。
@@ -3836,12 +3616,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 routeStepIndex = 0;
                 routeTurnIndex = 0;
                 renderRouteBar();
-                /*
-                 * 案内を始めたら経路の欄を畳む。PC でも畳む(2026-11-22、検証 #10。欄が左にかぶり、最初の案内の札の頭が隠れていた)。
-                 * 開き直しは下の「経路」。**収め直しはしない**(refit = false。検証 #32: 畳み終わりの収め直しが、
-                 * 下の fitBounds で寄せた経路を階の全体に戻していた)。畳んだ欄は mapFitPadding が数えないので、経路は欄の裏に潜らない
-                 */
-                if (searchPanel) setSearchPanelCollapsed(true, false);
                 /*
                  * **出発地の階を開く。** いまの階に経路が無いと、線が 1 本も見えないまま
                  * 「案内が始まった」ことになる(従来はそうだった)。
@@ -3859,7 +3633,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else {
                 showRouteFailure(routeFailureMessage(startNode, endNode));
             }
-        });
+        }
     }
 
     /**
@@ -3912,99 +3686,48 @@ document.addEventListener('DOMContentLoaded', async () => {
         return 'vias=' + stops.map((s) => (s.poi !== null && s.poi !== undefined ? 'p' + s.poi : 'n' + encodeURIComponent(s.id))).join(',');
     }
 
-    // 共有のボタン(帯の ↗ と「…」の中)。経由地が KM_VIA_SHARE_MAX を超えたら押せなくする(段 23-2)
-    function syncRouteShareLimit() {
-        const over = routeViaIndexes.length > KM_VIA_SHARE_MAX;
-        document.querySelectorAll('#km-route-share, [data-km-route-more="share"]').forEach((button) => {
-            button.disabled = over;
-            button.title = over ? `経由地が ${KM_VIA_SHARE_MAX} を超えると共有リンクは作れません` : '';
-        });
-    }
 
     /**
-     * 経路を出せなかったとき(2026-11-22、検証 #28・#31)。前の経路と帯を消し、経路の欄を開いて理由を出す。
-     * 入力欄は残す(打ち直せるように)
+     * 経路を出せなかったとき(2026-11-22、検証 #28・#31)。前の経路と帯を消し、理由を出す(詳細の下の経路の行。Main/app-ui.js)。
+     * 出発地・目的地は残す(選び直せるように)
      */
     function showRouteFailure(text) {
         clearRoute();
-        setSearchPanelCollapsed(false);
         setRouteHint(String(text).replace(/\*\*/g, ''), true);
     }
 
-    if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
-            startInput.value = '';
-            endInput.value = '';
-            routeStartId = null;
-            routeEndId = null;
-            routeStartPoi = null;
-            routeEndPoi = null;
-            clearVia();
-            setRouteHint('');
-            clearRoute();
-        });
+    /** 経路を解除(出発地・目的地・経由地も外す)。アプリと同じ画面の「経路を解除」(kmAppUiApi.resetRoute) */
+    function resetRoute() {
+        routeStartLabel = '';
+        routeEndLabel = '';
+        routeStartId = null;
+        routeEndId = null;
+        routeStartPoi = null;
+        routeEndPoi = null;
+        clearVia();
+        setRouteHint('');
+        clearRoute();
     }
 
     /*
-     * 経路の欄の一言(2026-10-23)。片方だけ選んだときに「出発地を選んでください」を出す。
-     * 欄は検索パネル(#search-panel)。無ければ作らない
+     * 経路の一言(2026-10-23)。片方だけ選んだときの「出発地を選んでください」・引けなかった理由。
+     * 段 41(2026-12-14)から出すのは詳細の下の経路の行だけ(Main/app-ui.js が km:route-hint を受ける。経路の欄は外した)
      */
-    let routeHint = null;
     function setRouteHint(text, isError = false) {
-        // Beta「アプリと同じ画面」(段 36-3)では経路の欄を隠すので、詳細の下の経路の行にも出す(Main/app-ui.js)
         window.dispatchEvent(new CustomEvent('km:route-hint', { detail: { text: String(text || ''), error: !!isError } }));
-        if (!searchPanel) return;
-        if (!routeHint) {
-            routeHint = document.createElement('p');
-            routeHint.className = 'km-route-hint';
-            routeHint.setAttribute('role', 'status');
-            const inner = searchPanel.querySelector('.search-inner');
-            if (inner) inner.insertBefore(routeHint, inner.firstChild);
-        }
-        routeHint.textContent = text;
-        routeHint.hidden = text === '';
-        routeHint.classList.toggle('is-error', isError && text !== '');
     }
 
     /*
-     * 経路の欄を開き、足りない方の欄へフォーカスを置く('start' か 'end')。
-     * フォーカスは少し後に置くので、その前に両端がそろったら取り消す(2026-11-22、検証 #1・#44・#48。
-     * 経路を出したあとで欄にフォーカスが入り、「もしかして」の箱が地図の上に残っていた)
+     * 足りない方('start' か 'end')を選んでもらう。地点の詳細は開いたまま、その下の経路の行で足りない方を言う
+     * (Main/app-ui.js が km:app-ui-route を受けて書き直す。段 36-3。段 41 で経路の欄を外したので、いつもこの形)
      */
-    let routeFocusTimer = 0;
-    function cancelRouteFocus() {
-        if (routeFocusTimer) window.clearTimeout(routeFocusTimer);
-        routeFocusTimer = 0;
-    }
     function openRoutePanel(missing) {
-        /*
-         * Beta「アプリと同じ画面」(段 36-3): 経路の欄は出さない(アプリに経路の欄は無い)。地点の詳細は開いたまま、
-         * その下の経路の行で足りない方を言う(Main/app-ui.js が km:app-ui-route を受けて書き直す)
-         */
-        if (appUiOn()) {
-            cancelRouteFocus();
-            window.dispatchEvent(new CustomEvent('km:app-ui-route', { detail: { missing: missing } }));
-            return;
-        }
-        setSearchPanelCollapsed(false);
-        if (window.KmSheet) window.KmSheet.close('place');
-        setRouteHint(missing === 'start'
-            ? '出発地を選んでください(検索するか、地図の地点を押して「ここから出発」)'
-            : '目的地を選んでください(検索するか、地図の地点を押して「目的地にする」)');
-        const input = missing === 'start' ? startInput : endInput;
-        cancelRouteFocus();
-        if (input) {
-            routeFocusTimer = window.setTimeout(() => {
-                routeFocusTimer = 0;
-                if (!(routeStartId && routeEndId)) input.focus();
-            }, 50);
-        }
+        window.dispatchEvent(new CustomEvent('km:app-ui-route', { detail: { missing: missing } }));
     }
-    window.kmOpenRoutePanel = openRoutePanel;
 
     /**
-     * 経路を消して、案内の帯を下げる。**入力欄は残す**(✕ は「案内をやめる」で、
-     * 同じ行き先をもう一度引くことはよくある)。入力まで消すのはリセットの役目。
+     * 経路を消して、案内のカードを下げる。**出発地・目的地は残す**(同じ行き先をもう一度引くことはよくある)。
+     * 出発地・目的地まで外すのは resetRoute の役目。
      */
     function clearRoute() {
         clearPendingEndpoint();
@@ -4012,7 +3735,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentRoutePath = null;
         routeViaIndexes = [];
         routeViaStops = [];
-        syncRouteShareLimit();
         routeSteps = [];
         routeTurnList = [];
         routeMoves = [];
@@ -4028,12 +3750,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderRouteBar();
     }
 
-    if (routeCloseBtn) routeCloseBtn.addEventListener('click', clearRoute);
-    if (routeTargetBtn) routeTargetBtn.addEventListener('click', focusRouteTarget);
-
     /*
-     * Beta「アプリと同じ画面」(段 36-3)の口。画面は Main/app-ui.js。アプリの NodeInfoBottomSheet の下半分
-     * (経路の一行・経由地の一覧・道順)に要るものを返す。経路の計算・経由地の入れ替えは今の仕組み(searchBtn・経由地の一覧のボタン)を使う
+     * 「アプリと同じ画面」(段 36-3。段 38-5 で正式)の口。画面は Main/app-ui.js。アプリの NodeInfoBottomSheet の下半分
+     * (経路の一行・経由地の一覧・道順)に要るものを返す。段 41(2026-12-14)から経由地の入れ替え・外す・並べ直すもここ(経路の欄は外した)
      */
     /** 長さを m にする(アプリの pixelsPerMeter の既定と同じ 10。dijkstra.js の重みの注記) */
     const KM_ROUTE_PX_PER_M = 10;
@@ -4046,12 +3765,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const multi = multiViaActive();
                 const vias = multi
                     ? routeVias.map((stop) => ({ label: stop.label }))
-                    : (routeViaId && viaInput && viaInput.value.trim() !== '' ? [{ label: viaInput.value.trim() }] : []);
+                    : (routeViaId && routeViaLabel.trim() !== '' ? [{ label: routeViaLabel.trim() }] : []);
                 const info = {
                     startId: routeStartId,
                     endId: routeEndId,
-                    startName: routeStartId ? nameOf(routeStartId) : (startInput ? startInput.value.trim() : ''),
-                    endName: routeEndId ? nameOf(routeEndId) : (endInput ? endInput.value.trim() : ''),
+                    startName: routeStartId ? nameOf(routeStartId) : routeStartLabel.trim(),
+                    endName: routeEndId ? nameOf(routeEndId) : routeEndLabel.trim(),
                     vias: vias,
                     viaMulti: multi,
                     active: currentRoutePath !== null && routeSteps.length > 0,
@@ -4059,6 +3778,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     floorChanges: 0,
                     inOut: 0,
                     note: routeModeNote || '',
+                    // 共有のリンクを作れないときの理由(経由地が KM_VIA_SHARE_MAX を超えた。段 23-2)。作れるなら ''
+                    shareBlocked: routeViaIndexes.length > KM_VIA_SHARE_MAX ? `経由地が ${KM_VIA_SHARE_MAX} を超えると共有リンクは作れません` : '',
                     directions: [],
                 };
                 if (!info.active) return info;
@@ -4088,8 +3809,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             },
             /** 経路を解除(アプリの「経路を解除」= 出発地・目的地・経由地も外す。今のリセットと同じ) */
             resetRoute() {
-                if (resetBtn) resetBtn.click();
-                else clearRoute();
+                resetRoute();
+            },
+            /** 出発地と目的地を入れ替えて引き直す(どちらも決まっていれば) */
+            swapEnds() {
+                [routeStartLabel, routeEndLabel] = [routeEndLabel, routeStartLabel];
+                [routeStartId, routeEndId] = [routeEndId, routeStartId];
+                [routeStartPoi, routeEndPoi] = [routeEndPoi, routeStartPoi];
+                if ((routeStartId || routeStartLabel) && (routeEndId || routeEndLabel)) runRoute();
+            },
+            /** 経由地(一覧の形)の at 番目を前(-1)・後ろ(+1)へ。経路を出していれば引き直す */
+            moveVia(at, delta) {
+                moveVia(Number(at), Number(delta) < 0 ? -1 : 1);
+            },
+            /** 経由地(一覧の形)の at 番目を外す */
+            removeVia(at) {
+                removeVia(Number(at));
+            },
+            /** 経由地を近い順に並べ直す */
+            optimizeVias() {
+                optimizeVias();
             },
             /** 道順の index 番目の地点へ移る(階が違えばその階へ) */
             focusPathIndex(index) {
@@ -4115,7 +3854,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             cardInfo() {
                 return currentRoutePath !== null && routeSteps.length > 0 ? routeCardState : null;
             },
-            /** 前へ(-1)・次へ(+1)。帯の前へ・次へと同じ動き */
+            /** 今の経路の共有のリンク(段 41。それまでは案内の帯の ↗) */
+            shareRoute() {
+                shareRoute();
+            },
+            /** 前へ(-1)・次へ(+1)。カードの ‹ › と同じ動き */
             stepBy(delta) {
                 const view = window.KmRouteView;
                 if (routeMoves.length === 0) return;
@@ -4125,7 +3868,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             removeSingleVia() {
                 routeViaId = null;
                 routeViaPoi = null;
-                if (viaInput) viaInput.value = '';
+                routeViaLabel = '';
                 rerouteIfShown();
             },
         };
@@ -4133,7 +3876,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /*
      * 経路のデバッグ「位置ノードを全て繋ぐ」の口(2026-12-10、段 36-1)。画面は Main/route-debug.js(管理者だけ読み込む)。
-     * **案内と同じ探し方**で引く(見取り図の網 → 見つからなければ今の網。searchBtn と同じ順)。地図編集では出さない
+     * **案内と同じ探し方**で引く(見取り図の網 → 見つからなければ今の網。runRoute と同じ順)。地図編集では出さない
      */
     if (!window.isAdmin) {
         window.kmRouteDebugApi = {
@@ -4514,11 +4257,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /**
-     * 入力欄の文字列から目的のノード ID を引く。
+     * 地点の札(「[2F] 名前」など)から目的のノード ID を引く(経路の端の名前・案内チャットの名前)。
      *
-     * 候補一覧(datalist)には**臨時の地点も混ざる**ので、ノードだけを探すと
-     * 「一覧から選んだのに『正しく入力してください』と言われる」ことになる。
-     * 臨時の地点はアンカーのノードへ読み替える。
+     * 札には**臨時の地点も混ざる**ので、ノードだけを探すと引けない。臨時の地点はアンカーのノードへ読み替える。
      */
     function resolveNodeByLabel(text) {
         /*
@@ -4539,37 +4280,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         return poi && graphData.nodes[poi.anchorNodeId] ? poi.anchorNodeId : undefined;
-    }
-
-    function populateSelectBoxes() {
-        if (!datalist) return;
-        datalist.innerHTML = '';
-        const labels = [];
-        for (const [id, node] of Object.entries(graphData.nodes)) {
-            // 出発地・目的地に選べるものだけを候補に出す(判定は isRoutableNode)。出入口は出さない(段 7。検索と同じ)
-            if (!isRoutableNode(node) || node.type === 'entrance') continue;
-            labels.push(getLabelForNode(id, node));
-        }
-
-        /*
-         * 臨時の地点(模擬店など)も候補に入れる。**アンカーを持つものだけ。**
-         * 経路グラフ上に点が無い地点を選ばせても案内できないので、
-         * 「探せるのに案内できない」状態を作らない。
-         */
-        (graphData.eventPois || []).forEach(poi => {
-            if (!poi.anchorNodeId) return;
-            const anchor = graphData.nodes[poi.anchorNodeId];
-            if (!anchor) return;
-            const floorLabel = plainFloorLabel(poi.floor);
-            labels.push(`[${floorLabel}] ${poiDisplay(poi).name}`);
-        });
-
-        labels.sort((a, b) => a.localeCompare(b, 'ja'));
-        labels.forEach(label => {
-            const opt = document.createElement('option');
-            opt.value = label;
-            datalist.appendChild(opt);
-        });
     }
 
     window.renderGlobalLabels = function() {
@@ -5475,39 +5185,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         return true;
     }
 
-    /**
-     * 帯の上の前へ・次へ(index.php の #km-route-steps)。Beta が OFF・経路が無い・手が無ければ隠す。
-     * renderRouteBar は宣言より前に呼ばれうるので、要素はそのたびに引く(const にすると宣言前に触って止まる)
-     */
-    function renderRouteSteps() {
-        const routeStepsNav = document.getElementById('km-route-steps');
-        if (!routeStepsNav) return;
-        const active = currentRoutePath !== null && routeSteps.length > 0 && routeMoves.length > 0 && kmBeta('betaRouteSteps');
-        routeStepsNav.hidden = !active;
-        if (!active) return;
-        const move = routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)];
-        const count = routeStepsNav.querySelector('.km-route-steps-count');
-        const text = routeStepsNav.querySelector('.km-route-steps-text');
-        if (count) count.textContent = `${routeTurnIndex + 1}/${routeMoves.length}`;
-        if (text) {
-            text.textContent = move.text;
-            text.title = `${move.text}(${floorLabelFor(move.floor)})`;
-        }
-        routeStepsNav.querySelectorAll('[data-km-route-step]').forEach((button) => {
-            const delta = Number(button.dataset.kmRouteStep);
-            button.disabled = delta < 0 ? routeTurnIndex <= 0 : routeTurnIndex >= routeMoves.length - 1;
-        });
-    }
-    if (document.getElementById('km-route-steps')) {
-        document.getElementById('km-route-steps').addEventListener('click', (event) => {
-            const button = event.target.closest('[data-km-route-step]');
-            if (!button || button.disabled) return;
-            const view = window.KmRouteView;
-            const delta = Number(button.dataset.kmRouteStep);
-            goToRouteMove(view && view.stepMoveIndex ? view.stepMoveIndex(routeTurnIndex, delta, routeMoves.length) : routeTurnIndex + delta);
-        });
-    }
-
     /*
      * 地図の曲がる所の札。drawPath が消す currentMarkers とは別に持つ(手を移るたびに札だけ描き直す。drawPath は地図を動かす)。
      * Beta が OFF なら今までどおり、全部の曲がる所に「↱ 講義室1を目印に右へ」
@@ -5780,7 +5457,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 階を移って描き直すときは、帯をその階の区間に合わせる(段 9-1。「位置の更新」の代わり)
         if (pathNodeIds === currentRoutePath && syncRouteStepToFloor()) renderRouteBar();
         // 今の手もその階の手に合わせる(段 37-4。Beta「経路を 1 手ずつ」)
-        if (pathNodeIds === currentRoutePath && syncRouteTurnToFloor()) renderRouteSteps();
+        if (pathNodeIds === currentRoutePath && syncRouteTurnToFloor()) renderRouteBar();
         currentMarkers.forEach(m => window.map.removeLayer(m));
         currentMarkers = [];
         routeLineRuns = [];
@@ -5992,7 +5669,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /**
      * 出発地・目的地にする。`opts.poiId` は臨時の地点(一時ノード)の番号 —— そのときの nodeId はつなぎ先。
-     * 両方そろえば経路を出す。片方だけなら経路の欄を開いて、もう片方を選んでもらう(2026-10-23)。
+     * 両方そろえば経路を出す。片方だけなら詳細の下の経路の行で、もう片方を選んでもらう(2026-10-23。段 41 までは経路の欄を開いた)。
      */
     window.setAsLocation = function (nodeId, type, opts) {
         const node = graphData.nodes[nodeId];
@@ -6016,16 +5693,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 routeVias.push({ id: nodeId, poi: poi ? Number(poi.id) : null, label: label });
                 routeViaId = null;
                 routeViaPoi = null;
-                if (viaInput) viaInput.value = '';
+                routeViaLabel = '';
                 renderViaList();
             } else {
                 routeViaId = nodeId;
                 routeViaPoi = poi ? Number(poi.id) : null;
-                if (viaInput) viaInput.value = label;
+                routeViaLabel = label;
             }
             window.map.closePopup();
             if (routeStartId && routeEndId) {
-                searchBtn.click();
+                runRoute();
             } else {
                 openRoutePanel(routeEndId ? 'start' : 'end');
             }
@@ -6034,17 +5711,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (type === 'start') {
             routeStartId = nodeId;
             routeStartPoi = poi ? Number(poi.id) : null;
-            if (startInput) startInput.value = label;
+            routeStartLabel = label;
         } else {
             routeEndId = nodeId;
             routeEndPoi = poi ? Number(poi.id) : null;
-            if (endInput) endInput.value = label;
+            routeEndLabel = label;
             // 呼ぶ側が出発地をこのあと入れるとき(案内チャットの経路。opts.noTestStart)は入れない(2026-10-25)
             if (!routeStartId && !(opts && opts.noTestStart)) applyTestStart(nodeId);
         }
+        // テスト用アカウントの記録(段 41 までは経路の欄の change で残していた)
+        testLog('search', { field: type === 'start' ? 'start' : 'goal', text: label, node: nodeId });
         window.map.closePopup();
         if (routeStartId && routeEndId) {
-            searchBtn.click();
+            runRoute();
         } else {
             showPendingEndpoint(nodeId, type);
             openRoutePanel(type === 'start' ? 'end' : 'start');
@@ -6134,7 +5813,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!node || startId === endId || !isRoutableNode(node)) return;
         routeStartId = startId;
         routeStartPoi = null;
-        if (startInput) startInput.value = getLabelForNode(startId, node);
+        routeStartLabel = getLabelForNode(startId, node);
     }
 
     /*
@@ -6240,8 +5919,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         routeStartPoi = null;
         routeEndId = null;
         routeEndPoi = null;
-        if (startInput) startInput.value = '';
-        if (endInput) endInput.value = '';
+        routeStartLabel = '';
+        routeEndLabel = '';
         // 前の経由地も残さない(段 9-3。案内チャットの新しい経路が、知らない経由地を通らないように)
         clearVia();
     };
@@ -6329,16 +6008,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 検査(src/scripts/js/)から呼ぶ
     window.kmBuildRouteSteps = buildRouteSteps;
 
-    /**
-     * 案内の帯を書き換える。**出すのは次に目指す 1 か所だけ。**
-     *
-     * 帯が出ている間は body に `km-route-active` を付ける —— 左下から出る表示調整や
-     * スマホの検索シートは、帯の高さぶん上へ逃げる(styles.css)。
-     */
     /*
      * ======== 経路が使う階をいつも見せる ========(2026-10-24、利用者の指示「ルートを設定したときに、使用する階を常時表示」)
      *
-     * 案内の帯の上に「使う階 1F → 3F → 1F」のチップを並べる(押すとその階へ。いまの階は塗る)。
+     * 「使う階 1F → 3F → 1F」のチップを並べる(押すとその階へ。いまの階は塗る。アプリと同じ画面では上の真ん中)。
      * 右の階の列でも、経路が通る階のボタンに印を付ける(.floor-btn.is-on-route)。
      * 階の並びは Main/route-view.js の routeFloorSequence(続けて同じ階は畳む。戻る階はもう一度出す)。
      */
@@ -6388,7 +6061,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(row);
         window.addEventListener('resize', update);
     }
-    attachScrollHint(document.getElementById('km-category-chips'));
+
     attachScrollHint(actionBarEl);
 
     const routeFloorsEl = document.getElementById('km-route-floors');
@@ -6431,22 +6104,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     window.kmRenderRouteFloors = () => renderRouteFloors(currentRoutePath !== null && routeSteps.length > 0);
 
+    /*
+     * 案内の文を組み立てて、経路の上のカード(Main/app-ui.js)へ渡す。段 41(2026-12-14)で通常の画面の帯(#km-route-bar)・
+     * 帯の上の前へ・次へ(#km-route-steps)は外した。名前は呼ぶ側が多いので renderRouteBar のまま
+     */
     function renderRouteBar() {
-        if (!routeBar) return;
         const active = currentRoutePath !== null && routeSteps.length > 0;
-        routeBar.hidden = !active;
-        if (!active) {
-            // 案内が終わったら帯の「…」も閉じる(段 8-4。次の案内で開いたまま出さない。宣言より前に呼ばれうるので要素を引く)
-            const moreMenu = document.getElementById('km-route-more-menu');
-            const moreBtn = document.getElementById('km-route-more');
-            if (moreMenu) moreMenu.hidden = true;
-            if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
-        }
         document.body.classList.toggle('km-route-active', active);
         renderRouteFloors(active);
-        // 帯の上の前へ・次へ(段 37-4。Beta「経路を 1 手ずつ」。OFF・案内の終わりで隠す)
-        renderRouteSteps();
-        // Beta「アプリと同じ画面」(段 36-3。Main/app-ui.js)が、詳細の下の経路の行・道順を書き直す合図
+        // アプリと同じ画面(Main/app-ui.js)が、詳細の下の経路の行・道順を書き直す合図
         window.dispatchEvent(new CustomEvent('km:route-render', { detail: { active: active } }));
         if (!active) {
             publishRouteCard(null);
@@ -6466,7 +6132,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ? view.transferSignText(step.floor, step.nextFloor, routeNodeLabel(node), floorLabelFor(step.nextFloor), '')
                 : `${routeNodeLabel(node)}から ${floorLabelFor(step.nextFloor)} へ`)
             : `${step.kind === 'goal' ? goalLabel(node) : routeNodeLabel(node)}に向かう`;
-        const where = floorLabelFor(step.floor);
         /*
          * 次の曲がり角(2026-10-30、振り返りのフェーズ 3 の 3)。**この区間の中**(前の区間の乗り継ぎの地点より後、
          * いま目指している所より前)の最初の曲がり角が「次」。曲がらずに着くなら出さない。
@@ -6485,40 +6150,19 @@ document.addEventListener('DOMContentLoaded', async () => {
          * 1 行目は「次の動き」(2026-12-12、段 38-3。利用者の文書の W-3・N-1。カーナビと同じく、次にすることを大きく)。
          * 曲がる所があれば「↱ 講義室1を目印に右へ」、行き先(「○○に向かう」)は 2 行目の頭へ。曲がらずに着くなら今までどおり行き先
          */
-        routeText.textContent = nextTurn ? `${nextTurn.arrow} ${nextTurn.phrase}` : headText;
+        let headLine = nextTurn ? `${nextTurn.arrow} ${nextTurn.phrase}` : headText;
         const turnHint = nextTurn ? headText : '';
         // 1 手ずつで今の手が到着なら、1 行目は「🏁 ○○に到着」(段 38-3。N-4)
         const arrivedNow = stepping && routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)].kind === 'goal';
-        if (arrivedNow) routeText.textContent = routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)].text;
-        // 曲がる所の数は、1 手ずつなら今の手から先だけ
-        const turnsLeft = turnsBefore.filter((turn) => turn.index >= moveAt);
-        // 経由地(段 9-3)がこの区間の中にあれば添える(区間は増やさない)
-        // 経由地が 2 つ以上なら番号を付けて、この区間の中のものを全部(段 23-2。「経由 1: …」)
-        const viaHint = (currentRoutePath ? routeViaIndexes : [])
-            .map((at, n) => ({ node: graphData.nodes[currentRoutePath[at]], at: at, n: n }))
-            .filter((v) => v.node && v.at > legFrom && (stepAt < 0 || v.at < stepAt))
-            .map((v) => (routeViaIndexes.length > 1 ? `経由 ${v.n + 1}: ` : '経由: ') + routeNodeLabel(v.node))
-            .join(' · ');
-        /*
-         * 番号の出し方(2026-11-22、検証 #11)。「1/1 · 目的地」は、曲がり角がまだ何か所もあるのに「もう目的地」と読まれた。
-         *   - 区間(階を移る所で区切る)が 2 つ以上のときだけ「区間 1/2」を出す
-         *   - 目的地へ向かう区間は、着くまでの曲がる所の数を言う。曲がらずに着くときだけ「この先が目的地」
-         */
-        const counter = routeSteps.length > 1 ? `区間 ${routeStepIndex + 1}/${routeSteps.length}` : '';
-        const tail = arrivedNow ? '' : step.kind === 'goal'
-            ? (turnsLeft.length > 0 ? `目的地まで曲がる所 ${turnsLeft.length} か所` : 'この先が目的地')
-            : `着いたら ${floorLabelFor(step.nextFloor)} へ`;
+        if (arrivedNow) headLine = routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)].text;
         /*
          * 残りの距離と時間(段 38-3。N-2。「約 120 m・約 2 分」)。目的地までの長さ。Beta「経路を 1 手ずつ」なら今の手から、そうでなければこの区間の始まりから。
          * 長さは道順の一行(routeInfo の meters)と同じく地図の座標 ÷ 10(KM_ROUTE_PX_PER_M)。宣言より前に呼ばれうるので値を書く
          */
         const remainFrom = stepping ? moveAt : Math.max(legFrom, 0);
         const remain = routeRemainingText(remainFrom, 10);
-        // 見取り図の通路で案内しているか(段 25-2。Beta)は最初の区間だけに添える
-        routeSub.textContent = [routeStepIndex === 0 ? routeModeNote : '', turnHint, viaHint, remain ? `残り ${remain}` : '', counter, where, tail].filter(Boolean).join(' · ');
         /*
-         * 経路の上の案内のカード(2026-12-13、段 38-5。利用者「段1に入れる」。Main/app-ui.js)。アプリと同じ画面では帯が隠れるので、
-         * 帯と**同じ文・同じ数え方**をカードに渡す(新しく数えない)。1 手ずつなら今の手の文と前へ・次へ、そうでなければ次の曲がる所と残りだけ
+         * 経路の上の案内のカード(2026-12-13、段 38-5。利用者「段1に入れる」。Main/app-ui.js)。段 41 で帯を外し、文はここで組み立ててカードにだけ渡す。1 手ずつなら今の手の文と前へ・次へ、そうでなければ次の曲がる所と残りだけ
          */
         const nowMove = stepping ? routeMoves[Math.min(routeTurnIndex, routeMoves.length - 1)] : null;
         publishRouteCard({
@@ -6526,7 +6170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             index: stepping ? Math.min(routeTurnIndex, routeMoves.length - 1) : 0,
             count: stepping ? routeMoves.length : 0,
             arrived: arrivedNow,
-            text: nowMove ? nowMove.text : routeText.textContent,
+            text: nowMove ? nowMove.text : headLine,
             sub: arrivedNow ? '' : [stepping ? '' : turnHint, remain ? `残り ${remain}` : ''].filter(Boolean).join(' · '),
         });
     }
@@ -6569,29 +6213,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         routeStepIndex = index;
         return true;
     }
-    /** 帯の行き先を押したら、その地点を地図の真ん中に出す(別の階ならその階を開いてから)。 */
-    function focusRouteTarget() {
-        if (routeSteps.length === 0) return;
-        const step = routeSteps[Math.min(routeStepIndex, routeSteps.length - 1)];
-        const node = graphData.nodes[step.nodeId];
-        if (!node) return;
-        let centered = false;
-        const center = () => {
-            if (centered) return;
-            centered = true;
-            const at = displayPointOf(step.nodeId, node);
-            window.map.setView([at.y, at.x], Math.max(window.map.getZoom(), 1));
-        };
-        if (String(step.floor) !== String(window.currentFloor) && floorImages[step.floor]) {
-            // 図が載ってから寄せる。先に寄せると、載ったときの動きで戻される。
-            // 拡大率を保つようにしたので(2026-10-23)動かないこともある —— 保険の時間差も置く
-            window.map.once('moveend', center);
-            window.setTimeout(center, 700);
-            changeFloor(step.floor);
-            return;
-        }
-        center();
-    }
 
     /*
      * ======== 場所の詳細・検索・共有(Google マップ風。2026-10-23、利用者の指示) ========
@@ -6600,7 +6221,7 @@ document.addEventListener('DOMContentLoaded', async () => {
      * 動きを参考にした(見た目は写さない)。
      *
      * - 地点の詳細は地図の吹き出しではなく、左から出る引き出し(Main/km-sheet.js)に出す。押した点には輪を付ける
-     * - 上の検索の窓・経路の欄の出発地と目的地は、どれも一致率の順の候補(Main/search-rank.js)。候補のアイコンはその場所のポスター
+     * - 検索(Main/app-ui.js の窓・最初の画面)は一致率の順の候補(Main/search-rank.js。kmEntryApi)。候補のアイコンはその場所のポスター
      * - 「共有」は場所(?room= / ?poi=)と経路(?from=&to=)の URL。navigator.share が無ければリンクを写す
      */
     const sheet = window.KmSheet || null;
@@ -6742,8 +6363,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         paintLikes();
         refreshPosterLikes(likeIds);
-        // 場所を開いたら経路の欄は畳む(どちらも左に出る。経路は詳細の「経路」から開き直せる)
-        if (searchPanel && !searchPanel.classList.contains('collapsed')) setSearchPanelCollapsed(true, false);
         // 引き出しが出きって(0.3 秒)、寄せの動きも終わってから、隠れた所を避けて動かす
         window.setTimeout(() => revealLatLng(latlng), 550);
         if (target.nodeId) window.dispatchEvent(new CustomEvent('km:node-opened', { detail: { id: target.nodeId } }));
@@ -6987,13 +6606,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         return out;
     }
 
-    function searchCandidates(query, onlyRoutable) {
-        if (!rankApi) return [];
-        if (!searchItems) searchItems = buildSearchItems();
-        const pool = onlyRoutable ? searchItems.filter(item => item.routable) : searchItems;
-        return rankApi.rank(pool, query, { floor: String(window.currentFloor), limit: 8 });
-    }
-
     /** 何も当たらなかったときの「もしかして」(2026-10-30、振り返りのフェーズ 4 の 2。AI を使わない)。無ければ null */
     function suggestCandidate(query, onlyRoutable, types) {
         if (!rankApi || typeof rankApi.suggest !== 'function') return null;
@@ -7051,177 +6663,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             box.innerHTML = nodeIconHtml({ name: item.name }, item.type);
         }
         return box;
-    }
-
-    /**
-     * 入力欄に一致率順の候補を付ける。選ぶと onPick(item)。↑↓ で選び Enter で決める。Esc で閉じる
-     * @param {HTMLInputElement} input
-     * @param {HTMLElement} list ul(role=listbox)
-     * @param {(item: object) => void} onPick
-     * @param {boolean} onlyRoutable 出発地・目的地の欄は、案内できる所だけ
-     */
-    function attachSearch(input, list, onPick, onlyRoutable) {
-        if (!input || !list) return;
-        let items = [];
-        let active = -1;
-
-        function close() {
-            list.hidden = true;
-            list.innerHTML = '';
-            items = [];
-            active = -1;
-            input.setAttribute('aria-expanded', 'false');
-            input.removeAttribute('aria-activedescendant');
-        }
-        function highlight(index) {
-            active = index;
-            Array.from(list.children).forEach((li, i) => li.setAttribute('aria-selected', String(i === index)));
-            const current = list.children[index];
-            if (current) {
-                input.setAttribute('aria-activedescendant', current.id);
-                current.scrollIntoView({ block: 'nearest' });
-            }
-        }
-        function pick(index) {
-            const item = items[index];
-            if (!item) return;
-            // 打った言葉(選ぶ前の欄の文字)も渡す。履歴の「検索した言葉」に使う(検証 #38)
-            const typed = input.value.trim();
-            close();
-            onPick(item, typed);
-        }
-        function render() {
-            // 選んだ地点の札は「[2F] 名前」。頭の階は探す言葉に入れない(2026-11-22、検証 #1。「もしかして」になっていた)
-            const query = input.value.trim().replace(/^\[[^\]]{1,16}\]\s*/, '');
-            items = query === '' ? [] : searchCandidates(query, onlyRoutable);
-            list.innerHTML = '';
-            if (query === '') { close(); return; }
-            if (items.length === 0) {
-                // もしかして(2026-10-30)。一番近いものを 1 件だけ候補に出す(押せばそれを選ぶ)
-                const guess = suggestCandidate(query, onlyRoutable);
-                const empty = document.createElement('li');
-                empty.className = 'km-result-empty';
-                empty.textContent = guess
-                    ? '見つかりませんでした。もしかして、こちらですか？'
-                    : '見つかりませんでした。別の言葉で探すか、下の種類のボタンを使ってください。';
-                list.appendChild(empty);
-                if (guess) items = [guess];
-            }
-            items.forEach((item, index) => {
-                const li = document.createElement('li');
-                li.className = 'km-result';
-                li.id = list.id + '-' + index;
-                li.setAttribute('role', 'option');
-                li.setAttribute('aria-selected', 'false');
-                const text = document.createElement('span');
-                text.className = 'km-result-text';
-                const name = document.createElement('b');
-                name.className = 'km-result-name';
-                name.textContent = item.name;   // DB の値。textContent で入れる
-                const sub = document.createElement('small');
-                sub.className = 'km-result-sub';
-                sub.textContent = [floorText(item.floor), item.kind === 'poi' ? '臨時' : (mapStyle.LABELS[item.type] || '')].filter(Boolean).join(' · ');
-                text.append(name, sub);
-                li.append(candidateIcon(item), text);
-                // 押したとき入力欄からフォーカスが外れて閉じる前に決める
-                li.addEventListener('mousedown', (event) => { event.preventDefault(); pick(index); });
-                list.appendChild(li);
-            });
-            list.hidden = false;
-            input.setAttribute('aria-expanded', 'true');
-            active = -1;
-        }
-
-        input.addEventListener('input', render);
-        /*
-         * 経路の欄で、もう地点を選んである(札がそのまま地点に当たる)ときは、フォーカスで候補を出さない
-         * (2026-11-22、検証 #1・#44・#48。経路を出したあとに「もしかして」の箱が残っていた)
-         */
-        input.addEventListener('focus', () => {
-            const value = input.value.trim();
-            if (value === '' || (onlyRoutable && resolveNodeByLabel(value))) return;
-            render();
-        });
-        input.addEventListener('blur', () => window.setTimeout(close, 150));
-        input.addEventListener('keydown', (event) => {
-            if (event.key === 'ArrowDown' && items.length > 0) {
-                event.preventDefault();
-                highlight(Math.min(active + 1, items.length - 1));
-            } else if (event.key === 'ArrowUp' && items.length > 0) {
-                event.preventDefault();
-                highlight(Math.max(active - 1, 0));
-            } else if (event.key === 'Enter') {
-                if (items.length > 0) {
-                    event.preventDefault();
-                    pick(active >= 0 ? active : 0);
-                }
-            } else if (event.key === 'Escape') {
-                close();
-            }
-        });
-    }
-
-    // 上の検索の窓: 選ぶとその場所へ
-    const placeInput = document.getElementById('km-place-input');
-    const placeClear = document.getElementById('km-place-clear');
-    attachSearch(placeInput, document.getElementById('km-place-results'), (item, typed) => {
-        placeInput.value = item.name;
-        if (placeClear) placeClear.hidden = false;
-        testLog('search', { field: 'place', text: item.name, node: item.kind === 'node' ? item.id : '' });
-        // 履歴の「検索した言葉」(Main/user-history.js)。選んだ場所ではなく打った言葉(2026-11-22、検証 #38)
-        window.dispatchEvent(new CustomEvent('km:search', { detail: { text: typed || item.name } }));
-        goToPlace(item.kind === 'poi' ? { poiId: item.poiId } : { nodeId: item.id });
-        placeInput.dispatchEvent(new CustomEvent('km-place-chosen'));
-        placeInput.blur();
-    }, false);
-    if (placeInput && placeClear) {
-        placeInput.addEventListener('input', () => { placeClear.hidden = placeInput.value === ''; });
-        placeClear.addEventListener('click', () => {
-            placeInput.value = '';
-            placeClear.hidden = true;
-            placeInput.focus();
-            if (sheet) sheet.close('place');
-        });
-    }
-    // 経路の欄の出発地・目的地: 選ぶと出発地・目的地にする(両方そろえば経路を出す)
-    // 経由地の欄(段 9-3)も同じ候補の出し方。選ぶと経由地にする
-    [[startInput, 'km-start-results', 'start'], [endInput, 'km-end-results', 'end'], [viaInput, 'km-via-results', 'via']].forEach(([input, listId, field]) => {
-        if (!input) return;
-        attachSearch(input, document.getElementById(listId), (item, typed) => {
-            // 経路の欄で打った言葉も「検索した言葉」に残す(検証 #38。以前は選んだ地点の札を残していた)
-            if (typed && !resolveNodeByLabel(typed)) window.dispatchEvent(new CustomEvent('km:search', { detail: { text: typed } }));
-            window.setAsLocation(item.id, field, item.kind === 'poi' ? { poiId: item.poiId } : undefined);
-            // 操作の案内(Main/tutorial.js)と記録は change を見ている
-            input.dispatchEvent(new Event('change'));
-        }, true);
-    });
-    // 「経路」(検索の窓の 🧭)。場所を開いていればそこを目的地に
-    const routeOpenBtn = document.getElementById('km-route-open');
-    if (routeOpenBtn) {
-        routeOpenBtn.addEventListener('click', () => {
-            const collapsed = !searchPanel || searchPanel.classList.contains('collapsed');
-            if (!collapsed) { setSearchPanelCollapsed(true); return; }
-            /*
-             * 出発地も目的地も決まっていれば、欄を開くだけ(2026-11-24、段 9-3 を本番で確かめて見つけた。
-             * 両方入っているのに「出発地を選んでください」と出ていた)
-             */
-            if (routeStartId && routeEndId) {
-                setSearchPanelCollapsed(false);
-                setRouteHint('');
-                return;
-            }
-            openRoutePanel(routeEndId ? 'start' : 'end');
-        });
-    }
-    // ⇅ 入れ替え
-    const swapBtn = document.getElementById('km-route-swap');
-    if (swapBtn && startInput && endInput) {
-        swapBtn.addEventListener('click', () => {
-            [startInput.value, endInput.value] = [endInput.value, startInput.value];
-            [routeStartId, routeEndId] = [routeEndId, routeStartId];
-            [routeStartPoi, routeEndPoi] = [routeEndPoi, routeStartPoi];
-            if ((routeStartId || startInput.value) && (routeEndId || endInput.value)) searchBtn.click();
-        });
     }
 
     /* ---------------- 種類でまとめて探す(チップ) ---------------- */
@@ -7368,25 +6809,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         return rows;
     }
 
-    document.querySelectorAll('[data-km-category]').forEach((chip) => {
-        const key = chip.dataset.kmCategory;
-        // 当てはまる所が無いジャンルは出さない(イベントのチップは index.php が会期中だけ置く)
-        chip.hidden = genreResults(key).length === 0;
-        chip.addEventListener('click', () => {
-            const title = chip.textContent.trim();
-            testLog('category', { text: title });
-            showCategoryResults(title, genreResults(key));
-        });
-    });
+    /*
+     * ジャンルの並びと見出し(段 41。2026-12-14 まで index.php の上のチップ #km-category-chips に書いていた。チップはアプリと同じ画面で隠れていたので外した)。
+     * 最初の画面(Main/entry.js)の「ジャンルから」が kmEntryApi.genres() で読む。イベントは会期中だけ
+     */
+    const KM_GENRE_CHIPS = [
+        ['WC', '🚻 トイレ'], ['food', '🍢 食べる・飲む'], ['exhibit', '🎨 見る(展示)'], ['experience', '🧪 体験'],
+        ['rest', '🪑 休む・座れる'], ['help', '📋 受付・救護'], ['stage', '🎤 ステージ'], ['stairs', '🏃 階段・EV'],
+        ['room', '📖 教室'], ['facility', '🏢 建物'], ['event', '🎪 イベント'],
+    ];
+    /** 出せるジャンル(当てはまる所が無いものは除く。会期の外は「食べる・飲む」などが出ない) */
+    window.kmEntryApi.genres = () => KM_GENRE_CHIPS
+        .filter(([key]) => (key !== 'event' || Boolean(graphData.event)) && genreResults(key).length > 0)
+        .map(([key, label]) => ({ key: key, label: label }));
+    /** ジャンルの一覧を左の引き出しに出す */
+    window.kmEntryApi.showGenre = (key) => {
+        const chip = KM_GENRE_CHIPS.find(([k]) => k === key);
+        if (!chip) return;
+        testLog('category', { text: chip[1] });
+        showCategoryResults(chip[1], genreResults(key));
+    };
 
     /** 種類でまとめた結果を、左の引き出しに並べる */
     function showCategoryResults(title, results) {
         if (!sheet) return;
-        /*
-         * 経路の欄が開いていたら畳む(2026-11-22、検証 #27。一覧の引き出しと経路の欄が左で重なっていた)。
-         * 収め直しはしない(いま見ている所を動かさない)
-         */
-        if (searchPanel && !searchPanel.classList.contains('collapsed')) setSearchPanelCollapsed(true, false);
         const box = document.createElement('div');
         box.className = 'km-category-sheet';
         const count = document.createElement('p');
@@ -7537,41 +6983,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const from = currentRoutePath[0];
         const to = currentRoutePath[currentRoutePath.length - 1];
         const viaLabel = routeViaIndexes.map((at, n) => ` → ${routeViaStops[n] && routeViaStops[n].label ? routeViaStops[n].label : routeNodeLabel(graphData.nodes[currentRoutePath[at]])}`).join('');
-        const label = `${startInput && startInput.value ? startInput.value : routeNodeLabel(graphData.nodes[from])}${viaLabel} → ${endInput && endInput.value ? endInput.value : routeNodeLabel(graphData.nodes[to])}`;
+        const label = `${routeStartLabel || routeNodeLabel(graphData.nodes[from])}${viaLabel} → ${routeEndLabel || routeNodeLabel(graphData.nodes[to])}`;
         shareUrl('/?' + query, label + '(高専マップ案内)');
-    }
-    const routeShareBtn = document.getElementById('km-route-share');
-    if (routeShareBtn) routeShareBtn.addEventListener('click', shareRoute);
-
-    /*
-     * 案内の帯の「…」(2026-11-23、段 8-4。再検証 U5・U13・U14)。狭い幅では ↗ と 🐞 をこの中にまとめる(見せ分けは styles.css)。
-     * 押すと帯の上に出し、選ぶ・外を押す・Esc で閉じる
-     */
-    const routeMoreBtn = document.getElementById('km-route-more');
-    const routeMoreMenu = document.getElementById('km-route-more-menu');
-    function setRouteMoreOpen(open) {
-        if (!routeMoreBtn || !routeMoreMenu) return;
-        routeMoreMenu.hidden = !open;
-        routeMoreBtn.setAttribute('aria-expanded', String(open));
-    }
-    if (routeMoreBtn && routeMoreMenu) {
-        routeMoreBtn.addEventListener('click', (event) => {
-            event.stopPropagation();
-            setRouteMoreOpen(routeMoreMenu.hidden);
-        });
-        routeMoreMenu.addEventListener('click', (event) => {
-            const item = event.target.closest('[data-km-route-more]');
-            if (!item) return;
-            setRouteMoreOpen(false);
-            if (item.dataset.kmRouteMore === 'share') shareRoute();
-            // 🐞 は a のまま別のタブで開く
-        });
-        document.addEventListener('click', (event) => {
-            if (!routeMoreMenu.hidden && !routeMoreMenu.contains(event.target) && event.target !== routeMoreBtn) setRouteMoreOpen(false);
-        });
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && !routeMoreMenu.hidden) { setRouteMoreOpen(false); routeMoreBtn.focus(); }
-        });
     }
 
     /* ---------------- ポスター(拡大・♡・地図で見る) ---------------- */
@@ -7740,17 +7153,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             /*
-             * 左の引き出しを開いたら(2026-11-23、検証 #20):
-             *   - 右の「アプリと案内」は閉じる(両方が開いて地図がほとんど隠れた)
-             *   - 開いていた経路の欄は畳み、そう知らせる(引き出しが欄の上に重なり、欄が黙って消えたように見えた)。
-             *     場所の詳細は自分で畳む(openPlaceSheet)。案内チャット(土台)は欄と並べて使うので畳まない
+             * 左の引き出しを開いたら(2026-11-23、検証 #20)、右の「アプリと案内」は閉じる(両方が開いて地図がほとんど隠れた)。
+             * 経路の欄を畳む所は段 41 で欄ごと外した
              */
             const drawer = document.getElementById('info-panel');
             if (drawer && drawer.classList.contains('is-open') && typeof window.kmCloseInfoPanel === 'function') window.kmCloseInfoPanel();
-            if (event.detail.key !== 'guide' && searchPanel && !searchPanel.classList.contains('collapsed')) {
-                setSearchPanelCollapsed(true, false);
-                if (event.detail.key !== 'place') showRoomNotice('経路の入力は畳みました。下の「経路」で開き直せます(経路はそのまま)');
-            }
         });
     }
 
@@ -7786,10 +7193,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             routeStartPoi = from.poi;
             routeEndId = to.id;
             routeEndPoi = to.poi;
-            if (startInput) startInput.value = from.label;
-            if (endInput) endInput.value = to.label;
+            routeStartLabel = from.label;
+            routeEndLabel = to.label;
             /*
-             * 経由地(段 9-3)。開いた人の「経由地を使う」が OFF でも、このページの間だけ欄を出して経由地つきで引く(設定は書き換えない)。
+             * 経由地(段 9-3)。開いた人の「経由地を使う」が OFF でも、このページの間だけ経由地つきで引く(設定は書き換えない)。
              * いまの地図に無い経由地なら、経由地なしで引いて知らせる
              */
             /*
@@ -7816,7 +7223,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 routeViaFromShare = true;
                 routeViaId = null;
                 routeViaPoi = null;
-                if (viaInput) viaInput.value = '';
+                routeViaLabel = '';
                 routeVias = list;
                 syncViaField();
                 if (missing > 0) showRoomNotice(`共有された経由地のうち ${missing} か所は、今は案内していません。その経由地を外して経路を出します。`);
@@ -7825,7 +7232,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 syncViaField();
                 routeViaId = via.id;
                 routeViaPoi = via.poi;
-                if (viaInput) viaInput.value = via.label;
+                routeViaLabel = via.label;
             } else if (via === false) {
                 showRoomNotice('共有された経由地は、今は案内していません。経由地なしで経路を出します。');
             }
@@ -7850,7 +7257,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             // 共有から引いた経路は「前回の経路」(履歴)に入れない(Main/user-history.js が km:route の shared を見る)
             routeFromShare = true;
-            searchBtn.click();
+            runRoute();
             routeFromShare = false;
             return;
         }

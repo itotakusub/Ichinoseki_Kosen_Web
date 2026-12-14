@@ -1,16 +1,16 @@
 /*
  * 「検索・経路案内の画面をアプリと同じにする」(2026-12-10 に Beta で足した。段 36-3。利用者の指示「検索や、ルート案内など全ての UI を Android 側に統一してください。Beta で」。
  * 決め: Web だけ)。**2026-12-13 の段 38-5 で正式に**(利用者「正式にする」)。<html data-km-app-ui> は index.php の <html> にいつも付き、地図編集では app.js の syncAppUi が外す。
- * 段 38-5 で経路の上の案内のカード(アプリの RouteStepCardBar.kt と同じ)を足した。文は帯(app.js の renderRouteBar)と同じものを kmAppUiApi.cardInfo() で受け取る。
+ * 段 38-5 で経路の上の案内のカード(アプリの RouteStepCardBar.kt と同じ)を足した。文は app.js の renderRouteBar が組み立て、kmAppUiApi.cardInfo() で受け取る。
+ * 段 41(2026-12-14。正式化の段 2)で、隠していた通常の画面(上の検索の窓・ジャンルのチップ・経路の欄・案内の帯)は index.php・app.js・styles.css から消した。
  *
  * 写す元はアプリの MapScreen.kt・MapChrome.kt・NodeSearchDialog.kt・NodeInfoBottomSheet.kt。見た目は styles.css の [data-km-app-ui] の節。
- *   - 上の検索の窓・ジャンルのチップ・経路の欄・案内の帯は出さない
  *   - 左下は丸いボタンの帯「はじめ / 表示調整 / 検索 / 履歴 / (予定) / 不具合」。検索はここで足す(NodeSearchDialog と同じ窓)
  *   - 右の真ん中に縦の階の列(畳まない)。上の真ん中に「使う階」
  *   - 地点の詳細(左の引き出し)の下に、アプリと同じ「経路を解除」・経路の一行・経由地の一覧・道順。経路を描いたときに詳細が開いていなければ「経路」の引き出しを開く
  *
- * 動きは今の仕組みを使う: 候補と「もしかして」は window.kmEntryApi(app.js。上の検索の窓と同じ一致率)、目的地・出発地・経由地・共有のボタンは今の詳細のまま、
- * 経路の様子・解除・道順の場所へ移るは window.kmAppUiApi(app.js)、経由地の入れ替えは隠した経路の欄の一覧のボタンを押す(だから隠した欄は消さずに残す)
+ * 動きは今の仕組みを使う: 候補と「もしかして」は window.kmEntryApi(app.js)、目的地・出発地・経由地・共有のボタンは今の詳細のまま、
+ * 経路の様子・解除・道順の場所へ移る・経由地の入れ替え・外す・並べ直す・経路の共有は window.kmAppUiApi(app.js)
  */
 (function () {
     'use strict';
@@ -143,7 +143,8 @@
         body.appendChild(list);
     }
 
-    function openSearch() {
+    /** 検索の窓を開く。initial があれば言葉を入れた形で(履歴の「検索した言葉」。段 41 までは上の検索の窓に入れていた) */
+    function openSearch(initial) {
         if (dialog) return;
         dialog = el('div', 'km-appui-modal');
         const scrim = el('div', 'km-appui-scrim');
@@ -161,6 +162,7 @@
         input.type = 'search';
         input.autocomplete = 'off';
         input.spellcheck = false;
+        if (typeof initial === 'string') input.value = initial;
         field.appendChild(input);
         box.appendChild(field);
         const body = el('div', 'km-appui-body');
@@ -190,10 +192,6 @@
 
     /* ---------- 地点の詳細の下: 経路を解除・経路の一行・経由地・道順(アプリの NodeInfoBottomSheet) ---------- */
 
-    function clickHidden(selector) {
-        const target = document.querySelector(selector);
-        if (target && !target.disabled) target.click();
-    }
 
     function routeLine(info) {
         const line = el('p', 'km-appui-route-line');
@@ -234,8 +232,8 @@
     }
 
     /*
-     * 「経路の設定」(階を移るとき・階の移動を減らす・雨の日・経由地を使う)は隠した経路の欄の中にある。アプリでは設定の画面にあるもの。
-     * アプリと同じ画面では、その要素ごと詳細の下の経路の節へ移して出す(動きはそのまま。段 38-5 で正式にしたので元の場所へ戻す処理は外した)
+     * 「経路の設定」(階を移るとき・階の移動を減らす・雨の日・経由地を使う)。アプリでは設定の画面にあるもの。
+     * index.php は隠した置き場(#km-route-options-home。段 41 で経路の欄から移した)に置き、ここで要素ごと詳細の下の経路の節へ移して出す(動きは app.js のまま)
      */
     // 引き出しの中身ごと外されても見失わないよう、要素そのものを覚えておく
     let optionsEl = null;
@@ -250,9 +248,9 @@
     }
 
     /*
-     * Beta「経路を 1 手ずつ」の前へ・次へ(2026-12-12、段 38-3)。アプリと同じ画面では帯(#km-route-steps を含む)が隠れるので、
-     * 経路の節の経路の一行の下に「‹ 前へ」「n/m と今の手の文・残り」「次へ ›」を出す。押すと帯の前へ・次へと同じく、その手の所へ寄せる。
-     * 手を移ると app.js が帯を書き直し、km:route-render でこの節も書き直る。Beta が OFF なら null
+     * Beta「経路を 1 手ずつ」の前へ・次へ(2026-12-12、段 38-3)。経路の節の経路の一行の下に「‹ 前へ」「n/m と今の手の文・残り」「次へ ›」を出す。
+     * 押すとカードの ‹ › と同じく、その手の所へ寄せる(段 41 で帯の前へ・次へ #km-route-steps は外した)。
+     * 手を移ると app.js が案内の文を組み直し、km:route-render でこの節も書き直る。Beta が OFF なら null
      */
     function stepsNav(ui) {
         const step = ui.stepInfo ? ui.stepInfo() : { active: false };
@@ -310,13 +308,13 @@
                 const li = el('li', 'km-appui-via');
                 li.appendChild(el('span', 'km-appui-via-name', (i + 1) + '. ' + via.label));
                 if (info.viaMulti) {
-                    const up = button('↑', () => clickHidden('#km-via-list [data-km-via="up"][data-km-via-at="' + i + '"]'), 'km-appui-mini');
+                    const up = button('↑', () => ui.moveVia(i, -1), 'km-appui-mini');
                     up.disabled = i === 0;
                     up.setAttribute('aria-label', '前へ');
-                    const down = button('↓', () => clickHidden('#km-via-list [data-km-via="down"][data-km-via-at="' + i + '"]'), 'km-appui-mini');
+                    const down = button('↓', () => ui.moveVia(i, 1), 'km-appui-mini');
                     down.disabled = i === info.vias.length - 1;
                     down.setAttribute('aria-label', '後ろへ');
-                    const remove = button('×', () => clickHidden('#km-via-list [data-km-via="remove"][data-km-via-at="' + i + '"]'), 'km-appui-mini');
+                    const remove = button('×', () => ui.removeVia(i), 'km-appui-mini');
                     remove.setAttribute('aria-label', '外す');
                     li.append(up, down, remove);
                 } else {
@@ -329,8 +327,23 @@
             box.appendChild(list);
             const tools = el('div', 'km-appui-row km-appui-row-between');
             tools.appendChild(el('span', 'km-appui-small', '経由地 ' + info.vias.length + ' か所'));
-            if (info.viaMulti && info.vias.length >= 2) tools.appendChild(button('近い順に並べ直す', () => clickHidden('#km-via-optimize'), 'km-appui-outline'));
+            if (info.viaMulti && info.vias.length >= 2) tools.appendChild(button('近い順に並べ直す', () => ui.optimizeVias(), 'km-appui-outline'));
             box.appendChild(tools);
+        }
+
+        /*
+         * 経路の共有(段 41。それまでは案内の帯の ↗ にあった)。/?from=&to= のリンクを作る(app.js の shareRoute)。
+         * 経由地が上限を超えたら押せない(段 23-2)
+         */
+        if (info.active && typeof ui.shareRoute === 'function') {
+            const row = el('div', 'km-appui-row');
+            const share = button('↗ 経路を共有', () => ui.shareRoute(), 'km-appui-outline km-appui-route-share');
+            if (info.shareBlocked) {
+                share.disabled = true;
+                share.title = info.shareBlocked;
+            }
+            row.appendChild(share);
+            box.appendChild(row);
         }
 
         if (info.directions.length > 0) {
@@ -407,7 +420,7 @@
      * ---------- 経路の上の案内のカード(2026-12-13、段 38-5。アプリの RouteStepCardBar.kt) ----------
      * 経路を描いている間、詳細を閉じていても「使う階」の下に出す。経路を解除したら消す。
      *   - Beta「経路を 1 手ずつ」が ON: 「n/m」・今の手の文(曲がる所・方面看板・到着)・残り。‹ › で手を移る(経路の節の前へ・次へと同じ手の番号)
-     *   - OFF: 次の曲がる所(曲がらずに着くなら行き先)と残りだけ(帯と同じ数え方)。‹ › は出さない
+     *   - OFF: 次の曲がる所(曲がらずに着くなら行き先)と残りだけ。‹ › は出さない
      *   - 着いた手は緑の「🏁 着きました」。カードの真ん中を押すと「経路」の引き出し(道順)を開く
      */
     let card = null;
@@ -475,6 +488,9 @@
 
     /* ---------- 入口 ---------- */
 
+    // ほかの部品(Main/user-history.js の「検索した言葉」)から検索の窓を開く口
+    window.KmAppUi = { openSearch: (text) => openSearch(typeof text === 'string' ? text : '') };
+
     function boot() {
         ensureSearchButton();
         window.addEventListener('km:node-opened', () => { if (on()) refreshOpenSheet(); });
@@ -492,7 +508,7 @@
             if (on()) refreshOpenSheet();
         });
         // 段 38-5 で正式にしたので、Beta の切り替え(km:beta-change の betaAppUi)で元に戻す受け手は外した
-        // 経路の上の案内のカード(段 38-5)。帯を書き直すたびに app.js が km:route-card を出す
+        // 経路の上の案内のカード(段 38-5)。案内の文を組み直すたびに app.js が km:route-card を出す
         window.addEventListener('km:route-card', renderCard);
         window.addEventListener('resize', placeCard);
         // 引き出しの開け閉めで置き直す(開く動きが終わってからもう一度)
@@ -500,11 +516,8 @@
         const sheetEl = window.KmSheet && window.KmSheet.element ? window.KmSheet.element() : null;
         if (sheetEl) sheetEl.addEventListener('transitionend', placeCard);
         renderCard();
-        // 経由地の一覧(隠した経路の欄)を入れ替えたら、詳細の一覧も書き直す
-        const viaList = document.getElementById('km-via-list');
-        if (viaList && typeof MutationObserver === 'function') {
-            new MutationObserver(() => { if (on()) refreshOpenSheet(); }).observe(viaList, { childList: true });
-        }
+        // 経由地の一覧が変わったら(app.js の renderViaList。段 41 から合図で受ける)、詳細の一覧も書き直す
+        window.addEventListener('km:via-change', () => { if (on()) refreshOpenSheet(); });
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -22,10 +22,7 @@
         '検索の言葉を消す': 'Clear search',
         '検索の候補': 'Suggestions',
         '検索を閉じる': 'Close search',
-        // 経路の欄の「入力を畳む」と、案内の帯の「案内をやめる」(2026-11-22、検証 #2)
-        '入力を畳む': 'Fold the form',
-        '入力を畳む(経路はそのまま)': 'Fold the form (the route stays)',
-        '案内をやめる(経路を消す)': 'Stop guidance (clear the route)',
+
         '畳む': 'Fold',
         // 経路を出せなかったときの一言(検証 #28)
         '候補から出発地と目的地を選ぶか、名前を正しく入力してください': 'Choose a start and a destination from the suggestions, or type the names exactly',
@@ -64,7 +61,7 @@
         '経路の不具合を報告する(別のタブで開きます)': 'Report a routing problem (opens a new tab)',
         '全画面で見る': 'Full screen',
         '全画面をやめる': 'Exit full screen',
-        '上の検索の欄を出す': 'Show the search bar',
+        '上の帯を出す': 'Show the top bar',
         // ---- 最初の画面(Main/entry.js) ----
         'どこへ行きますか?': 'Where do you want to go?',
         'どうやって探しますか?': 'How would you like to search?',
@@ -261,6 +258,7 @@
         'この経路が使う階': 'Floors on this route',
         'この経路を共有': 'Share this route',
         '↗ この経路を共有': '↗ Share this route',
+        '↗ 経路を共有': '↗ Share the route',
         '🐞 経路の不具合を報告': '🐞 Report a route problem',
         'ほかの操作(共有・不具合の報告)': 'More (share, report a problem)',
         '行き先を地図の真ん中に出す': 'Center the destination',
@@ -337,9 +335,9 @@
         '登録の名前と違う呼び方・略し方は見つけにくいです。企画番号か、ポスターの名前で聞いてください': 'Nicknames and abbreviations are hard to find. Ask by project number or poster name.',
         '短すぎる言葉・あいさつには答えられません': 'Very short words and greetings cannot be answered.',
         'この PC での操作(検索した語・選んだ場所など)を、改善のために記録しています。お名前などは記録しません。': 'What you do on this PC (search words, places you choose) is recorded to improve the map. Names are not recorded.',
-        '左下の「検索」から、出発地と目的地を選んで「案内開始」': 'From "Search" at the bottom left, choose a start and a destination, then "Start".',
+        '左下の「検索」で行き先を探し、詳細の「目的地にする」と「ここから出発」で経路を引きます': 'Find a place with "Search" at the bottom left, then use "Set as destination" and "Start here" in its details.',
         '部屋の点を押すと詳細が出ます。「ここを目的地にする」で経路も引けます': 'Tap a room\'s dot for details. "Set as destination" draws a route.',
-        '「カテゴリー検索」で、トイレや自販機などをまとめて探せます': 'Use the category buttons to find restrooms, vending machines and more.',
+        '左下の「はじめ」の「ジャンルから」で、トイレや自販機などをまとめて探せます': 'Use "Home" → "By category" at the bottom left to find restrooms, vending machines and more.',
         '右の「外・1F〜5F」で階を切り替えます': 'Switch floors with "Outside, 1F–5F" on the right.',
         '地図はドラッグで動かし、ホイールか ＋/− で拡大・縮小します': 'Drag to move the map; zoom with the wheel or +/−.',
         '次の方に代わるときは「始めから」を押してください': 'Press "Start over" before the next person uses this PC.',
@@ -523,12 +521,11 @@
         '図形を消して名前を薄く出す': 'Hide shapes, fade names',
         '地点': 'Spots',
         // ---- 使い方(チュートリアル) ----
-        'ここに行きたい場所の名前を打つと、近い順に候補が出ます。候補を選ぶと、その場所が開きます。': 'Type the place you want to go. Pick a suggestion to open it.',
-        'トイレや階段は、ここのボタンでまとめて探せます。': 'Use these buttons to find restrooms and stairs.',
+        '「検索」を押して行きたい場所の名前を打つと、近い順に候補が出ます。候補を選ぶと、その場所が開きます。': 'Tap "Search" and type the place you want to go. Pick a suggestion to open it.',
+        'トイレや階段は、「はじめ」の「ジャンルから」でまとめて探せます。': 'Find restrooms and stairs with "Home" → "By category".',
         '地図の上の点(部屋)を押しても、その場所の詳しい情報が出ます。': 'Tap a spot (room) on the map for details.',
         '「目的地にする」を押すと、ここまでの道順を調べられます。': 'Tap "Set as destination" to get a route here.',
-        '「経路」を押して、道順を調べる欄を開いてください。': 'Tap "Route" to open the route panel.',
-        'いまいる場所(出発地)を打って選ぶと、地図に道順が出ます。': 'Type and choose where you are; the route appears on the map.',
+        '次は出発地です。「検索」か地図の点で今いる場所を開いて「ここから出発」を押すと、地図に道順が出ます。': 'Next, the start. Open where you are with "Search" or a spot on the map, then tap "Start here".',
         '階はここで切り替えます。「外」は校舎の外の地図です。道順を出したままでも、拡大したまま移れます。': 'Change floors here. "Outside" is the campus map. The route and zoom stay.',
         '場所の詳細の「共有」で、その場所や道順のリンクを送れます。': 'Use "Share" in place details to send a link.',
         '🎉 チュートリアルが終わりました': '🎉 Tutorial complete',
@@ -585,7 +582,7 @@
         'アプリと案内': 'App & help',
         'アプリと案内 ℹ️': 'App & help ℹ️',
         'アプリと案内(Android アプリ・よくある質問・お問い合わせ・規約)': 'App & help (Android app, FAQ, contact, terms)',
-        '経路の入力は畳みました。下の「経路」で開き直せます(経路はそのまま)': 'The route form is folded. Tap "Route" below to open it again (the route stays).',
+
         '現在地は使いません': "We don't use your location",
         'イベント中です。部屋の名前が変わっていたり、通れない道や出していない場所があります。': 'An event is on. Some rooms are renamed, and some paths and places are closed.',
         'イベント期間中は、案内をよくするために、この画面での操作(検索した語・選んだ場所・開いた部屋・階の切り替え)を記録します。お名前やログインの情報は記録しません。':

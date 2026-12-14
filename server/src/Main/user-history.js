@@ -368,10 +368,9 @@
             } else if (tab === 'searches') {
                 label = item.q;
                 onOpen = function () {
-                    // 上の検索の窓に入れて候補を出す(2026-10-23。以前は目的地の欄)
-                    const input = document.getElementById('km-place-input') || document.getElementById('end-input');
+                    // 検索の窓(Main/app-ui.js)に入れて候補を出す。段 41(2026-12-14)までは上の検索の窓(#km-place-input)に入れていた
                     closePanel();
-                    if (input) { input.value = item.q; input.focus(); input.dispatchEvent(new Event('input')); }
+                    if (window.KmAppUi && typeof window.KmAppUi.openSearch === 'function') window.KmAppUi.openSearch(item.q);
                 };
             } else {
                 // 地図に無い地点(消えた・見てよくない地点)は出さない

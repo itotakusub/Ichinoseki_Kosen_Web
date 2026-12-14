@@ -6,8 +6,9 @@
 //   🔢 ポスター・企画の番号 / 🔤 キーワード / 🚪 部屋の名前 / 🗂 ジャンル / 🗺 すぐ地図へ
 // 選ぶと 1 画面ずつ進む: 探す → 行き先を選ぶ → 「地図で見る」か「道順(出発地を選ぶ)」→ 経路。どの画面からでも地図へ出られる。
 //
-// - 探すのは地図の検索と同じ一致率・同じアイコン(app.js の window.kmEntryApi)。ジャンルは上のチップ(#km-category-chips)を
-//   そのまま並べ、押すとチップを押したのと同じ一覧を出す(ジャンルの中身はチップの側で決める。フェーズ 3 の 2)
+// - 探すのは地図の検索と同じ一致率・同じアイコン(app.js の window.kmEntryApi)。ジャンルは kmEntryApi.genres() の並び
+//   (中身は app.js の KM_GENRES。フェーズ 3 の 2)。押すと kmEntryApi.showGenre で左の引き出しに一覧を出す
+//   (段 41 までは上のチップ #km-category-chips を読んでいた。チップは隠したままだったので外した)
 // - 「次から最初の画面を出さない」を端末に覚える(localStorage。サーバーへ送らない)。展示の PC(テスト用アカウント)では出さない
 // - 共有のリンク(部屋の QR・場所・経路)から来た人には出さない(開いた場所が隠れる)。地図が開けないとき(錠)も出さない
 // - チュートリアルは自動では始めない(tutorial.js が window.kmEntry を見る)。この画面の「使い方を見る」から呼ぶ
@@ -231,18 +232,18 @@
         show(opts && opts.title ? opts.title : conf.title + 'で探す', body, opts && opts.back ? opts.back : home);
     }
 
-    /** ジャンル: 上のチップをそのまま並べる。押すとチップと同じ一覧(地図の側)を出す */
+    /** ジャンル: app.js の並び(当てはまる所の無いジャンルは来ない)。押すと地図の側で一覧を出す */
     function genres() {
         const body = el('div', 'km-entry-body');
         const grid = el('div', 'km-entry-choices km-entry-genres');
-        document.querySelectorAll('#km-category-chips [data-km-category]').forEach(function (chip) {
-            // 当てはまる所の無いジャンルは app.js がチップを隠している。ここにも並べない
-            if (chip.hidden) return;
-            const b = el('button', 'km-entry-choice', chip.textContent.trim());
+        const api = window.kmEntryApi;
+        const list = api && typeof api.genres === 'function' ? api.genres() : [];
+        list.forEach(function (genre) {
+            const b = el('button', 'km-entry-choice', genre.label);
             b.type = 'button';
             b.addEventListener('click', function () {
                 closeToMap(false);
-                chip.click();
+                api.showGenre(genre.key);
             });
             grid.appendChild(b);
         });

@@ -550,15 +550,7 @@
             open.addEventListener('click', openPanel);
             bar.appendChild(open);
         }
-        // 経路の帯の 🐞(と狭い幅の「…」の中)は、管理者ならいまの経路を報告する
-        document.querySelectorAll('.km-route-bug, [data-km-route-more="bug"]').forEach((link) => {
-            link.title = 'この経路を報告する(管理者。経路のデバッグの引き出しで)';
-            link.addEventListener('click', (event) => {
-                event.preventDefault();
-                selected = null;
-                openPanel();
-            });
-        });
+        // 経路の報告は左下の「デバッグ」から(段 41 で案内の帯の 🐞 は帯ごと外した)
         window.addEventListener('km:floor', () => {
             if (results.length > 0) drawLines();
             if (panel && window.KmSheet && window.KmSheet.isOpen && window.KmSheet.isOpen('route-debug')) render();

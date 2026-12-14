@@ -143,9 +143,68 @@ const KM_CHECK_PURE = [
     'map-review-7',
     // 段 8: 再検証の残りと、地点の大きさを Android と同じに(2026-11-23。8-1 から小段ごとに足す)
     'map-review-8',
+    // 段 41(2026-12-14): 正式化の段 2(隠した通常の画面を消した)
+    'stage41',
     // 段 21: この PC の Docker Desktop(Hyper-V)で本番と同じ一式を検証するときだけ起こす(2026-11-24)
     'desktop-local',
 ];
+
+/**
+ * 段 41(2026-12-14、正式化の段 2。利用者の文書「アプリと同じ画面_正式化の変更案」の段 2)。
+ * アプリと同じ画面(段 38-5 で正式)で隠していた通常の画面(上の検索の窓・ジャンルのチップ・経路の欄・案内の帯・帯の上の前へ・次へ・「経路」のピル)を
+ * index.php・app.js・styles.css から消した。経路の端は入力欄の値ではなく状態(routeStartLabel など)で持ち、経路は runRoute で引く。
+ * 経由地の入れ替え・外す・並べ直す・経路の共有は kmAppUiApi、ジャンルは kmEntryApi.genres()、履歴の言葉は KmAppUi.openSearch。消す前の写しは Old/stage41-hidden-ui-20261214/
+ */
+function km_check_stage41(): void
+{
+    km_check_heading('段 41: 隠した通常の画面を消した(正式化の段 2)');
+    $index = km_check_repo_file('src/index.php');
+    $app = km_check_repo_file('src/Main/app.js');
+    $appUi = km_check_repo_file('src/Main/app-ui.js');
+    $css = km_check_repo_file('src/Main/styles.css');
+    $entry = km_check_repo_file('src/Main/entry.js');
+    $history = km_check_repo_file('src/Main/user-history.js');
+    $tutorial = km_check_repo_file('src/Main/tutorial.js');
+    $topBar = km_check_repo_file('src/Main/top-bar.js');
+    $gone = ['km-searchbox', 'km-place-input', 'km-category-chips', 'search-panel', 'start-input', 'end-input', 'via-input', 'search-btn', 'reset-btn',
+        'mobile-search-toggle', 'km-route-bar', 'km-route-steps', 'km-route-share', 'km-route-more', 'km-via-list', 'km-route-swap', 'km-route-open', 'node-options'];
+    $left = [];
+    foreach ($gone as $id) {
+        if (str_contains($index, 'id="' . $id . '"') || str_contains($app, "getElementById('" . $id . "')") || str_contains($css, '#' . $id . ' ') || str_contains($css, '#' . $id . ',')) {
+            $left[] = $id;
+        }
+    }
+    check('index.php・app.js・styles.css に消した部品の id が残っていない', [], $left);
+    check_bool('隠すための規則も残っていない([data-km-app-ui] の display: none は階の取っ手と検索の丸だけ)', !str_contains($css, '[data-km-app-ui] #km-searchbox') && !str_contains($css, '[data-km-app-ui] #km-route-steps')
+        && !str_contains($css, '.km-searchbox') && !str_contains($css, '.km-chips') && !str_contains($css, '.km-route-bar') && !str_contains($css, '.km-via-list'));
+    check_bool('経路の端は状態で持つ(入力欄を読まない)・経路は runRoute で引く(ボタンを押さない)', str_contains($app, "var routeStartLabel = '';") && str_contains($app, "var routeEndLabel = '';")
+        && str_contains($app, "var routeViaLabel = '';") && str_contains($app, 'function runRoute() {') && !str_contains($app, 'searchBtn') && !str_contains($app, 'startInput')
+        && !str_contains($app, 'endInput') && !str_contains($app, 'viaInput'));
+    check_bool('経由地の入れ替え・外す・並べ直す・出発地と目的地の入れ替え・共有・解除は kmAppUiApi(隠した欄を押さない)', str_contains($app, "moveVia(at, delta) {\n                moveVia(Number(at), Number(delta) < 0 ? -1 : 1);")
+        && str_contains($app, "removeVia(at) {\n                removeVia(Number(at));") && str_contains($app, "optimizeVias() {\n                optimizeVias();") && str_contains($app, 'swapEnds() {')
+        && str_contains($app, "shareRoute() {\n                shareRoute();") && str_contains($app, "resetRoute() {\n                resetRoute();") && !str_contains($appUi, 'clickHidden'));
+    check_bool('経由地の一覧が変われば km:via-change で経路の節を書き直す(MutationObserver をやめた)', str_contains($app, "window.dispatchEvent(new CustomEvent('km:via-change', { detail: { count: routeVias.length } }));")
+        && str_contains($appUi, "window.addEventListener('km:via-change', () => { if (on()) refreshOpenSheet(); });") && !str_contains($appUi, 'MutationObserver'));
+    check_bool('経路の共有は経路の節の「↗ 経路を共有」(上限を超えたら押せない)・英語', str_contains($appUi, "const share = button('↗ 経路を共有', () => ui.shareRoute(), 'km-appui-outline km-appui-route-share');")
+        && str_contains($appUi, 'if (info.shareBlocked) {') && str_contains(km_check_repo_file('src/Main/i18n.js'), "'↗ 経路を共有': '↗ Share the route',"));
+    check_bool('「経路の設定」は隠した置き場に置き、経路の節へ移す', str_contains($index, '<div id="km-route-options-home" hidden>')
+        && strpos($index, '<div id="km-route-options-home" hidden>') < strpos($index, '<details class="km-route-options">')
+        && str_contains($appUi, "optionsEl = document.querySelector('details.km-route-options');"));
+    check_bool('ジャンルは kmEntryApi.genres()・showGenre(チップを読まない)・イベントは会期中だけ', str_contains($app, 'window.kmEntryApi.genres = () => KM_GENRE_CHIPS')
+        && str_contains($app, 'window.kmEntryApi.showGenre = (key) => {') && str_contains($entry, 'api.showGenre(genre.key);') && !str_contains($entry, '#km-category-chips [data-km-category]'));
+    check_bool('履歴の「検索した言葉」は検索の窓に言葉を入れて開く', str_contains($history, 'window.KmAppUi.openSearch(item.q);')
+        && str_contains($appUi, "window.KmAppUi = { openSearch: (text) => openSearch(typeof text === 'string' ? text : '') };") && str_contains($appUi, "if (typeof initial === 'string') input.value = initial;"));
+    check_bool('チュートリアル・上の帯は消した部品を指さない', !str_contains($tutorial, 'km-place-input') && !str_contains($tutorial, 'start-input') && !str_contains($tutorial, 'km-category-chips')
+        && !str_contains($tutorial, 'mobile-search-toggle') && !str_contains($topBar, '#km-searchbox') && !str_contains($topBar, '#km-category-chips'));
+    check_bool('テスト用アカウントの記録(search)は出発地・目的地を決めたときに残す', str_contains($app, "testLog('search', { field: type === 'start' ? 'start' : 'goal', text: label, node: nodeId });"));
+    $root = km_check_repo_root();
+    if ($root === null) {
+        check_skip('消す前の写しは Old/stage41-hidden-ui-20261214/ にある', '手元の作業ツリーで確認する。配備先に Old/ は出ない');
+    } else {
+        check_bool('消す前の写しは Old/stage41-hidden-ui-20261214/ にある', is_file($root . '/Old/stage41-hidden-ui-20261214/index.php') && is_file($root . '/Old/stage41-hidden-ui-20261214/Main_app.js')
+            && is_file($root . '/Old/stage41-hidden-ui-20261214/Main_styles.css'));
+    }
+}
 
 /**
  * 段 21(2026-11-24)。この PC の Docker Desktop で、本番と同じ一式を「検証するときだけ」起こす(compose.desktop.yaml・scripts/desktop-local.ps1)。
@@ -331,23 +390,17 @@ function km_check_map_review_8(): void
         && str_contains($rankJs, 'const byFloor = searchFloorOrder(a.item.floor) - searchFloorOrder(b.item.floor);'));
     check_bool('検索の候補では外を階の後ろに(ジャンルの一覧の floorOrder は外が先頭のまま)', str_contains($rankJs, 'function searchFloorOrder(floor) {')
         && str_contains($rankJs, "if (key === 'outside') return 0;") && str_contains($rankJs, 'if (n === 0) return 900;'));
-    check_bool('#36: 候補の一覧に横スクロールバーを出さない(長い名前は「…」)', str_contains($css, "    max-width: 100%;\n    font-size: 0.95rem;\n    font-weight: 700;")
-        && str_contains($css, "    overflow-y: auto;\n    /* 候補の一覧は横に送らない(段 8-3。再検証 #36。名前は .km-result-name で「…」にする) */\n    overflow-x: hidden;"));
+    // #36(候補の一覧 .km-search-results に横スクロールバーを出さない)は、段 41 で上の検索の窓ごと外した(検索は Main/app-ui.js の窓)
 
     km_check_heading('段 8-4: 画面の部品(案内の帯・経路の欄・下から出る欄・列の「→」・Outside・Leaflet・2 回押し)');
     $index = (string) file_get_contents(dirname(__DIR__) . '/index.php');
     $panelJs = (string) file_get_contents($main . 'panel.js');
     // 本番の画面の要素に同じ指定を当てて測った: 帯の行き先の文の欄 500px 91 → 220px・390px 0 → 110px(11-23)
     // 「位置の更新」の 📍 は段 9-1(2026-11-23)でボタンごと外した
-    check_bool('U5・U13・U14: 狭い幅の帯は ✕ を絵だけ・↗ と 🐞 を「…」に・文の欄は 4 割', str_contains($index, 'id="km-route-more"')
-        && str_contains($index, 'data-km-route-more="share"') && str_contains($index, 'data-km-route-more="bug"')
-        && str_contains($css, "    .km-route-close-text { display: none; }\n    #km-route-share,\n    .km-route-bug { display: none; }")
-        && str_contains($css, '.km-route-target { min-width: 40%; }') && !str_contains($css, ".km-route-next::before")
-        && str_contains($app, "if (item.dataset.kmRouteMore === 'share') shareRoute();") && str_contains($i18n, "'🐞 経路の不具合を報告': '🐞 Report a route problem',"));
-    check_bool('U1・N3: スマホ幅の経路の欄の見出しは右上の人の絵の分を空ける', str_contains($css, '.search-panel .search-head { padding-right: calc(var(--km-searchbox-height) - 1rem + 8px); }'));
-    check_bool('U2: 経路の欄が開いている間は階の切り替えを欄の下から・片方の印は見えている範囲に置く', str_contains($css, 'body.km-route-panel-open .floor-nav {')
-        && str_contains($app, "document.documentElement.style.setProperty('--km-route-panel-bottom', bottom + 'px');")
-        && str_contains($app, 'const visibleY = padding.paddingTopLeft.y + (size.y - padding.paddingTopLeft.y - padding.paddingBottomRight.y) * 0.6;'));
+    // U5・U13・U14(狭い幅の案内の帯の「…」)・U1・N3(経路の欄の見出し)は、段 41 で帯と欄ごと外した(検査は km_check_stage41)
+    check_bool('U2: 片方の印は見えている範囲に置く(段 41 で経路の欄を外したので、欄の下から数える所は無い)',
+        str_contains($app, 'const visibleY = padding.paddingTopLeft.y + (size.y - padding.paddingTopLeft.y - padding.paddingBottomRight.y) * 0.6;')
+        && !str_contains($css, 'body.km-route-panel-open .floor-nav {'));
     check_bool('U3: 下から出るシートが出ている間は階の切り替えをシートの上に寄せる', str_contains($css, "body.km-sheet-open .floor-nav {\n        top: auto;\n        bottom: calc(52vh + 8px);"));
     check_bool('U10: 右にまだあるときは列の中身を「→」の手前で薄く消す(「→」から右端までは測って渡す)', str_contains($app, "row.classList.toggle('km-has-more', more);")
         && str_contains($app, "row.style.setProperty('--km-hint-right', gap + 'px');") && str_contains($css, '--km-hint-edge: calc(100% - var(--km-hint-right, 0px));'));
@@ -393,8 +446,7 @@ function km_check_map_review_8(): void
     check_bool('#25: 英語の画面では一覧の 2 行目の建物の階を英語の建物名に・建物の階の帯も英語', str_contains($app, 'if (building && building.label) return englishBuildingFloorLabel(building.label) || building.label;')
         && str_contains($i18n, "[/^🏢 (.+) の中$/, (m, t) => '🏢 Inside ' + t(m[1])],") && str_contains($i18n, "'外へ戻る': 'Back outside',"));
     $index = km_check_repo_file('src/index.php');
-    check_bool('#4: 会期の外の上の検索欄の例は企画の番号を言わない(英語も)', str_contains($index, "placeholder=\"<?= \$kmEvent ? '場所・企画の番号で検索' : '場所・部屋の名前で検索' ?>\"")
-        && str_contains($i18n, "'場所・部屋の名前で検索': 'Search places or rooms',"));
+    // #4(会期の外の上の検索欄の例)は、段 41 で上の検索の窓ごと外した
     check_bool('8-6(本番で確かめて足した): 建物の階の英語は名前の頭・括弧の中でも当てる(化学工学実習工場・図書館)・エレベーターの札の「〜」も英語に',
         str_contains($app, "ja.startsWith(core + ' ') || (inner && inner[1].trim() === core)") && str_contains($i18n, "[/^⇅ ([\\d〜・F]+)$/, (m) => '⇅ ' + floorListEn(m[1])],")
         && str_contains($i18n, 'const JAPANESE = /[぀-ヿ一-鿿〜]/;'));
@@ -457,8 +509,9 @@ function km_check_map_review_7(): void
     check_bool('優先度: 高・低は別の束で priorityVisible が出し入れ・札の間引きの順も', str_contains($style, 'priorityVisible: function (tuning, type, zoom, floor, priority) {')
         && str_contains($app, "const k = type + '@' + priority;") && str_contains($app, 'mapStyle.priorityVisible(tuning, type, visZoom, floor, Number(prio))')
         && str_contains($app, "if (el.classList.contains('km-prio-high')) base = Math.max(0.5, base - 1);"));
-    check_bool('出入口は検索・経路の候補・ジャンルに出さない(地図の点と経路はそのまま)', str_contains($app, "|| node.type === 'area' || node.type === 'entrance') continue;")
-        && str_contains($app, "if (!isRoutableNode(node) || node.type === 'entrance') continue;") && str_contains($app, "|| node.type === 'area' || node.type === 'entrance' || node.hidden) continue;"));
+    // 経路の欄の候補(populateSelectBoxes)は段 41 で欄ごと外した。検索とジャンルの 2 か所を見る
+    check_bool('出入口は検索・ジャンルに出さない(地図の点と経路はそのまま)', str_contains($app, "|| node.type === 'area' || node.type === 'entrance') continue;")
+        && !str_contains($app, 'function populateSelectBoxes()') && str_contains($app, "|| node.type === 'area' || node.type === 'entrance' || node.hidden) continue;"));
 
     km_check_heading('段 7-2: 建物への経路を出入口へ・点検の受け');
     $dijkstra = km_check_repo_file('src/Main/dijkstra.js');
@@ -869,8 +922,7 @@ function km_check_map_review_4(): void
         && str_contains($i18n, "'アプリと案内': 'App & help',") && !str_contains($app, '「ダウンロード・設定」からパスワード'));
     check_bool('#20: 左の引き出しと「アプリと案内」は同時に開かない', str_contains($panel, 'if (open && window.KmSheet && window.KmSheet.isOpen()) window.KmSheet.close();')
         && str_contains($app, "if (drawer && drawer.classList.contains('is-open') && typeof window.kmCloseInfoPanel === 'function') window.kmCloseInfoPanel();"));
-    check_bool('#20: 引き出しを開いたら経路の欄は畳んで知らせる(案内チャットは畳まない)', str_contains($app, "if (event.detail.key !== 'guide' && searchPanel && !searchPanel.classList.contains('collapsed')) {")
-        && str_contains($app, "showRoomNotice('経路の入力は畳みました。下の「経路」で開き直せます(経路はそのまま)');"));
+    // #20 の「引き出しを開いたら経路の欄は畳んで知らせる」は、段 41 で経路の欄ごと外した
     check_bool('#19: 引き出しでは見出し「表示調整」を出さない・Wi-Fi・通路の点と線・種類ごとの図形は「くわしい設定」に畳む', str_contains($tuning, "if (!sheet) heading('表示調整', 'h2');")
         && str_contains($tuning, "more.open = !sheet;") && (bool) preg_match("/host = more;\\s*toggle\\('Wi-Fi ルーターの位置', 'accessPoints'\\);\\s*toggle\\('通路の点と線', 'roadGraph'\\);\\s*heading\\('種類ごと', 'h3'\\);/", $tuning)
         && str_contains($tuning, "host.appendChild(row);\n        });\n        host = panel;"));
@@ -888,11 +940,12 @@ function km_check_map_review_3(): void
     $css = km_check_repo_file('src/Main/styles.css');
     $index = km_check_repo_file('src/index.php');
     $layout = km_check_repo_file('src/Main/label-layout.js');
-    check_bool('#14: 経路の欄は畳んだ形で描く・読み込みの文字はすぐ消す・地図を収め終えてから見せる', str_contains($index, '<div id="search-panel" class="search-panel glass-panel collapsed">')
+    // 経路の欄(#search-panel)は段 41 で外した(畳んだ形で描く所は無くなった)
+    check_bool('#14: 読み込みの文字はすぐ消す・地図を収め終えてから見せる', !str_contains($index, 'id="search-panel"')
         && str_contains($css, '.km-loading.is-done .km-loading-card { visibility: hidden; transition: none; }')
         && str_contains($app, "window.map.once('moveend', () => window.requestAnimationFrame(show));") && str_contains($app, 'window.setTimeout(show, 600);'));
     // #17 の原因は最初の収めで開いた経路の欄の幅を左の余白に取っていたこと(欄を畳んだ形で描けば直る)。階の列を畳んでも収め直さない(時間で畳むので地図がひとりでに動く)
-    check_bool('#17: 最初の収めで経路の欄を数えない(畳んだ形で描く)・階の列を畳んでも収め直さない', str_contains($index, 'class="search-panel glass-panel collapsed"')
+    check_bool('#17: 階の列を畳んでも収め直さない(経路の欄は段 41 で外したので、収めの余白にも数えない)', !str_contains($app, "document.getElementById('search-panel')")
         && str_contains($app, "if (!element || element.classList.contains('collapsed')) return false;")
         && (bool) preg_match('/function setFloorNavCollapsed\(collapsed\)\s*\{(?:(?!\n    \}).)*\n    \}/s', $app, $navFn) && !str_contains($navFn[0], 'refit'));
     check_bool('#13: 拡大したときの建物名を薄くしすぎない(0.75)', str_contains($css, 'opacity: 0.75 !important;'));
@@ -912,8 +965,9 @@ function km_check_map_review_3(): void
         && !str_contains($app, 'window.map.setView(latlng, Math.max(window.map.getZoom(), 2));')
         && str_contains($app, 'function renderBuildingBar() {') && str_contains($app, "if (window.kmRenderBuildingBar) window.kmRenderBuildingBar();")
         && str_contains($app, "back.textContent = '外へ戻る';") && str_contains($css, '.km-building-bar {'));
-    check_bool('#50・52: 横に送れる列(ジャンル・下の操作)に「→」・スマホ幅の下の操作は 1 行で横に送る', str_contains($app, 'function attachScrollHint(row) {')
-        && str_contains($app, "attachScrollHint(document.getElementById('km-category-chips'));") && str_contains($app, 'attachScrollHint(actionBarEl);')
+    // ジャンルのチップの列は段 41 で外した(ジャンルは最初の画面の「ジャンルから」)
+    check_bool('#50・52: 横に送れる列(下の操作)に「→」・スマホ幅の下の操作は 1 行で横に送る', str_contains($app, 'function attachScrollHint(row) {')
+        && !str_contains($app, "attachScrollHint(document.getElementById('km-category-chips'));") && str_contains($app, 'attachScrollHint(actionBarEl);')
         && str_contains($css, '.km-scroll-hint {') && (bool) preg_match('/@media \(max-width: 768px\) \{\s*\.km-action-bar \{\s*flex-wrap: nowrap;\s*overflow-x: auto;/', $css));
     // 2026-11-23、配備のあと本番で確かめて直した 2 つ(到着の所で札が重なる・建物の階で寄りすぎる)
     check_bool('本番の確かめ: 案内の札どうし・「到着」の印と重なる札は隠す(印 → 階を移る札 → 曲がり角 → ほかの階段)・札の無い階でも見る',
@@ -923,8 +977,7 @@ function km_check_map_review_3(): void
     check_bool('本番の確かめ: 建物の階では階の全体を収める(引き出しを先に開いて幅を数える)・引き出しが開いている間の帯は右の残りの真ん中',
         (bool) preg_match('/if \(inBuilding && currentFloorBounds\) \{\s*const opened = openPlaceSheet\(target\);\s*applyFit\(currentFloorBounds\);/', $app)
         && str_contains($css, 'body.km-sheet-open .km-building-bar {'));
-    check_bool('#51: スマホ幅の経路の欄を低くする・案内の帯の行き先は 2 行まで', str_contains($css, '.search-panel { padding: 0.7rem 0.75rem; }')
-        && (bool) preg_match('/\.km-route-text \{\s*display: -webkit-box;\s*-webkit-box-orient: vertical;\s*-webkit-line-clamp: 2;/', $css));
+    // #51(スマホ幅の経路の欄・案内の帯の行き先)は、段 41 で欄と帯ごと外した
 }
 
 /**
@@ -955,7 +1008,8 @@ function km_check_map_review_2(): void
     // 段 8-3 で、同じ名前を組にまとめて検索用の階の順(外は後ろ)で並べるように変えた(map-review-8)
     check_bool('#16・36: 同じ名前は階の順・階の字を少し大きく濃く', str_contains($rank, 'const byFloor = searchFloorOrder(a.item.floor) - searchFloorOrder(b.item.floor);')
         && str_contains($css, '.km-result-sub { font-size: 0.8rem; font-weight: 600;'));
-    check_bool('#38: 「検索した言葉」は打った言葉・経路の札は入れない・経路の履歴に階', str_contains($app, "detail: { text: typed || item.name }")
+    // 段 41 から検索は Main/app-ui.js の窓(打った言葉を候補を選んだときに残す)
+    check_bool('#38: 「検索した言葉」は打った言葉・経路の札は入れない・経路の履歴に階', str_contains(km_check_repo_file('src/Main/app-ui.js'), "window.dispatchEvent(new CustomEvent('km:search', { detail: { text: query } }));")
         && !str_contains($history, '[d.fromText, d.toText].forEach(') && str_contains($history, "return floor ? name + '(' + floor + ')' : name;"));
     check_bool('#43: 建物を選んだら建物が見える広さに収める', str_contains($app, 'function fitBuilding(nodeId, node) {') && str_contains($app, "if (!(node && node.type === 'facility' && fitBuilding(target.nodeId, node))) {"));
 }
@@ -971,23 +1025,15 @@ function km_check_map_review_1(): void
     $view = km_check_repo_file('src/Main/route-view.js');
     $history = km_check_repo_file('src/Main/user-history.js');
     $i18n = km_check_repo_file('src/Main/i18n.js');
-    check_bool('#1・44・48: 両端がそろったらフォーカスの予約を取り消す・選んだ札では候補を出さない・頭の [階] を探す言葉に入れない',
-        str_contains($app, 'if (!(routeStartId && routeEndId)) input.focus();') && str_contains($app, "cancelRouteFocus();\n                ['km-start-results', 'km-end-results', 'km-via-results']")
-        && str_contains($app, 'if (value === \'\' || (onlyRoutable && resolveNodeByLabel(value))) return;') && str_contains($app, "replace(/^\\[[^\\]]{1,16}\\]\\s*/, '')"));
+    // #1・44・48(経路の欄へのフォーカスの予約・欄の候補)は、段 41 で経路の欄ごと外した
     check_bool('#28・31: 経路を出せないときは alert をやめ、前の経路を消して欄に理由を出す', str_contains($app, 'function showRouteFailure(text) {')
         && str_contains($app, 'showRouteFailure(routeFailureMessage(startNode, endNode));') && !str_contains($app, "alert('出発地と目的地が同じです。')")
         && !str_contains($app, 'alert(routeFailureMessage(') && (bool) preg_match('/function showRouteFailure\(text\) \{\s*clearRoute\(\);/', $app));
     check_bool('#29: 片方だけ決めたら、その階へ移って仮の印を置く(経路を描く・消すときに外す)', str_contains($app, 'showPendingEndpoint(nodeId, type);')
         && (bool) preg_match('/function drawPath\(pathNodeIds\) \{\s*clearPendingEndpoint\(\);/', $app) && (bool) preg_match('/function clearRoute\(\) \{\s*clearPendingEndpoint\(\);/', $app)
         && str_contains($app, 'var pendingEndpoint = null;'));
-    check_bool('#27: 引き出しが開いているときの「経路」は必ず開く・ジャンルの一覧を出すとき経路の欄を畳む', (bool) preg_match('/function showCategoryResults\(title, results\) \{\s*if \(!sheet\) return;[\s\S]{0,400}setSearchPanelCollapsed\(true, false\);/', $app)
-        && str_contains($app, "setSearchPanelCollapsed(sheetOpen ? false : !searchPanel.classList.contains('collapsed'));"));
-    check_bool('#2: 欄は「入力を畳む」・帯は「✕ 案内をやめる」と文字で出す', str_contains($index, '<span aria-hidden="true">▾</span> 入力を畳む</button>')
-        && str_contains($index, '<span class="km-route-close-text">案内をやめる</span>') && str_contains($app, "label.textContent = collapsed ? '経路' : '畳む';"));
-    check_bool('#32・#10: 案内を始めたら PC でも畳む・その畳みで収め直さない・寄りすぎない', str_contains($app, 'if (searchPanel) setSearchPanelCollapsed(true, false);')
-        && str_contains($app, 'padding.maxZoom = floorFitZoom + KM_ROUTE_FIT_MAX_STEPS;'));
-    check_bool('#11: 帯の番号は区間が 2 つ以上のときだけ・目的地までの曲がる所の数', str_contains($app, "const counter = routeSteps.length > 1 ? `区間 \${routeStepIndex + 1}/\${routeSteps.length}` : '';")
-        && str_contains($app, "`目的地まで曲がる所 \${turnsLeft.length} か所`") && str_contains($i18n, '/^区間 (\\d+)\\/(\\d+)$/'));
+    // #27・#2・#11(経路の欄の開け閉て・「入力を畳む」・帯の「✕ 案内をやめる」・帯の区間の番号)は、段 41 で欄と帯ごと外した
+    check_bool('#32・#10: 案内を始めても寄りすぎない', str_contains($app, 'padding.maxZoom = floorFitZoom + KM_ROUTE_FIT_MAX_STEPS;'));
     check_bool('#33: 行き止まりの往復では「引き返す」と言わない', str_contains($view, "const spur = kind === 'back' && from && Math.hypot(b.x - from.x, b.y - from.y) < spurDistance;"));
     check_bool('#35: 出発地と目的地は目印にしない', str_contains($app, '.filter(([id, n]) => !endpoints.has(id) && !n.hidden'));
     check_bool('#9: 同じ階の中の案内では、ほかの階段の札を出さない', str_contains($app, 'if (routeFloors.length > 0 && routeFloors.every((floor) => floor === routeFloors[0])) return;'));
@@ -4573,19 +4619,19 @@ function km_check_review_0925(): void
         && str_contains($s374View, 'function clipLandmarkName(name, max) {') && str_contains($s374View, 'function orderRouteMoves(moves) {') && str_contains($s374View, 'function stepMoveIndex(current, delta, count) {')
         && str_contains($s374View, "        stepMoveIndex: stepMoveIndex,\n") && str_contains((string) @file_get_contents(__DIR__ . '/js/route-view.test.js'), "check('目印: 11 字なら 9 字と「…」', 'あいうえおかきくけ…', view.clipLandmarkName('あいうえおかきくけこさ'));"));
     check_bool('帯・道順の一覧の文は今の turnPhrase のまま(札だけ短く)', str_contains($s374View, "return turn === 'back' ? name + 'で引き返す' : name + 'を目印に' + (TURN_SHORT[turn] || '');")
-        && str_contains($s373App, "routeText.textContent = nextTurn ? `\${nextTurn.arrow} \${nextTurn.phrase}` : headText;"));
+        && str_contains($s373App, "let headLine = nextTurn ? `\${nextTurn.arrow} \${nextTurn.phrase}` : headText;"));
     check_bool('手は曲がる所・乗り継ぎ・到着を経路の順に(経路を引くたびに作り直し、消すと空)・道順の一覧も同じ並び', str_contains($s373App, "routeMoves = buildRouteMoves(path);\n                routeStepIndex = 0;\n                routeTurnIndex = 0;")
         && str_contains($s373App, "routeMoves = [];\n        routeStepIndex = 0;\n        routeTurnIndex = 0;") && str_contains($s373App, "return view && view.orderRouteMoves ? view.orderRouteMoves(moves) : moves.sort((a, b) => a.index - b.index);")
         && str_contains($s373App, ".concat(routeMoves.map((move) => ({ index: move.index, text: move.text })));"));
     check_bool('札: Beta が ON なら今の手だけ短い文と目印、ほかは番号の丸(丸だけ押せて、押すとその手へ)・OFF なら今までどおり', str_contains($s373App, "if (!kmBeta('betaRouteSteps') || !view || !view.turnShortText) {")
         && str_contains($s373App, "const landmark = view.clipLandmarkName(turn.landmarkName, 10);") && str_contains($s373App, "marker.on('click', () => goToRouteMove(n));")
         && str_contains($s373App, "interactive: interactive === true,") && str_contains($s374Css, ".km-turn-pin.km-turn-num .km-pin-chip {") && str_contains($s374Css, "    pointer-events: auto;\n    cursor: pointer;\n}"));
-    check_bool('前へ・次へ: 帯の上に置き、Beta が OFF・経路が無いときは隠す・端で押せない・その手の所へ寄せる(別の階なら開く)・階を移れば今の手を合わせる', str_contains($s373Index, '<div id="km-route-steps" class="km-route-steps" role="group" aria-label="経路を 1 手ずつ" hidden>')
+    // 段 41(2026-12-14): 帯の上の前へ・次へ(#km-route-steps・renderRouteSteps)は外した。前へ・次へはカードと経路の節(kmAppUiApi.stepInfo・stepBy)
+    check_bool('前へ・次へ: Beta が OFF・経路が無いときは出さない・その手の所へ寄せる(別の階なら開く)・階を移れば今の手を合わせる(帯の上の前へ・次へは段 41 で外した)', !str_contains($s373Index, 'id="km-route-steps"')
         && str_contains($s373App, "const active = currentRoutePath !== null && routeSteps.length > 0 && routeMoves.length > 0 && kmBeta('betaRouteSteps');")
-        && str_contains($s373App, "button.disabled = delta < 0 ? routeTurnIndex <= 0 : routeTurnIndex >= routeMoves.length - 1;")
-        && str_contains($s373App, "focusRoutePathIndex(routeMoves[routeTurnIndex].index);") && str_contains($s373App, "if (pathNodeIds === currentRoutePath && syncRouteTurnToFloor()) renderRouteSteps();")
-        && str_contains($s374Css, '.km-route-steps[hidden] { display: none; }') && str_contains($s374Css, '[data-km-app-ui] #km-route-steps { display: none !important; }'));
-    check_bool('宣言より前に呼ばれても止まらない(要素はそのたびに引く・札の入れ物は var)・Beta の切り替えで描き直す・道順の一覧の行もその手へ', str_contains($s373App, "    function renderRouteSteps() {\n        const routeStepsNav = document.getElementById('km-route-steps');")
+        && str_contains($s373App, "focusRoutePathIndex(routeMoves[routeTurnIndex].index);") && str_contains($s373App, "if (pathNodeIds === currentRoutePath && syncRouteTurnToFloor()) renderRouteBar();")
+        && !str_contains($s374Css, '.km-route-steps'));
+    check_bool('宣言より前に呼ばれても止まらない(札の入れ物は var)・Beta の切り替えで描き直す・道順の一覧の行もその手へ', !str_contains($s373App, 'function renderRouteSteps()')
         && str_contains($s373App, "    var turnPinMarkers = [];") && str_contains($s373App, "event.detail.keys.includes('betaRouteSteps'))) return;\n        // 帯ごと書き直す(1 行目・残りの起点が変わる。アプリと同じ画面の前へ・次へも km:route-render で出し入れする。段 38-3)\n        renderRouteBar();\n        renderTurnPins();")
         && str_contains($s373App, "                selectRouteMoveAt(index);\n                focusRoutePathIndex(index);"));
     check_bool('英語: 切り替え・前へ・次へ', str_contains($s374I18n, "'経路を 1 手ずつ(札を短く、前へ・次へで進む)': 'Route step by step (short labels, move with Back / Next)',")
@@ -10860,10 +10906,11 @@ function km_check_layout(): void
 
     km_check_heading('layout: 地図の上の操作は左下に集める');
     $bar = strpos($index, 'id="km-action-bar"');
-    $toggle = strpos($index, 'id="mobile-search-toggle"');
     $headerEnd = strpos($index, '</header>');
     check_bool('操作バーがある', $bar !== false);
-    check_bool('検索の開閉は操作バーの中', $bar !== false && $toggle !== false && $toggle > $bar);
+    // 「経路」のピル(#mobile-search-toggle)は段 41 で経路の欄ごと外した。「検索」は Main/app-ui.js が操作バーに足す
+    check_bool('検索は操作バーの中(app-ui.js が km-action-bar に足す)', !str_contains($index, 'id="mobile-search-toggle"')
+        && str_contains((string) file_get_contents(__DIR__ . '/../Main/app-ui.js'), "const bar = document.getElementById('km-action-bar');"));
     // 上のバーは外した(2026-10-23、利用者の指示)。⚙️ ダウンロード・設定と 🖼️ ポスターも左下の操作バーへ
     check_bool('上のバー(.top-bar)は無い', $headerEnd === false && !str_contains($index, 'class="top-bar"'));
     check_bool('⚙️ と 🖼️ も左下の操作バーの中', ($infoToggle = strpos($index, 'id="info-panel-toggle"')) !== false && $infoToggle > $bar && strpos($index, 'km-poster-btn') > $bar);
@@ -10877,8 +10924,8 @@ function km_check_layout(): void
      * ピルの中身は「絵文字」と「文字」の2要素。**丸ごと書き換えない** ——
      * `textContent` で潰すと、次に開いたとき差し替える先が消えている。
      */
-    check_bool('検索ピルを丸ごと書き換えない', !str_contains($appJs, 'mobileSearchToggle.textContent'));
-    check_bool('検索ピルは文字だけ差し替える', str_contains($appJs, "querySelector('.km-action-label')"));
+    // 「経路」のピルの文字の差し替え(段 41 でピルごと外した)
+    check_bool('検索ピルを丸ごと書き換えない', !str_contains($appJs, 'mobileSearchToggle'));
 
     km_check_heading('layout: ログインの2つ');
     /*
@@ -10895,7 +10942,8 @@ function km_check_layout(): void
     $kmCss = (string) file_get_contents(__DIR__ . '/../Main/styles.css');
     check_bool('アカウントの欄は引き出し・シートより手前で、シートが開いても隠さない', preg_match('/^\.km-account \{[^}]*z-index: 1350;/m', $kmCss) === 1
         && !preg_match('/km-sheet-open[^{]*\.km-account/', $kmCss) && !str_contains($kmCss, '.km-test-auth'));
-    check_bool('PC の種類のチップはアカウントの欄の分を空ける', str_contains($kmCss, 'right: calc(var(--km-edge) + var(--km-account-reserve) + 8px);'));
+    // 種類のチップ(アカウントの欄の分を空けていた)は段 41 で外した
+    check_bool('種類のチップは残っていない(段 41)', !str_contains($kmCss, '.km-chips') && !str_contains($index, 'id="km-category-chips"'));
     check_bool('アカウントの欄は外を押す・Esc で閉じる(展示の PC でも。引き出しが無いときの return より前)', ($accountAt = strpos($panelJs, "getElementById('km-account')")) !== false
         && $accountAt < strpos($panelJs, 'if (!toggleBtn'));
     check_bool('panel.js は画面幅で入れ替えない', !str_contains($panelJs, 'placeAuthLinks'));
@@ -10905,9 +10953,9 @@ function km_check_layout(): void
     $contactCode = (string) file_get_contents(__DIR__ . '/../contact.php');
     $postersCode = (string) file_get_contents(__DIR__ . '/../posters.php');
     $guideChatJs = (string) file_get_contents(__DIR__ . '/../Main/guide-chat.js');
-    check_bool('不具合の報告: 操作の帯・経路の帯・案内チャット・ポスターの一覧から、別のタブで開く',
+    // 経路の帯の 🐞(where=route)は段 41 で帯ごと外した。ひな形の route はそのまま(下の検査)
+    check_bool('不具合の報告: 操作の帯・案内チャット・ポスターの一覧から、別のタブで開く',
         str_contains($index, 'href="/contact.php?subject=bug&amp;where=map" target="_blank" rel="noopener"')
-        && str_contains($index, 'href="/contact.php?subject=bug&amp;where=route" target="_blank" rel="noopener"')
         && str_contains($guideChatJs, "bug.href = '/contact.php?subject=bug&where=guide';")
         && str_contains($postersCode, 'href="/contact.php?subject=bug&amp;where=posters"'));
     check_bool('不具合の報告: 操作の帯の入口はテストモードでも出す(⚙️ のように囲まない)', preg_match('/<\?php if \(\$kmTestMode[^)]*\): \?>\s*<a href="\/contact\.php\?subject=bug/', $index) === 0);
@@ -11019,17 +11067,9 @@ function km_check_layout(): void
      * **パネルを見ている人の目の中にも閉じ方を置く。**
      * ピルは残す(閉じたあとに開き直す的は、パネルの外に要る)。
      */
-    $panelPos = strpos($index, 'id="search-panel"');
-    $searchClose = strpos($index, 'id="search-close"');
-    check_bool('パネルの中に閉じる的がある', $searchClose !== false);
-    check_bool(
-        '閉じる的はパネルの中',
-        $panelPos !== false && $searchClose !== false && $bar !== false
-            && $searchClose > $panelPos && $searchClose < $bar
-    );
-    check_bool('開き直す的は外に残っている', $toggle !== false);
-    // 状態を2つ持たない。同じ関数を通すので、閉じるとピルの顔も一緒に戻る
-    check_bool('閉じる的も同じ関数を通す', str_contains($appJs, "getElementById('search-close')"));
+    // 段 41(2026-12-14): 経路の欄(#search-panel)と、その開け閉て(✕・左下の「経路」)は外した。検索は Main/app-ui.js の窓(閉じるは窓の中・Esc・幕)
+    check_bool('経路の欄と開け閉ての的は残っていない(段 41)', !str_contains($index, 'id="search-panel"') && !str_contains($index, 'id="search-close"')
+        && !str_contains($appJs, 'setSearchPanelCollapsed') && !str_contains($appJs, "getElementById('search-close')"));
 
     km_check_heading('layout: 経路の欄はスマホで上いっぱい・キーボードに隠れない(2026-10-24)');
     /*
@@ -11041,19 +11081,12 @@ function km_check_layout(): void
      *   - 階の好みと雨の日は「経路の設定」に畳み、キーボードが出ても入力欄と案内開始が見える高さにする
      *   - 重ね順を決める(決めていなかったので、あとに書いた左下の操作と階の列が欄の上に出ていた)
      */
-    check_bool(
-        'スマホの経路の欄は上いっぱい',
-        preg_match('/@media \(max-width: 768px\).*?\.search-panel \{\s*top: var\(--km-edge\);\s*left: var\(--km-edge\);\s*right: var\(--km-edge\);/s', $css) === 1
-    );
-    check_bool('下から出すときの置き場所は残っていない', !str_contains($css, 'body.km-route-active .search-panel'));
-    check_bool('畳むときは上へ逃がす', preg_match('/\.search-panel\.collapsed \{\s*transform: translateY\(calc\(-100% - 40px\)\);/s', $css) === 1);
-    check_bool('欄を開いている間は検索の窓とチップを出さない', preg_match('/body\.km-route-panel-open \.km-searchbox,\s*body\.km-route-panel-open \.km-chips \{ visibility: hidden; \}/', $css) === 1);
-    check_bool('候補はキーボードの上に収まる長さで止める', str_contains($css, '.search-panel .km-search-results { max-height: 34vh; }'));
-    check_bool('収まりの計算はスマホでは欄の下から数える', preg_match('/\/\/ デスクトップでは左に立つ縦長のカード、モバイルでは上いっぱいの欄.*?top = Math\.max\(top, rect\.bottom \+ PANEL_GAP\);/s', $appJs) === 1);
-    // 重ね順: 経路の欄(1150) > 階の列・左下の操作(900)。左の引き出し(1200)と検索の窓(1300)より下
-    check_bool('経路の欄の重ね順を決めている', preg_match('/\.search-panel \{ overflow: visible; z-index: 1150; \}/', $css) === 1);
+    // 経路の欄(上いっぱい・畳むと上へ・重ね順・候補の高さ・収めの余白)は段 41 で欄ごと外した
+    check_bool('経路の欄の CSS は残っていない(段 41)', !str_contains($css, '.search-panel') && !str_contains($css, 'km-route-panel-open') && !str_contains($css, '.km-search-results'));
     check_bool('階の列の重ね順を決めている', preg_match('/\.floor-nav \{[^}]*z-index: 900;/s', $css) === 1);
-    check_bool('階の好みと雨の日は畳む', str_contains($index, '<details class="km-route-options">') && str_contains($index, 'id="km-route-options-state"'));
+    // 「経路の設定」は隠した置き場(#km-route-options-home)に置き、Main/app-ui.js が経路の節へ移す(段 41)
+    check_bool('階の好みと雨の日は畳む(置き場は隠して、経路の節へ移す)', str_contains($index, '<details class="km-route-options">') && str_contains($index, 'id="km-route-options-state"')
+        && str_contains($index, '<div id="km-route-options-home" hidden>'));
     check_bool('畳んでいても効いている設定を見出しに出す', str_contains($appJs, 'function updateRouteOptionsState()') && str_contains($appJs, "parts.push('雨の日')"));
     // display: flex にすると既定の ▶ が消えるブラウザがある。開き閉じの印は自分で出す
     check_bool('開き閉じの印を出す', preg_match("/\.km-route-options > summary::before \{\s*content: '▸';/", $css) === 1
@@ -11076,15 +11109,7 @@ function km_check_layout(): void
      * 前日に折り返す形にしたが、2 行で地図の上を広く覆っていた。帯は画面の端から端まで取り、内側に余白を置く
      * (端で切れて見えるので、まだ右に続くと分かる)
      */
-    $chipsMobile = '';
-    // 行の先頭から始まる方だけを見る(同じ媒体の問い合わせに body.km-route-panel-open .km-chips もある)
-    if (preg_match('/@media \(max-width: 768px\).*?\n    \.km-chips \{(.*?)\}/s', $css, $m)) {
-        $chipsMobile = $m[1];
-    }
-    check_bool('1 列で折り返さない', str_contains($chipsMobile, 'flex-wrap: nowrap;'));
-    check_bool('横に送れる', str_contains($chipsMobile, 'overflow-x: auto;') && str_contains($chipsMobile, '-webkit-overflow-scrolling: touch;'));
-    check_bool('送りが地図やページへ漏れない', str_contains($chipsMobile, 'overscroll-behavior-x: contain;'));
-    check_bool('端まで使い、内側に余白を置く', str_contains($chipsMobile, 'left: 0;') && str_contains($chipsMobile, 'padding: 0 var(--km-edge);'));
+    // 種類のチップの列(1 列・横に送る)は、段 41 で列ごと外した(ジャンルは最初の画面の「ジャンルから」)
     // 下の部品の位置は 1 行ぶん(44px)。2 行ぶん(78px)のままだと、チップの下に空きができる
     check_bool(
         '下の部品の位置は 1 行ぶん',
@@ -11097,14 +11122,9 @@ function km_check_layout(): void
      * **1 行の帯**にして、左から ✕ / 行き先 / 位置の更新 の順に並べる。
      */
     check_bool('シートは残っていない', !str_contains($index, 'id="guidance-panel"') && !str_contains($appJs, "getElementById('guidance-panel')"));
-    $routeBarPos = strpos($index, 'id="km-route-bar"');
-    $routeClose = strpos($index, 'id="km-route-close"');
-    $routeTarget = strpos($index, 'id="km-route-target"');
-    check_bool('帯がある', $routeBarPos !== false);
-    check_bool(
-        '並びは ✕ → 行き先',
-        $routeBarPos !== false && $routeClose !== false && $routeTarget !== false && $routeBarPos < $routeClose && $routeClose < $routeTarget
-    );
+    // 段 41(2026-12-14): 帯(#km-route-bar)は外した。案内の文は経路の上のカード(Main/app-ui.js)に出す(同じ文は renderRouteBar が組み立てる)
+    check_bool('帯は残っていない・文はカードへ渡す(段 41)', !str_contains($index, 'id="km-route-bar"') && !str_contains($index, 'id="km-route-close"')
+        && str_contains($appJs, 'publishRouteCard({') && !str_contains($appJs, 'routeText.textContent'));
     /*
      * 「位置の更新」(今いる所を聞いて引き直す。2026-09-25)は、手順が難しいので 2026-11-23 に外した(段 9-1、利用者の指示)。
      * 区間は見ている階に合わせて進む(syncRouteStepToFloor)。ボタン・候補の箱・地図の地点で選ぶ動き・英語・CSS が残っていないこと
@@ -11130,7 +11150,8 @@ function km_check_layout(): void
     check_bool('段 9-2: 詳しい情報のボタンは「目的地にする」「ここから出発」(場所・企画・通路の点の 3 か所。「🧭 経路」は残っていない)',
         substr_count($appJs, 'data-km-pick="end"') === 3 && substr_count($appJs, '">目的地にする</button>') === 3
         && substr_count($appJs, '">ここから出発</button>') === 3 && str_contains($appJs, 'data-km-pick="start" data-km-node="${escapeHtml(id)}">ここから出発</button>') && !str_contains($appJs, '🧭 経路</button>')
-        && str_contains($appJs, "'目的地を選んでください(検索するか、地図の地点を押して「目的地にする」)'"));
+        // 足りない方の一言は段 41 から詳細の下の経路の行(Main/app-ui.js)だけ
+        && str_contains((string) file_get_contents(__DIR__ . '/../Main/app-ui.js'), "'目的地を選んでください(地図の場所を押して「目的地にする」、または「検索」)'"));
     check_bool('段 9-2: チュートリアル・案内AI・AI への指示文・英語も「目的地にする」',
         str_contains($tutorialJs92, "text: '「目的地にする」を押すと、ここまでの道順を調べられます。',")
         && str_contains($guideChatJs92, "const route = el('button', 'primary-btn', '目的地にする');")
@@ -11144,18 +11165,17 @@ function km_check_layout(): void
      * 「経路の設定」の「経由地を使う(Beta)」(端末に覚える・既定 OFF)が ON のときだけ、経由地の欄と詳しい情報の「経由地にする」を出す。
      * 経路は 2 本を findRoute で引いてつなぐ。共有のリンクの via= は OFF の人でも経由地つきで引く。試験は src/scripts/js/route.test.js
      */
-    check_bool('段 9-3: 経由地の欄と「経由地を使う(Beta)」がある(欄は隠して描く)', str_contains($index, '<div class="km-route-field km-route-via" id="km-route-via-field" hidden>')
-        && str_contains($index, '<input type="text" id="via-input"') && str_contains($index, '<label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う(Beta)</label>')
-        // 本番で確かめて足した: 欄が 3 つ並ぶと真ん中が経由地だと分からないので、右端に「経由」の札
-        && str_contains($index, '<span class="km-route-via-tag" aria-hidden="true">経由</span>') && str_contains($css, '.km-route-via-tag {'));
-    check_bool('段 9-3 の確かめで直した: 出発地も目的地も決まっていれば、🧭 は欄を開くだけ(「出発地を選んでください」を出さない)・英語の「次:」「経由:」は曲がり角の規則より前',
-        str_contains($appJs, "if (routeStartId && routeEndId) {\n                setSearchPanelCollapsed(false);\n                setRouteHint('');\n                return;\n            }\n            openRoutePanel(routeEndId ? 'start' : 'end');")
-        && strpos($i18nJs92, "[/^次: (\\S+) (.+)$/") !== false && strpos($i18nJs92, "[/^次: (\\S+) (.+)$/") < strpos($i18nJs92, "[/^(.+)を目印に(右へ|左へ|右斜め前へ|左斜め前へ)$/")
+    // 経由地の欄(#via-input)と「経由」の札は段 41 で経路の欄ごと外した。経由地は詳細の「経由地にする」で足し、経路の節に並べる
+    check_bool('段 9-3: 「経由地を使う(Beta)」がある・経由地の欄は残っていない(段 41)', !str_contains($index, 'id="via-input"')
+        && str_contains($index, '<label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う(Beta)</label>') && !str_contains($css, '.km-route-via-tag {'));
+    // 🧭(上の検索の窓の「経路」)は段 41 で窓ごと外した
+    check_bool('段 9-3 の確かめで直した: 英語の「次:」「経由:」は曲がり角の規則より前',
+        strpos($i18nJs92, "[/^次: (\\S+) (.+)$/") !== false && strpos($i18nJs92, "[/^次: (\\S+) (.+)$/") < strpos($i18nJs92, "[/^(.+)を目印に(右へ|左へ|右斜め前へ|左斜め前へ)$/")
         && strpos($i18nJs92, "[/^経由: (.+)$/") < strpos($i18nJs92, "[/^(.+)を目印に(右へ|左へ|右斜め前へ|左斜め前へ)$/"));
     check_bool('段 9-3: 既定は OFF(true と覚えたときだけ ON)・OFF にしたら経由地を外す・欄は設定か共有のときだけ',
         str_contains($appJs, 'via: saved.via === true,') && str_contains($appJs, "return { fewerFloors: false, rain: false, rainManualDay: null, via: false };")
-        && str_contains($appJs, "return savedRouteOptions.via === true || routeViaFromShare;") && str_contains($appJs, "if (!active) clearVia();")
-        && str_contains($appJs, "if (hadVia && !viaBox.checked && currentRoutePath && searchBtn) searchBtn.click();"));
+        && str_contains($appJs, "return savedRouteOptions.via === true || routeViaFromShare;") && str_contains($appJs, "if (!viaActive()) clearVia();")
+        && str_contains($appJs, "if (hadVia && !viaBox.checked && currentRoutePath) runRoute();"));
     // 段 23-2(2026-11-26)で、2 本をつなぐ routeWithVia を、区間ごとにつなぐ routeThrough にした(経由地をいくつでも)
     check_bool('段 9-3・23-2: 経路は区間ごとにつなぐ(つなぎ目の点は 1 つ)・経由地なしは findRoute のまま',
         str_contains($appJs, 'function routeThrough(startNode, vias, endNode, finder) {') && str_contains($appJs, 'path = path === null ? leg.slice() : path.concat(leg.slice(1));')
@@ -11168,9 +11188,9 @@ function km_check_layout(): void
         str_contains($appJs, "? 'viaPoi=' + stops[0].poi : 'via=' + encodeURIComponent(stops[0].id);") && str_contains($appJs, "const via = viasText ? null : end('km-focus-via', 'km-focus-via-poi');")
         && str_contains($appJs, 'routeViaFromShare = true;') && str_contains($index, "\$kmFocusVia = \$kmNodeIdParam('via');")
         && str_contains($index, "\$kmFocusViaPoi = \$kmFocusVia === null ? \$kmPoiParam('viaPoi') : null;"));
-    check_bool('段 9-3: 地図に「経由」の印(緑の縁)・帯に「経由: …」(区間は増やさない)・リセットと案内AIの新しい経路で経由地を外す・英語',
+    // 帯の「経由: …」は段 41 で帯ごと外した(経由地は経路の節の一覧と地図の印)
+    check_bool('段 9-3: 地図に「経由」の印(緑の縁)・リセットと案内AIの新しい経路で経由地を外す・英語',
         str_contains($appJs, "html: `<div class=\"pin-bubble\">\${routeViaIndexes.length > 1 ? '経由 ' + (viaNo + 1) : '経由'}</div><div class=\"pin-arrow\"></div>`,") && str_contains($css, '.pin-via .pin-bubble {')
-        && str_contains($appJs, "routeSub.textContent = [routeStepIndex === 0 ? routeModeNote : '', turnHint, viaHint, remain ? `残り \${remain}` : '', counter, where, tail].filter(Boolean).join(' · ');")
         && substr_count($appJs, 'clearVia();') >= 3 && str_contains($i18nJs92, "[/^経由: (.+)$/, (m, t) => 'Via ' + t(m[1])],")
         && str_contains($i18nJs92, "'経由地にする': 'Add as a stop',") && str_contains($i18nJs92, "'経由地を使う(Beta)': 'Use a stop on the way (Beta)',"));
     /*
@@ -11178,11 +11198,13 @@ function km_check_layout(): void
      * 利用者の決め: 回る順は両方(足した順で ↑ ↓ × と「近い順に並べ直す」)・共有のリンクにすべて(vias=)・上限 20 を超えたら共有のリンクを作らない。
      * 試験は src/scripts/js/route.test.js(つなぎ方・並べ直し・共有の形)
      */
-    check_bool('段 23-2: 一覧の枠(隠して描く)・↑ ↓ × は textContent で作る・近い順に並べ直す・欄は「経由地を足す」',
-        str_contains($index, '<div class="km-via-list-wrap" id="km-via-list-wrap" hidden>') && str_contains($index, '<ol class="km-via-list" id="km-via-list" aria-label="経由地(通る順)"></ol>')
-        && str_contains($index, '<button type="button" class="km-via-optimize" id="km-via-optimize">近い順に並べ直す</button>')
-        && str_contains($appJs, 'name.textContent = stop.label;') && str_contains($appJs, "viaInput.placeholder = multiViaActive() ? '経由地を足す(Beta)' : '経由地(Beta・空なら通らない)';")
-        && str_contains($css, '.km-via-list-wrap[hidden] { display: none; }') && str_contains($css, '.km-via-optimize[hidden] { display: none; }'));
+    // 段 41(2026-12-14): 経路の欄の一覧(#km-via-list)は外し、経路の節(Main/app-ui.js)の ↑ ↓ × と「近い順に並べ直す」が kmAppUiApi を直に呼ぶ
+    $appUi232 = (string) file_get_contents(__DIR__ . '/../Main/app-ui.js');
+    check_bool('段 23-2: 経由地の一覧は経路の節に(名前は textContent)・↑ ↓ × と近い順に並べ直すは kmAppUiApi・隠した欄を押さない(段 41)',
+        !str_contains($index, 'id="km-via-list"') && str_contains($appUi232, "li.appendChild(el('span', 'km-appui-via-name', (i + 1) + '. ' + via.label));")
+        && str_contains($appUi232, "button('↑', () => ui.moveVia(i, -1), 'km-appui-mini')") && str_contains($appUi232, "button('×', () => ui.removeVia(i), 'km-appui-mini')")
+        && str_contains($appUi232, "button('近い順に並べ直す', () => ui.optimizeVias(), 'km-appui-outline')") && !str_contains($appUi232, 'clickHidden')
+        && str_contains($appJs, 'function moveVia(at, delta) {') && str_contains($appJs, 'function removeVia(at) {') && str_contains($appJs, 'function optimizeVias() {'));
     check_bool('段 23-2: 一覧は Beta が ON か vias= の共有のときだけ・地点を経由地にすると一覧の最後に足す・Beta を OFF にしたら 1 つを欄へ戻す',
         str_contains($appJs, "return viaActive() && (kmBeta('betaMultiVia') || routeVias.length > 0);")
         && str_contains($appJs, "routeVias.push({ id: nodeId, poi: poi ? Number(poi.id) : null, label: label });")
@@ -11192,12 +11214,12 @@ function km_check_layout(): void
         && str_contains($appJs, "memo.set(key, leg ? dijkstra.lastPathCost : Infinity);") && str_contains($appJs, 'if (stops.length >= 9) {'));
     check_bool('段 23-2: 共有は 1 つなら via= / viaPoi=・2 つ以上は vias=・20 を超えたら作らない(ボタンも押せない)・index.php は 2〜20 個で形を確かめる',
         str_contains($appJs, "const KM_VIA_SHARE_MAX = 20;") && str_contains($appJs, "return 'vias=' + stops.map((s) => (s.poi !== null && s.poi !== undefined ? 'p' + s.poi : 'n' + encodeURIComponent(s.id))).join(',');")
-        && str_contains($appJs, "if (routeViaIndexes.length > KM_VIA_SHARE_MAX) {\n            showRoomNotice(") && str_contains($appJs, "document.querySelectorAll('#km-route-share, [data-km-route-more=\"share\"]').forEach((button) => {")
+        // 押せなくするのは経路の節の「経路を共有」(段 41。routeInfo の shareBlocked)
+        && str_contains($appJs, "if (routeViaIndexes.length > KM_VIA_SHARE_MAX) {\n            showRoomNotice(") && str_contains($appJs, 'shareBlocked: routeViaIndexes.length > KM_VIA_SHARE_MAX ?')
         && str_contains($index, "\$viaOk = count(\$viaTokens) >= 2 && count(\$viaTokens) <= 20;") && str_contains($index, "preg_match('/^(?:n[0-9A-Fa-f-]{32,36}|p[1-9]\\d{0,9})\$/', \$viaToken) !== 1")
         && str_contains($index, '<meta name="km-focus-vias" content="<?= km_home_e($kmFocusVias) ?>">'));
-    check_bool('段 23-2: vias= で開くと開いた人の Beta が OFF でも全部を通る・経由地にできない地点は外して知らせる・地図の印と帯に番号・英語',
+    check_bool('段 23-2: vias= で開くと開いた人の Beta が OFF でも全部を通る・経由地にできない地点は外して知らせる・英語(帯の番号は段 41 で帯ごと外した)',
         str_contains($appJs, "if (node && !node.hidden && isRoutableNode(node)) stop = { id: id, poi: null, label: getLabelForNode(id, node) };")
-        && str_contains($appJs, ".map((v) => (routeViaIndexes.length > 1 ? `経由 \${v.n + 1}: ` : '経由: ') + routeNodeLabel(v.node))")
         && str_contains($i18nJs92, "[/^経由 (\\d+): (.+)\$/, (m, t) => 'Stop ' + m[1] + ': ' + t(m[2])],") && str_contains($i18nJs92, "'近い順に並べ直す': 'Reorder by shortest route',")
         && str_contains($i18nJs92, "'経由地を無制限に(経由地を使うときに、いくつでも足せる)': 'Unlimited stops (add as many stops as you like)',"));
     /*
@@ -11260,8 +11282,7 @@ function km_check_layout(): void
     require_once __DIR__ . '/../lib/panorama.php';
     check_bool('段 20-A: ストリートビューを出すかは純粋関数のまま(管理者・公開の設定。Beta は呼ぶ側で $always)',
         km_panorama_show(false, false) === false && km_panorama_show(true, false) === true && km_panorama_show(false, true) === true);
-    // display:flex は hidden 属性に勝つ。隠したつもりの帯が地図を塞がないように
-    check_bool('隠した帯は消える', preg_match('/\.km-route-bar\[hidden\]\s*\{\s*display:\s*none/', $css) === 1);
+    // 隠した帯(.km-route-bar[hidden])は段 41 で帯ごと外した。入れ物(.km-route-dock)には「使う階」の列だけが残る
     /*
      * **ほかの操作を隠さない。** 右は階のレール(とその下のズーム)を避け、
      * 下は左下の操作ピルの上に置く。帯が出ている間、左下から出る面は帯の上へ逃げる。
@@ -11274,7 +11295,8 @@ function km_check_layout(): void
     // 2026-11-23(段 9-1)から、入れ物に積むのは「使う階」の列と帯だけ(位置の更新の候補の箱は外した)
     check_bool('「使う階」の列は帯と同じ入れ物に積む', preg_match('/class="km-route-dock">\s*(<\?php[^?]*\?>\s*)?<div id="km-route-floors"/', $index) === 1);
     check_bool('表示調整は帯の上へ逃げる', str_contains($css, '.km-tuning { margin-bottom: var(--km-route-lift); }'));
-    check_bool('収まりの計算が帯を数える', str_contains($appJs, "getElementById('km-route-bar')"));
+    // 収めの余白は段 41 から帯ではなく「使う階」の列を数える(帯は外した)
+    check_bool('収まりの計算が「使う階」の列を数える', str_contains($appJs, "const routeFloorsBox = document.getElementById('km-route-floors');") && !str_contains($appJs, "getElementById('km-route-bar')"));
     check_bool('経路は帯とパネルを避けて収める', str_contains($appJs, 'const padding = mapFitPadding();') && str_contains($appJs, 'fitBounds(pathBoundsGroup.getBounds(), padding)'));
 
     km_check_heading('layout: ダウンロード・設定は横から(2026-09-25)');
@@ -11293,7 +11315,8 @@ function km_check_layout(): void
     $lockAt = strpos($appJs, 'graphData.mapLocked === true) {');
     check_bool('錠のときに印を付ける', $lockAt !== false && strpos($appJs, 'markMapUnavailable();', $lockAt) !== false
         && strpos($appJs, 'markMapUnavailable();', $lockAt) < strpos($appJs, 'kmLoading.finish();', $lockAt));
-    check_bool('印が付いたら検索と階を隠す', preg_match('/body\.km-map-unavailable \.search-panel,\s*body\.km-map-unavailable \.km-action-bar,\s*body\.km-map-unavailable \.floor-nav/', $css) === 1);
+    // 経路の欄(.search-panel)は段 41 で外した。検索は左下の操作バーの中なので、操作バーを隠せば検索も隠れる
+    check_bool('印が付いたら検索(操作バー)と階を隠す', preg_match('/body\.km-map-unavailable \.km-action-bar,\s*body\.km-map-unavailable \.floor-nav/', $css) === 1);
 
     km_check_heading('layout: はじめに(2026-09-25)');
     check_bool('はじめにがある', str_contains($index, 'id="km-welcome"'));
@@ -11314,17 +11337,21 @@ function km_check_layout(): void
     // 閉じた検索の欄の中の欄(カテゴリー検索)に吹き出しを置き、画面の外へ出て見えなかった。キーボードの裏にも隠れた
     check_bool('tutorial: 見える範囲の外にある所は「見えない」とみなす(visual viewport で測る)', str_contains($tutorialJs, 'const vv = window.visualViewport;')
         && str_contains($tutorialJs, 'return r.bottom > box.top + 4 && r.top < box.top + box.height - 4'));
-    check_bool('tutorial: 検索の欄の中の所が見えなければ「検索」を指して開いてもらう', str_contains($tutorialJs, "el.closest('#search-panel') && toggle && visible(toggle)"));
+    // 段 41 で経路の欄を外したので、欄の中の所の代わりに「検索」を指す形も外した。見えなければ fallbackText(無ければ本文)を真ん中に
+    check_bool('tutorial: 押す所が見えなければ、吹き出しだけを真ん中に(fallbackText があればその文)', str_contains($tutorialJs, 'return { el: null, text: step.fallbackText || step.text };')
+        && !str_contains($tutorialJs, "#search-panel"));
     check_bool('tutorial: 吹き出しは必ず見える範囲に収める・キーボードの出し入れで置き直す', str_contains($tutorialJs, 'top = clampTop(top, ch);')
         && str_contains($tutorialJs, "window.visualViewport.addEventListener('resize', place);") && str_contains($tutorialJs, "window.visualViewport.removeEventListener('resize', place);"));
-    // 経路の欄が上いっぱいになった(2026-10-24)ので、欄の中を指すときは**下**に固定する。上には何も置けない
-    check_bool('tutorial: スマホで経路の欄の中を指すときは下に置く', str_contains($tutorialJs, "const inRoutePanel = narrowScreen() && el.closest && el.closest('#search-panel') !== null;")
-        && str_contains($tutorialJs, 'const placeAbove = !inRoutePanel && !fitsBelow && fitsAbove;'));
+    // 経路の欄の中を指すときに下へ固定する形は、段 41 で欄ごと外した
+    check_bool('tutorial: 下に入るなら下・入らず上に入るなら上', str_contains($tutorialJs, 'const placeAbove = !fitsBelow && fitsAbove;'));
     check_bool('tutorial.js を welcome.js のあとに読む', ($tw = strpos($index, "Main/welcome.js')")) !== false && $tw < (int) strpos($index, "Main/tutorial.js')"));
     check_bool('「はじめに」を閉じてから始める', str_contains($welcomeJs, "new CustomEvent('km-welcome-closed')") && str_contains($tutorialJs, "'km-welcome-closed'"));
     check_bool('地図が出てから始める', str_contains($appJs, "new CustomEvent('km-map-ready')") && str_contains($tutorialJs, "'km-map-ready'"));
     check_bool('共有のリンクから来た人と錠のときは出さない', str_contains($tutorialJs, 'meta[name="km-from-share"]') && str_contains($tutorialJs, "classList.contains('km-map-unavailable')"));
-    check_bool('最初の手順は場所の検索(2026-10-23 から Google マップ風。選ぶと次へ)', str_contains($tutorialJs, "return [byId('km-place-input'), 'km-place-chosen'];") && str_contains($appJs, "placeInput.dispatchEvent(new CustomEvent('km-place-chosen'));"));
+    // 段 41 から最初の手順は左下の「検索」(Main/app-ui.js の窓)。場所が開くと app.js が km:node-opened を出す。出発地の手順は経路を描いた km:route で進む
+    check_bool('最初の手順は場所の検索(2026-10-23 から Google マップ風。開くと次へ)・出発地は経路の節', str_contains($tutorialJs, "return document.querySelector('#km-action-bar .km-appui-search');")
+        && str_contains($tutorialJs, "return [window, 'km:node-opened'];") && str_contains($appJs, "window.dispatchEvent(new CustomEvent('km:node-opened', { detail: { id: target.nodeId } }));")
+        && str_contains($tutorialJs, "return [window, 'km:route'];") && !str_contains($tutorialJs, 'km-place-input') && !str_contains($tutorialJs, 'start-input'));
     check_bool('幕は見た目だけ(案内の上からも押せる)', preg_match('/\.km-tour \{[^}]*pointer-events: none/', $css) === 1);
     check_bool('テスト用アカウントは来場者ごとに出す', str_contains($tutorialJs, "SEEN_KEY + ':visit:'"));
     check_bool('設定からもう一度見られる', str_contains($index, 'data-km-tutorial-open'));
@@ -12073,7 +12100,8 @@ function km_check_layout(): void
         && str_contains($gmApp, "window.map.createPane('kmRouteLine').style.zIndex = '610';") && str_contains($gmApp, "pane: 'kmRoutePins',"));
     check_bool('経路の途中で階を移っても拡大率を戻さない(寄せるのは引いた直後の 1 回だけ)', str_contains($gmApp, 'if (currentRoutePath && !routeFitPending) {')
         && str_contains($gmApp, 'if (routeFitPending && pathBoundsGroup.getLayers().length > 0) {') && str_contains($gmApp, 'window.map.setView(firstOnFloor, window.map.getZoom());'));
-    check_bool('検索の窓・種類のチップ・左の引き出し・一致率を読む(app.js より前)', str_contains($gmIndex, 'id="km-place-input"') && str_contains($gmIndex, 'id="km-category-chips"')
+    // 上の検索の窓と種類のチップは段 41 で外した(検索は Main/app-ui.js の窓・ジャンルは最初の画面)
+    check_bool('左の引き出し・一致率を読む(app.js より前)・上の検索の窓とチップは無い', !str_contains($gmIndex, 'id="km-place-input"') && !str_contains($gmIndex, 'id="km-category-chips"')
         && strpos($gmIndex, "Main/km-sheet.js')") < strpos($gmIndex, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js'))") && strpos($gmIndex, "Main/search-rank.js')") < strpos($gmIndex, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js'))"));
     check_bool('左の引き出しは左から(PC)・地図を覆わない', preg_match('/\.km-sheet \{[^}]*left: 0;[^}]*transform: translateX\(-105%\);/s', $gmCss) === 1 && !str_contains((string) file_get_contents(__DIR__ . '/../Main/km-sheet.js'), 'scrim'));
     check_bool('候補のアイコンはその場所のポスター(無ければ種類の形)', str_contains($gmApp, "box.classList.add('has-poster');") && str_contains($gmApp, "box.innerHTML = nodeIconHtml({ name: item.name }, item.type);"));
@@ -12268,7 +12296,8 @@ function km_check_layout(): void
     // 同じフェーズの 2(2026-10-30): ぼかしをやめて透けない面に・押せるものに濃い縁・いまの階は内側の縁(外側だと並びの箱で切れる)
     check_bool('見やすさ: ぼかし(backdrop-filter の blur)を使わない・面は透けない', !str_contains($lookCss, 'backdrop-filter: blur')
         && str_contains($lookCss, '--glass-heavy: #FFFFFF;') && substr_count($lookCss, '--glass-heavy: #0F172A;') === 2);
-    check_bool('見やすさ: 地図の上の操作に 2px の濃い縁・いまの階は内側に 3px', preg_match('/\.km-searchbox,\s*\.km-chip,\s*\.km-action-btn,\s*\.floor-nav,\s*\.km-account-summary,\s*\.km-route-bar \{\s*border: 2px solid var\(--km-control-edge\);/', $lookCss) === 1
+    // 検索の窓・チップ・案内の帯は段 41 で外した(縁の規則から選択子も外した)
+    check_bool('見やすさ: 地図の上の操作に 2px の濃い縁・いまの階は内側に 3px', preg_match('/\.km-action-btn,\s*\.floor-nav,\s*\.km-account-summary \{\s*border: 2px solid var\(--km-control-edge\);/', $lookCss) === 1
         && preg_match('/\.floor-nav \.floor-btn\.active,\s*\.floor-nav\.is-collapsed \.floor-toggle \{\s*border: 3px solid var\(--km-control-edge\);/', $lookCss) === 1);
     // 同じフェーズの 4: 選んだ場所は赤いピン + 脈打つ輪(先と輪の真ん中を iconAnchor の 48px にそろえる)・到着は赤い面で大きく
     $lookApp = (string) file_get_contents(__DIR__ . '/../Main/app.js');
@@ -12821,7 +12850,8 @@ function km_check_layout(): void
         && ($auAt = strpos($rrIndex36, "km_public_asset('Main/app-ui.js')")) !== false
         && $auAt > (int) strpos($rrIndex36, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js')) ?>\"></script>")
         && str_contains($rrApp36, "window.dispatchEvent(new CustomEvent('km:app-ui-route', { detail: { missing: missing } }));")
-        && str_contains($rrApp36, "if (!collapsed && document.documentElement.hasAttribute('data-km-app-ui')) collapsed = true;")
+        // 段 41 で経路の欄を外したので、欄を開かない決め(collapsed = true)も要らなくなった
+        && !str_contains($rrApp36, 'setSearchPanelCollapsed')
         && str_contains($rrApp36, "window.dispatchEvent(new CustomEvent('km:route-render', { detail: { active: active } }));")
         && str_contains($rrApp36, "document.documentElement.toggleAttribute('data-km-app-ui', appUiOn());"));
 
@@ -12839,7 +12869,7 @@ function km_check_layout(): void
         && str_contains($rrApp36, "function appUiOn() {\n        return !window.isAdmin;\n    }"));
     check_bool('段 38-5: 案内のカードは帯と同じ文(publishRouteCard)を cardInfo で受け、前へ・次へは stepBy(経路の節と同じ手の番号)・押すと経路の引き出し・着いたら緑',
         str_contains($rrApp36, "window.dispatchEvent(new CustomEvent('km:route-card', { detail: { active: state !== null } }));")
-        && str_contains($rrApp36, "text: nowMove ? nowMove.text : routeText.textContent,")
+        && str_contains($rrApp36, "text: nowMove ? nowMove.text : headLine,")
         && str_contains($rrApp36, 'var routeCardState = null;')
         && str_contains($rrApp36, 'cardInfo() {')
         && str_contains($auJs36, "window.addEventListener('km:route-card', renderCard);")
@@ -12866,11 +12896,12 @@ function km_check_layout(): void
     check_bool('段 36-3: アプリと同じ部品(検索の窓は今の一致率と「もしかして」・確定した言葉だけ残す・詳細の下に経路の一行・経由地・道順・長さは 10 px/m)',
         str_contains($auJs36, 'const results = entry.search(query, { limit: 30 });') && str_contains($auJs36, "entry.suggest(query)")
         && str_contains($auJs36, "window.dispatchEvent(new CustomEvent('km:search', { detail: { text: query } }));")
-        && str_contains($auJs36, "clickHidden('#km-via-optimize')") && str_contains($auJs36, "ui.focusPathIndex(step.index)")
+        && str_contains($auJs36, "ui.optimizeVias()") && str_contains($auJs36, "ui.focusPathIndex(step.index)")
         && str_contains($auHist36, 'recentSearches: function (limit) {')
         && str_contains($rrApp36, 'const KM_ROUTE_PX_PER_M = 10;') && str_contains($rrApp36, 'window.kmAppUiApi = {'));
-    check_bool('段 36-3: 見た目はアプリと同じ(上の検索・チップ・経路の欄・案内の帯を隠す・丸いボタン #4B4036・選んだ階は #1D4ED8 に白い輪・経路の階は赤い縁 4px)',
-        str_contains($apCss36, "[data-km-app-ui] #km-searchbox,\n[data-km-app-ui] #km-category-chips,\n[data-km-app-ui] #search-panel,\n[data-km-app-ui] #km-route-bar,")
+    // 上の検索・チップ・経路の欄・案内の帯は段 41 で消した(隠す規則も外した)。階の列の畳む取っ手だけ隠す
+    check_bool('段 36-3: 見た目はアプリと同じ(階の畳む取っ手を隠す・丸いボタン #4B4036・選んだ階は #1D4ED8 に白い輪・経路の階は赤い縁 4px)',
+        str_contains($apCss36, "[data-km-app-ui] .floor-nav .floor-toggle { display: none !important; }") && !str_contains($apCss36, '[data-km-app-ui] #km-searchbox')
         && str_contains($apCss36, 'border: 2px solid #4B4036;')
         && str_contains($apCss36, 'box-shadow: inset 0 0 0 3px #1D4ED8, inset 0 0 0 5px #FFFFFF, 0 2px 8px rgba(15, 23, 42, 0.3);')
         && str_contains($apCss36, '[data-km-app-ui] .floor-nav .floor-btn.is-on-route { border: 4px solid #EF4444; }')
@@ -14369,7 +14400,8 @@ function km_check_layout(): void
     check_bool('管理画面: CSRF・変えた行だけ保存・1 度に 150 行まで(max_input_vars)', str_contains($aliasAdmin, 'if (!km_csrf_verify()) {')
         && str_contains($aliasAdmin, "\$text === (string) (\$old[\$id] ?? '')") && str_contains($aliasAdmin, 'const KM_SEARCH_ALIAS_PAGE_ROWS = 150;') && str_contains($aliasAdmin, '<?= km_csrf_field() ?>'));
     check_bool('公開の検索: 読み・ポスターの説明・番号を引く・当たらなければもしかして', str_contains($appJs, '.concat(node.readings || [], node.projects || [], posters.map(p => p.title), posterSearchExtras(posters))')
-        && str_contains($appJs, 'numbers: node.projects || [],') && str_contains($appJs, 'const guess = suggestCandidate(query, onlyRoutable);')
+        // 段 41 から「もしかして」は kmEntryApi.suggest(Main/app-ui.js の窓と最初の画面)だけ
+        && str_contains($appJs, 'numbers: node.projects || [],') && str_contains($appJs, ': suggestCandidate(String(query).trim(), !!o.onlyRoutable, o.types);')
         && str_contains((string) file_get_contents(__DIR__ . '/../Main/entry.js'), "api.suggest(query, { types: conf.types"));
 
     km_check_heading('案内チャット: 会話・近い順(2026-10-30、振り返りのフェーズ 4 の 4。lib/guide-distance.php)');
@@ -14668,7 +14700,8 @@ function km_check_layout(): void
     check_bool('Web の地図は上が +y(左右を取り違えない)', str_contains($routeViewJs, 'const right = o.yDown ? turn > 0 : turn < 0;'));
     check_bool('経路を引くたびに曲がる所を数え直し、消すときに印を外す', str_contains($appJs, 'routeTurnList = computeRouteTurns(path);') && str_contains($appJs, "routeTurnList = [];\n        routeMoves = [];\n        routeStepIndex = 0;")
         && str_contains($appJs, 'markRouteNodes(new Set());'));
-    check_bool('案内の帯に次の曲がり角(段 38-3 から 1 行目)', str_contains($appJs, "routeText.textContent = nextTurn ? `\${nextTurn.arrow} \${nextTurn.phrase}` : headText;"));
+    // 段 41 から帯は無く、同じ 1 行目を経路の上のカードへ渡す
+    check_bool('案内の 1 行目に次の曲がり角(段 38-3。段 41 からカード)', str_contains($appJs, "let headLine = nextTurn ? `\${nextTurn.arrow} \${nextTurn.phrase}` : headText;"));
     check_bool('地図データに階段の向き(uuid は出さない)', str_contains((string) file_get_contents(__DIR__ . '/../lib/map-data.php'), "\$node['stairUpHeading'] = \$heading['up'];")
         && str_contains((string) file_get_contents(__DIR__ . '/../lib/map-data.php'), "unset(\$node['uuid']);"));
     check_bool('矢印の向きは CSSOM で入れる(style 属性は CSP で効かない)', str_contains($appJs, "arrow.style.setProperty('--km-heading', heading + 'deg');"));
@@ -14708,8 +14741,9 @@ function km_check_layout(): void
     check_bool('種類で集めるジャンル(階段・教室・建物)は名前が当たっても別の種類の地点を入れない(「1号棟 階段」を建物に入れない。アプリの EntryGenres.kt と同じ)',
         str_contains($appJs, 'const KM_GENRE_KIND_TYPES = { room: true, facility: true, stairs: true, entrance: true };')
         && str_contains($appJs, 'const byName = !otherKind && nameTypeOk && Boolean(genre.pattern)'));
-    check_bool('トイレのジャンルは臨時のトイレも拾う・当てはまらないチップは隠す', str_contains($appJs, "WC: { poi: ['toilet'],") && str_contains($appJs, 'chip.hidden = genreResults(key).length === 0;')
-        && str_contains((string) file_get_contents(__DIR__ . '/../Main/entry.js'), 'if (chip.hidden) return;'));
+    // 段 41 からチップは無く、最初の画面のジャンルは kmEntryApi.genres()(当てはまらないものは並べない)
+    check_bool('トイレのジャンルは臨時のトイレも拾う・当てはまらないジャンルは並べない', str_contains($appJs, "WC: { poi: ['toilet'],") && str_contains($appJs, ".filter(([key]) => (key !== 'event' || Boolean(graphData.event)) && genreResults(key).length > 0)")
+        && str_contains((string) file_get_contents(__DIR__ . '/../Main/entry.js'), "const list = api && typeof api.genres === 'function' ? api.genres() : [];"));
     // 2026-11-07、利用者の答え「#110 はトイレを外して」。トイレの地点も種類は room なので「教室」に並んでいた
     // 2026-11-22(検証 #41): exclude はトイレの言葉(KM_WC_PATTERN)に準備室・倉庫などを足した形になった
     if (preg_match('/const KM_WC_PATTERN = \/(.+?)\/i;/', $appJs, $wcPattern) === 1
@@ -18032,6 +18066,9 @@ foreach ($selected as $name) {
             break;
         case 'map-review-8':
             km_check_map_review_8();
+            break;
+        case 'stage41':
+            km_check_stage41();
             break;
         case 'desktop-local':
             km_check_desktop_local();

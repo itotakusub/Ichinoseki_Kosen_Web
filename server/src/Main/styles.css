@@ -578,9 +578,6 @@ body {
     pointer-events: auto; /* UI要素自体は操作可能 */
 }
 
-
-
-
 /* ======== Common Styles ======== */
 .glass-panel {
     background: var(--glass);
@@ -750,7 +747,7 @@ body {
     line-height: 1;
 }
 
-/* 上のバー(.top-bar)は外した(2026-10-23、利用者の指示)。題字は検索の窓(#km-searchbox)の左に、ログインは「ダウンロード・設定」の中へ */
+/* 上のバー(.top-bar)は外した(2026-10-23、利用者の指示)。ログインは右上のアカウントの欄へ。検索の窓(#km-searchbox)も段 41 で消した */
 
 /* **横並び。** 以前は縦積みで、バーが2段にも3段にもなっていた */
 .action-group-left,
@@ -917,41 +914,12 @@ body {
 /* 「管理画面へ」は書ける管理者と分かるまで隠す(Main/route-debug.js が hidden を外す)。.secondary-btn の display に負けないように */
 .km-account-menu .km-admin-link[hidden] { display: none; }
 
-/* ======== Search Panel ======== */
-/*
- * PC は**左に立つカード**、スマホは**下から出るシート**(下のメディアクエリ)。
- * どちらも左下の「検索」ピルで開け閉てする。
- */
-.search-panel {
-    position: absolute;
-    top: var(--km-top-offset);   /* 検索の窓の下 */
-    left: var(--km-edge);
-    width: 340px;
-    padding: 1.25rem;
-    border-radius: var(--radius-lg);
-    transition: transform 0.3s ease, opacity 0.3s ease;
-}
-
 /*
  * パネルの見出しと「閉じる」。
  * 閉じる的を**パネルの中にも**置く(2026-09-05、利用者の指示)——
  * 左下のピルだけだと、PC では開いたパネル(左上)と閉じ方(左下)が
  * 画面の端から端まで離れる。見出しは、丸い ✕ だけが浮くのを避けるためでもある。
  */
-.search-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-}
-
-.search-title {
-    margin: 0;
-    font-size: var(--text-title);
-    font-weight: 700;
-    color: var(--text);
-}
 
 .search-container {
     display: flex;
@@ -965,19 +933,6 @@ body {
  * デスクトップでも幅360pxのパネルが地図に重なって見える範囲を狭めていたので、
  * どの画面幅でも畳めるようにした(モバイルの出方は下のメディアクエリで上書きする)。
  */
-.search-panel.collapsed {
-    transform: translateX(calc(-100% - 40px));
-    opacity: 0;
-    pointer-events: none;
-}
-
-.search-inner {
-    display: flex;
-    gap: 0.75rem;
-    align-items: stretch;
-    /* 階を移るときの好み(.km-route-pref)を次の行へ送るため。入力欄とボタンの並びは変わらない */
-    flex-wrap: wrap;
-}
 
 .input-group {
     display: flex;
@@ -1042,16 +997,6 @@ body {
 }
 
 /* ボタンを縦並びにする(PC。スマホでは横に並べ替える) */
-.button-group {
-    display: flex;
-    flex-direction: column; /* 要素を縦並びに配置 */
-    gap: 0.5rem;            /* ボタン同士の上下の隙間 */
-    flex: 0 0 auto;
-}
-
-.button-group > * {
-    white-space: nowrap;
-}
 
 input[type="text"] {
     padding: 0.75rem 1rem;
@@ -1083,7 +1028,6 @@ input[type="text"] {
     height: auto;
 }
 
-
 /*
  * 暗い配色のときの入力欄。**白のままにしない** ——
  * 暗いカードの中で入力欄だけが白く光り、そこだけ別のページに見える。
@@ -1106,7 +1050,6 @@ input[type="text"] {
     border-color: var(--border-strong);
     color: var(--text);
 }
-
 
 /* ======== Floor Nav ========
  *
@@ -1376,61 +1319,7 @@ html[lang="en"] .floor-nav .floor-btn[data-floor="outside"] {
  */
 @media (max-width: 768px) {
 
-    /*
-     * 経路の欄は**上いっぱい**に出し、検索の窓とチップの場所に入れ替わる(2026-10-24、利用者の指摘。Google マップと同じ)。
-     * 以前は下から出るシートで、出発地を押すと出るキーボードの裏に入力欄が隠れ、ブラウザがページごと上へ送って
-     * 検索の窓が画面の外へ出た。高さは中身なり(候補が下へはみ出して出るので、中で送らない)。
-     * 階の好みと雨の日は「経路の設定」に畳んで、キーボードが出ても入力欄と案内開始が見える高さにしてある
-     */
-    .search-panel {
-        top: var(--km-edge);
-        left: var(--km-edge);
-        right: var(--km-edge);
-        width: auto;
-        padding: 1rem;
-    }
-    body.km-route-panel-open .km-searchbox,
-    body.km-route-panel-open .km-chips { visibility: hidden; }
-    /*
-     * 見出しの行は右上の人の絵(アカウント。検索の窓と同じ高さの丸)の分を空ける(2026-11-23、段 8-4。再検証 U1・N3:
-     * 欄は上いっぱいに出るのに人の絵はそのまま残り、「▾ 入力を畳む」が「入力を畳」、英語は「Fold the fo…」で切れていた)
-     */
-    .search-panel .search-head { padding-right: calc(var(--km-searchbox-height) - 1rem + 8px); }
-    /*
-     * 経路の欄が開いている間は、右の階の切り替えを欄の下から始める(2026-11-23、段 8-4。再検証 U2: 真ん中に置いたままだと
-     * 欄が階の丸の上半分を覆った)。下端は Main/app.js が --km-route-panel-bottom に入れる。一覧が長ければ中で送る(下のズームに届かせない)
-     */
-    body.km-route-panel-open .floor-nav {
-        top: calc(var(--km-route-panel-bottom, 0px) + 8px);
-        transform: none;
-        max-height: max(var(--km-touch), calc(100% - var(--km-route-panel-bottom, 0px) - 220px));
-    }
-    /* 候補はキーボードの上に収まる長さで止める */
-    .search-panel .km-search-results { max-height: 34vh; }
-
-    /* モバイルは上に出るので、畳むときは上へ逃がす */
-    .search-panel.collapsed {
-        transform: translateY(calc(-100% - 40px));
-        opacity: 0;
-    }
-
-    /*
-     * 入力欄とボタンを**縦に積む**。横に並べたままだと、幅 360px の端末では
-     * 入力欄が 5〜6 文字ぶんまで潰れ、何を打っているのか見えなくなる。
-     */
-    .search-inner {
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-
-    .button-group {
-        flex-direction: row;
-    }
-
     /* 2つのボタンで幅を等分する。押す面をできるだけ広く取る */
-    .button-group > * {
-        flex: 1 1 0;
-    }
 
     .builder-panel {
         top: 70px;
@@ -1550,106 +1439,17 @@ body.km-route-active { --km-route-lift: calc(var(--km-touch) + 20px); }
     gap: 8px;
 }
 
-.km-route-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: calc(var(--km-touch) + 12px);
-    padding: 6px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--glass-heavy);
-    box-shadow: var(--shadow-lg);
-    color: var(--text);
-    animation: km-route-in 0.25s ease;
-}
 /* display: flex は hidden 属性に勝ってしまう。**隠すときは必ず消す** */
-.km-route-bar[hidden] { display: none; }
 
 @keyframes km-route-in {
     from { transform: translateY(12px); opacity: 0; }
     to { transform: none; opacity: 1; }
 }
 
-.km-route-close {
-    flex: 0 0 auto;
-    min-width: var(--km-touch);
-    height: var(--km-touch);
-    border: none;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.18);
-    color: var(--secondary);
-    font-size: 1.4rem;
-    line-height: 1;
-    cursor: pointer;
-    /* 「✕ 案内をやめる」と文字でも出す(2026-11-22、検証 #2。✕ だけだと「経路の入力を閉じる」と区別できなかった) */
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    padding: 0 0.4rem;
-}
-.km-route-close-text { font-size: 0.62rem; font-weight: 700; line-height: 1; white-space: nowrap; }
-/* 経路の欄の「入力を畳む」(検証 #2。経路は消さない) */
-.km-search-fold {
-    flex: 0 0 auto;
-    min-height: var(--km-touch);
-    padding: 0 0.8rem;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--glass);
-    color: inherit;
-    font: inherit;
-    font-size: 0.85rem;
-    font-weight: 700;
-    cursor: pointer;
-}
-.km-search-fold:hover { background: rgba(37, 99, 235, 0.1); }
-.km-route-close:hover { background: var(--danger); color: #fff; }
-
-/* 行き先。押すとその地点を真ん中に出す。長い名前は … で切る(帯を 2 段にしない) */
-.km-route-target {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: var(--km-touch);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-start;
-    padding: 0 0.25rem;
-    border: none;
-    background: transparent;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-.km-route-text,
-.km-route-sub {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.km-route-text { font-weight: 800; font-size: var(--text-body); }
-.km-route-sub { font-size: var(--text-label); color: var(--secondary); }
-/* 帯のサブの文は 2 行まで折り返す(2026-11-22、検証 #11・#51。1 行で切ると「次: …」の後ろが読めなかった) */
-.km-route-sub {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
-}
-
 /* 「位置の更新」のボタンと候補の箱(2026-09-25)は、段 9-1(2026-11-23)で外した */
 
 /* 帯が出ている間、左下から出る面は帯の上へ */
 .km-tuning { margin-bottom: var(--km-route-lift); }
-
-@media (prefers-reduced-motion: reduce) {
-    .km-route-bar { animation: none; }
-}
 
 /* ======== ダウンロード・設定の引き出し ========(2026-09-25、利用者の指示)
  *
@@ -1864,10 +1664,8 @@ body.km-route-active { --km-route-lift: calc(var(--km-touch) + 20px); }
  * (app.js の markMapUnavailable)。残すのはトップバーと解除欄だけ。
  * スマホでは検索のシートが解除欄の上に被さり、入力の前にボタンが効かなかった。
  */
-body.km-map-unavailable .search-panel,
 body.km-map-unavailable .km-action-bar,
-body.km-map-unavailable .floor-nav,
-body.km-map-unavailable .km-route-bar {
+body.km-map-unavailable .floor-nav {
     display: none;
 }
 
@@ -1911,7 +1709,6 @@ body.km-map-unavailable .km-route-bar {
         text-shadow: 0 0 3px #0f172a, 0 0 3px #0f172a;
     }
 }
-
 
 /* ======== 地点(アプリと同じ見せ方) ========
  *
@@ -3485,74 +3282,11 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
 
 /* ======== 場所の検索・左の引き出し・共有・♡ ========(2026-10-23、利用者の指示「Google マップのように」)
  *
- * 上のバー(.top-bar)の代わりに、左上に検索の窓(#km-searchbox)と種類のチップ(#km-category-chips)。
- * 場所の詳細・表示調整・履歴・予定・ポスターの拡大は、左から出る引き出し(#km-sheet。Main/km-sheet.js)。
- * スマホ(≤768px)は窓が上いっぱい、引き出しは下から出るシート。
+ * 場所の詳細・表示調整・履歴・予定・ポスターの拡大は、左から出る引き出し(#km-sheet。Main/km-sheet.js)。スマホ(≤768px)は下から出るシート。
+ * 左上の検索の窓(#km-searchbox)と種類のチップ(#km-category-chips)は段 41(2026-12-14)で消した(検索は Main/app-ui.js の窓)。
  */
-.km-searchbox {
-    position: absolute;
-    top: var(--km-edge);
-    left: var(--km-edge);
-    width: min(400px, calc(100vw - var(--km-edge) * 2));
-    height: var(--km-searchbox-height);
-    z-index: 1300;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0 6px 0 14px;
-    border-radius: 999px;
-    box-shadow: var(--shadow-lg);
-    background: var(--glass-heavy);
-}
-.km-searchbox-logo { font-size: 1.2rem; flex: 0 0 auto; }
-.km-searchbox-input {
-    flex: 1 1 auto;
-    min-width: 0;
-    height: 100%;
-    border: none;
-    background: transparent;
-    color: var(--text);
-    font-size: 1rem;
-    outline: none;
-}
-.km-searchbox-input::-webkit-search-cancel-button { display: none; }
-.km-searchbox-btn {
-    flex: 0 0 auto;
-    width: var(--km-touch);
-    height: var(--km-touch);
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--secondary);
-    font-size: 1.25rem;
-    line-height: 1;
-    cursor: pointer;
-}
-.km-searchbox-btn:hover { background: rgba(148, 163, 184, 0.18); }
-.km-searchbox-btn[hidden] { display: none; }
-.km-searchbox-route { color: var(--primary); }
-body.km-route-panel-open .km-searchbox-route { background: var(--primary); color: var(--on-primary); }
 
-/* 候補(一致率順。Main/app.js の attachSearch)。窓・出発地・目的地で同じ見た目 */
-.km-search-results {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    right: 0;
-    z-index: 1400;
-    margin: 0;
-    padding: 6px;
-    list-style: none;
-    max-height: min(60vh, 440px);
-    overflow-y: auto;
-    /* 候補の一覧は横に送らない(段 8-3。再検証 #36。名前は .km-result-name で「…」にする) */
-    overflow-x: hidden;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    background: var(--glass-heavy);
-    box-shadow: var(--shadow-lg);
-}
-.km-search-results[hidden] { display: none; }
+/* 一覧の行(ジャンルの一覧。Main/app.js の showCategoryResults)。段 41 までは検索の候補と同じ見た目だった */
 .km-result {
     display: flex;
     align-items: center;
@@ -3601,51 +3335,6 @@ body.km-route-panel-open .km-searchbox-route { background: var(--primary); color
 }
 /* 階は名前の横の灰色の小さな字だけだと見分けにくかった(2026-11-22、検証 #36)。少し大きく濃く */
 .km-result-sub { font-size: 0.8rem; font-weight: 600; color: var(--text); opacity: 0.75; }
-.km-result-empty { padding: 10px; font-size: 0.85rem; color: var(--secondary); }
-
-/*
- * 種類のチップ。**PC は検索の窓の右隣に並べる**(2026-10-23、利用者の指摘「見切れている」——窓の幅の下に入れていて、
- * 5 つ目が切れていた)。右は画面の端まで使い、入りきらなければ横に送る(折り返して地図を隠さない)。スマホは窓の下(下のメディアクエリ)
- */
-.km-chips {
-    position: absolute;
-    top: var(--km-edge);
-    left: calc(var(--km-edge) + min(400px, calc(100vw - var(--km-edge) * 2)) + 8px);
-    /* 右上のアカウントの欄(#km-account)の分を空ける */
-    right: calc(var(--km-edge) + var(--km-account-reserve) + 8px);
-    height: var(--km-searchbox-height);
-    align-items: center;
-    z-index: 1250;
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    pointer-events: auto;
-}
-.km-chips::-webkit-scrollbar { display: none; }
-.km-chip {
-    flex: 0 0 auto;
-    min-height: 36px;
-    padding: 0 0.9rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--glass-heavy);
-    box-shadow: var(--shadow-sm);
-    color: var(--text);
-    font-size: var(--text-label);
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-}
-.km-chip:hover { background: var(--glass); }
-
-/*
- * 経路の欄(#search-panel)は窓とチップの下(スマホは上いっぱい)。出発地・目的地にも候補が出るので、はみ出しを隠さない。
- * **重ね順を決める**(2026-10-24、利用者の指摘「前面と背面の調整がうまくいっていない」)。決めていなかったので、
- * 後ろに書いた左下の操作(900)と階の列が欄の上に出ていた。操作・階・案内の帯より上、左の引き出し(1200)より下
- * (引き出しは欄を開いたときに閉じる。欄を開いたまま地図の点を押したときは、引き出しの方を見せる)
- */
-.search-panel { overflow: visible; z-index: 1150; }
 
 /* 階の好みと雨の日(畳む。index.php)。入力欄とボタンの下の行 */
 .km-route-options {
@@ -3673,98 +3362,6 @@ body.km-route-panel-open .km-searchbox-route { background: var(--primary); color
 .km-route-options[open] > summary::before { content: '▾'; }
 .km-route-options-state { font-weight: 600; color: var(--primary); }
 .km-route-options .km-route-pref { margin-top: 0.25rem; }
-.km-route-inputs { position: relative; padding-right: 44px; }
-.km-route-field { position: relative; }
-.km-route-field input { width: 100%; }
-/* 経由地の欄(段 9-3)。「経由地を使う」が OFF なら隠す(あとで display を付けても消えるように書いておく) */
-.km-route-via[hidden] { display: none; }
-/* 欄の右端の「経由」の札(地図の「経由」の印と同じ緑)。札に字が重ならないよう、欄の右を空ける */
-.km-route-via input { padding-right: 4rem; border-left: 4px solid #15803d; }
-.km-route-via-tag {
-    position: absolute;
-    right: 10px;
-    top: 50%;
-    transform: translateY(-50%);
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: #15803d;
-    color: #ffffff;
-    font-size: 0.75rem;
-    font-weight: 800;
-    pointer-events: none;
-}
-/* 経由地の一覧(段 23-2。Beta「経由地を無制限に」)。経由の欄と同じ緑の縁。番号・名前・↑ ↓ × を 1 行に */
-.km-via-list-wrap[hidden] { display: none; }
-.km-via-list-wrap { border-left: 4px solid #15803d; padding: 0.25rem 0 0.25rem 0.5rem; }
-.km-via-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
-.km-via-item { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
-.km-via-num {
-    flex: 0 0 auto;
-    min-width: 1.5rem;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: #15803d;
-    color: #ffffff;
-    font-size: 0.75rem;
-    font-weight: 800;
-    text-align: center;
-}
-.km-via-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
-.km-via-btn {
-    flex: 0 0 auto;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--glass-heavy);
-    color: var(--text);
-    cursor: pointer;
-}
-.km-via-btn:disabled { opacity: 0.35; cursor: default; }
-.km-via-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.35rem; }
-.km-via-optimize[hidden] { display: none; }
-.km-via-optimize {
-    border: 1px solid #15803d;
-    border-radius: 999px;
-    background: transparent;
-    color: #15803d;
-    font-weight: 700;
-    font-size: 0.8rem;
-    padding: 4px 10px;
-    cursor: pointer;
-}
-.km-via-count { font-size: 0.8rem; color: var(--text-muted, var(--text)); }
-.km-route-swap {
-    position: absolute;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 36px;
-    height: 36px;
-    border: 1px solid var(--border-strong);
-    border-radius: 50%;
-    background: var(--glass-heavy);
-    color: var(--text);
-    font-size: 1.1rem;
-    cursor: pointer;
-}
-.km-route-hint {
-    flex: 1 0 100%;
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--radius-sm);
-    background: rgba(37, 99, 235, 0.1);
-    color: var(--primary-dark);
-    font-size: 0.85rem;
-    font-weight: 700;
-}
-.km-route-hint[hidden] { display: none; }
-/* 経路が引けなかった理由(2026-11-22、検証 #28。alert をやめて欄の一言に出す) */
-.km-route-hint.is-error {
-    background: rgba(220, 38, 38, 0.1);
-    color: #b91c1c;
-    white-space: pre-line;
-}
 
 /* ---- 左の引き出し ---- */
 .km-sheet {
@@ -3943,26 +3540,10 @@ body.km-route-panel-open .km-searchbox-route { background: var(--primary); color
 .km-poster-caption .km-like-btn { align-self: flex-start; margin-top: 4px; }
 
 /* 経路の共有(案内の帯) */
-.km-route-share {
-    flex: 0 0 auto;
-    width: var(--km-touch);
-    height: var(--km-touch);
-    border: none;
-    border-radius: 50%;
-    background: rgba(37, 99, 235, 0.12);
-    color: var(--primary);
-    font-size: 1.2rem;
-    font-weight: 800;
-    cursor: pointer;
-}
 .km-toast { z-index: 3500; }
 
 @media (max-width: 768px) {
     /* 窓の右に、アカウントの欄(丸い 👤 だけ)を置く */
-    .km-searchbox {
-        right: calc(var(--km-edge) + var(--km-searchbox-height) + 8px);
-        width: auto;
-    }
     .km-account-summary {
         width: var(--km-searchbox-height);
         padding: 0;
@@ -3981,21 +3562,6 @@ body.km-route-panel-open .km-searchbox-route { background: var(--primary); color
      * (端で切れて見えるので、まだ右に続くと分かる)。1 行ぶん(44px)を下の部品の位置に足す
      */
     :root { --km-top-offset: calc(var(--km-edge) + var(--km-searchbox-height) + 8px + 44px + 8px); }
-    .km-chips {
-        top: calc(var(--km-edge) + var(--km-searchbox-height) + 8px);
-        left: 0;
-        right: 0;
-        height: 44px;
-        padding: 0 var(--km-edge);
-        scroll-padding: 0 var(--km-edge);
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        overflow-y: hidden;
-        overscroll-behavior-x: contain;
-        -webkit-overflow-scrolling: touch;
-    }
-    /* 最後のチップの右にも余白を残す(横に送る帯では右の padding が効かないブラウザがある) */
-    .km-chips::after { content: ''; flex: 0 0 1px; }
     /* 下から出るシート。上のつまみで高さを広げる */
     .km-sheet {
         top: auto;
@@ -4188,61 +3754,6 @@ body.km-route-panel-open .km-searchbox-route { background: var(--primary); color
     .km-bug-btn { width: var(--km-touch); padding: 0; }
     .km-bug-btn .km-action-label { display: none; }
 }
-/* 経路の帯の 🐞(共有の ↗ と同じ丸。a なので文字の線と寄せを直す) */
-.km-route-bug { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; font-size: 1.05rem; }
-/*
- * 狭い幅の案内の帯(2026-11-23、段 8-4。再検証 U5・U13・U14)。幅 500px で行き先の文の欄が 91px しか残らず、
- * 「エレベータ / ー 専攻科…」、英語では 1 文字ずつになっていた(✕ と字 72px・↗ 48px・🐞 48px・位置の更新 99px)。
- *   - ✕ は絵だけ(「案内をやめる」は title と読み上げに残る)
- *   - ↗ と 🐞 は「…」1 つにまとめ、押すと帯の上に出す
- *   - 「位置の更新」は 📍 だけにしていた(段 9-1 でボタンごと外した)
- *   - 行き先の文の欄は最低でも帯の 4 割を取る
- */
-.km-route-bar { position: relative; }
-.km-route-more,
-.km-route-more-menu { display: none; }
-.km-route-more-menu {
-    position: absolute;
-    right: 6px;
-    bottom: calc(100% + 8px);
-    z-index: 2;
-    min-width: 12rem;
-    flex-direction: column;
-    gap: 2px;
-    padding: 6px;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    background: var(--glass-heavy);
-    box-shadow: var(--shadow-lg);
-}
-.km-route-more-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: var(--km-touch);
-    padding: 0 0.75rem;
-    border: none;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-weight: 700;
-    text-align: left;
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-}
-.km-route-more-item:hover,
-.km-route-more-item:focus-visible { background: rgba(37, 99, 235, 0.1); }
-@media (max-width: 768px) {
-    .km-route-close { width: var(--km-touch); padding: 0; }
-    .km-route-close-text { display: none; }
-    #km-route-share,
-    .km-route-bug { display: none; }
-    .km-route-more { display: inline-flex; align-items: center; justify-content: center; }
-    .km-route-more-menu:not([hidden]) { display: flex; }
-    .km-route-target { min-width: 40%; }
-}
 /* 例(2026-10-25、利用者「例を押せば自動入力して送信」「企画番号の例」「苦手な文も例に」) */
 .km-guide-examples { display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
 .km-guide-examples-head { margin: 0; font-size: 0.8rem; color: var(--secondary); font-weight: 600; }
@@ -4330,12 +3841,9 @@ body.km-route-panel-open .km-searchbox-route { background: var(--primary); color
  * 押せるものには 2px の濃い縁(--km-control-edge)を付ける。いまの階は色を変えたうえで外側にも縁を付ける。
  * 置き場所は最後(各部品の border を上書きするため)。大きさは box-sizing: border-box なので変わらない
  */
-.km-searchbox,
-.km-chip,
 .km-action-btn,
 .floor-nav,
-.km-account-summary,
-.km-route-bar {
+.km-account-summary {
     border: 2px solid var(--km-control-edge);
 }
 /* 外側の縁(outline)だと、階の並び(縦に送る箱)の端で切れる。内側の縁にする(経路の階の赤は内側の影なので重ならない) */
@@ -4350,14 +3858,10 @@ body.km-route-panel-open .km-searchbox-route { background: var(--primary); color
  * app.js の「地図以外を隠す」が body に km-chrome-hidden を付ける。検索・チップ・アカウント・操作の帯を薄く消す。
  * visibility も落とす(見えないボタンを押したり、Tab で入ったりさせない)。階のボタン・経路の帯・ズームは残す
  */
-.km-searchbox,
-.km-chips,
 .km-account,
 .km-action-bar {
     transition: opacity 0.2s ease, visibility 0.2s;
 }
-body.km-chrome-hidden .km-searchbox,
-body.km-chrome-hidden .km-chips,
 body.km-chrome-hidden .km-account,
 body.km-chrome-hidden .km-action-bar {
     opacity: 0;
@@ -4365,8 +3869,6 @@ body.km-chrome-hidden .km-action-bar {
     pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-    .km-searchbox,
-    .km-chips,
     .km-account,
     .km-action-bar {
         transition: none;
@@ -4402,13 +3904,9 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-topbar-handle {
     cursor: pointer;
 }
 .km-topbar-handle:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
-body.km-topbar-auto .km-searchbox,
-body.km-topbar-auto .km-chips,
 body.km-topbar-auto .km-account {
     transition: transform 0.2s ease, opacity 0.2s ease, visibility 0.2s;
 }
-body.km-topbar-auto:not(.km-topbar-peek) .km-searchbox,
-body.km-topbar-auto:not(.km-topbar-peek) .km-chips,
 body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     transform: translateY(calc(-100% - var(--km-edge) - 8px));
     opacity: 0;
@@ -4426,8 +3924,6 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     background: var(--glass-heavy);
 }
 @media (prefers-reduced-motion: reduce) {
-    body.km-topbar-auto .km-searchbox,
-    body.km-topbar-auto .km-chips,
     body.km-topbar-auto .km-account {
         transition: none;
     }
@@ -4682,7 +4178,6 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     .km-entry-choices { grid-template-columns: 1fr; }
 }
 /* ジャンル(2026-10-30。Main/app.js の KM_GENRES)。当てはまる所の無いチップは隠す。結果は小さい分類の見出しで区切る */
-.km-chip[hidden] { display: none; }
 .km-category-group {
     margin: 0.6rem 0 0.2rem;
     padding: 0 0.25rem;
@@ -4787,44 +4282,6 @@ body.km-route-active .leaflet-tooltip-pane .km-label:not(.km-on-route) {
 }
 :root[data-km-contrast="high"] .km-turn-pin.km-turn-num .km-pin-chip,
 :root[data-km-contrast="high"] .km-turn-pin.is-current .km-pin-chip { background: #1e3a8a; }
-/* 帯の上の前へ・次へ(index.php の #km-route-steps)。見た目は「使う階」の行に合わせる */
-.km-route-steps {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 6px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--glass-heavy);
-    box-shadow: var(--shadow-sm);
-    color: var(--text);
-    animation: km-route-in 0.25s ease;
-}
-.km-route-steps[hidden] { display: none; }
-.km-route-steps-btn {
-    flex: 0 0 auto;
-    min-height: 36px;
-    padding: 0 0.8rem;
-    border-radius: 999px;
-    border: 1.5px solid #1d4ed8;
-    background: transparent;
-    color: #1d4ed8;
-    font-weight: 800;
-    cursor: pointer;
-}
-.km-route-steps-btn:disabled { opacity: 0.4; cursor: default; }
-.km-route-steps-now { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.km-route-steps-count { flex: 0 0 auto; font-size: var(--text-label); font-weight: 800; color: var(--secondary); }
-.km-route-steps-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-:root[data-km-theme="dark"] .km-route-steps-btn { border-color: #93c5fd; color: #93c5fd; }
-@media (prefers-color-scheme: dark) {
-    :root:not([data-km-theme="light"]) .km-route-steps-btn { border-color: #93c5fd; color: #93c5fd; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .km-route-steps { animation: none; }
-}
-/* Beta「アプリと同じ画面」では帯が隠れるので、前へ・次へも隠す(札と道順の一覧の行は効く) */
-[data-km-app-ui] #km-route-steps { display: none !important; }
 /* ストリートビューの点(2026-11-28、段 28-1。Main/app.js の renderStreetViewPoints)。押すと 360° 写真 */
 .leaflet-marker-icon.km-sv-point {
     display: flex;
@@ -5033,19 +4490,7 @@ body.km-pano-open { overflow: hidden; }
     .km-action-bar::-webkit-scrollbar { display: none; }
     .km-action-bar .km-action-btn { flex: 0 0 auto; padding: 0 0.8rem; }
     .km-action-bar .km-bug-btn { padding: 0; }
-    /* 経路の欄(上いっぱいに出る)を低くする(#51)。見出しは小さく、間を詰める */
-    .search-panel { padding: 0.7rem 0.75rem; }
-    .search-panel .search-title { font-size: 0.95rem; margin: 0; }
-    .search-panel .search-inner { gap: 0.5rem; }
     /* 案内の帯の行き先も 2 行まで(#51。「エレベーター …」で切れていた) */
-    .km-route-text {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
-        white-space: normal;
-        line-height: 1.3;
-    }
     .km-route-floors { padding: 4px 8px; }
     .km-route-floor { min-height: 32px; }
 }
@@ -5149,11 +4594,6 @@ body.km-pano-open { overflow: hidden; }
  */
 .km-appui-search { display: none; }
 [data-km-app-ui] .km-action-bar > .km-appui-search { display: inline-flex; }
-[data-km-app-ui] #km-searchbox,
-[data-km-app-ui] #km-category-chips,
-[data-km-app-ui] #search-panel,
-[data-km-app-ui] #km-route-bar,
-[data-km-app-ui] #mobile-search-toggle,
 [data-km-app-ui] .floor-nav .floor-toggle { display: none !important; }
 
 /* 左下の並び: はじめ / 表示調整 / 検索 / 履歴 / 予定 / 不具合(アプリと同じ)。Web だけのもの(アプリと案内・ポスター・案内・デバッグ)はその後ろ */

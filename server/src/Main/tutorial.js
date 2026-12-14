@@ -3,7 +3,8 @@
 // 初回の操作案内(2026-10-15、利用者の指示「ここを押して出発点を決めてください、と矢印かハイライトで」)。
 //
 // 押す所を**明るく抜いて枠で囲み**、そばに吹き出し(矢印付き)で何をするかを出す。順に:
-//   検索を開く → 出発地 → 目的地 → 案内開始 → 階の切り替え → カテゴリー検索 → 地図の点
+//   検索 → 目的地にする → 出発地 → 階の切り替え → ジャンル(「はじめ」の中) → 共有
+// 段 41(2026-12-14)で指す所をアプリと同じ画面の部品に替えた(上の検索の窓・経路の欄・ジャンルのチップは消した)
 // **案内の上からも押せる**(暗い幕は見た目だけで、押した操作はそのまま効く)。
 // 言われた操作をすると次へ進む(出発地を選ぶ・案内開始を押す など)。「次へ」「スキップ」でも進める。
 //
@@ -18,7 +19,7 @@
     'use strict';
 
     const SEEN_KEY = 'km-tutorial-seen';
-    const VERSION = '2026-10-15';   // 中身を大きく変えたら上げる(見た人にも 1 回だけ出し直す)
+    const VERSION = '2026-12-14';   // 中身を大きく変えたら上げる(見た人にも 1 回だけ出し直す)
     const PAD = 6;
 
     function byId(id) { return document.getElementById(id); }
@@ -53,23 +54,14 @@
             && r.right > box.left + 4 && r.left < box.left + box.width - 4;
     }
 
-    function narrowScreen() {
-        return window.innerWidth <= 768;
-    }
-
     /*
-     * 押す所が見えないときの代わり。**検索の欄の中にある所**(出発地・目的地・案内開始・カテゴリー検索)は、
-     * スマホでは欄が閉じていると見えないので、「検索」のボタンを指して開いてもらう。開けば毎フレームの見直しで元の手順に戻る。
+     * 押す所が見えないとき(場所の詳細が開いていないなど)は、吹き出しだけを真ん中に出す。
+     * fallbackText があればそちらの文(見えない所を指さずに、どうすれば出るかを言う)
      */
-    const OPEN_SEARCH_TEXT = '「経路」を押して、道順を調べる欄を開いてください。';
     function resolveTarget(step) {
         const el = step.target ? step.target() : null;
         if (el && visible(el)) return { el: el, text: step.text };
-        const toggle = byId('mobile-search-toggle');
-        if (el && el.closest && el.closest('#search-panel') && toggle && visible(toggle)) {
-            return { el: toggle, text: step.fallbackText || OPEN_SEARCH_TEXT };
-        }
-        return { el: null, text: step.text };
+        return { el: null, text: step.fallbackText || step.text };
     }
 
     /*
@@ -78,13 +70,13 @@
      */
     /*
      * 2026-10-23 から Google マップ風の流れ(場所を検索 → 左の引き出しに詳細 → 「目的地にする」で出発地を選ぶ。11-23 まで「経路」)。
-     * 場所を選ぶと Main/app.js が検索の窓に km-place-chosen を出す
+     * 段 41 から: 検索は左下の「検索」(Main/app-ui.js の窓)。場所が開くと app.js が km:node-opened、経路を描くと km:route を出す
      */
     const STEPS = [
         {
-            target: function () { return byId('km-place-input'); },
-            text: 'ここに行きたい場所の名前を打つと、近い順に候補が出ます。候補を選ぶと、その場所が開きます。',
-            advance: function () { return [byId('km-place-input'), 'km-place-chosen']; },
+            target: function () { return document.querySelector('#km-action-bar .km-appui-search'); },
+            text: '「検索」を押して行きたい場所の名前を打つと、近い順に候補が出ます。候補を選ぶと、その場所が開きます。',
+            advance: function () { return [window, 'km:node-opened']; },
         },
         {
             target: function () { return document.querySelector('#km-sheet .km-detail-route'); },
@@ -93,17 +85,17 @@
             advance: function () { return [document.querySelector('#km-sheet .km-detail-route'), 'click']; },
         },
         {
-            target: function () { return byId('start-input'); },
-            text: 'いまいる場所(出発地)を打って選ぶと、地図に道順が出ます。',
-            advance: function () { return [byId('start-input'), 'change']; },
+            target: function () { return document.querySelector('#km-sheet .km-appui-route'); },
+            text: '次は出発地です。「検索」か地図の点で今いる場所を開いて「ここから出発」を押すと、地図に道順が出ます。',
+            advance: function () { return [window, 'km:route']; },
         },
         {
             target: function () { return byId('floor-nav'); },
             text: '階はここで切り替えます。「外」は校舎の外の地図です。道順を出したままでも、拡大したまま移れます。',
         },
         {
-            target: function () { return byId('km-category-chips'); },
-            text: 'トイレや階段は、ここのボタンでまとめて探せます。',
+            target: function () { return document.querySelector('#km-action-bar [data-km-entry-open]'); },
+            text: 'トイレや階段は、「はじめ」の「ジャンルから」でまとめて探せます。',
         },
         {
             target: null,
@@ -268,13 +260,10 @@
         const fitsBelow = r.bottom + PAD + gap + ch <= maxBottom;
         const fitsAbove = r.top - PAD - gap - ch >= minTop;
         /*
-         * 置く向きは「下に入るなら下」。**スマホで経路の欄の中を指すときだけは下に固定する**(2026-10-24)。
-         * 欄は画面の**上いっぱい**に出るようになった(キーボードに隠れないようにするため)ので、上には何も置けない ——
-         * それまでは上に寄せていた(欄が下から出るシートで、下に置くと次の欄とキーボードに隠れたため)。
-         * 下に入りきらなくても、吹き出しは必ず見える範囲に収める(clampTop)
+         * 置く向きは「下に入るなら下」。入らず上に入るなら上。どちらでも、吹き出しは必ず見える範囲に収める(clampTop)。
+         * (段 41 までは、スマホで経路の欄の中を指すときだけ下に固定していた。欄は消した)
          */
-        const inRoutePanel = narrowScreen() && el.closest && el.closest('#search-panel') !== null;
-        const placeAbove = !inRoutePanel && !fitsBelow && fitsAbove;
+        const placeAbove = !fitsBelow && fitsAbove;
         let left = Math.min(Math.max(box.left + 12, r.left + r.width / 2 - cw / 2), box.left + box.width - cw - 12);
         let top = placeAbove ? r.top - PAD - gap - ch : r.bottom + PAD + gap;
         card.classList.toggle('is-below', !placeAbove);

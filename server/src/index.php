@@ -665,156 +665,49 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
 
         <?php
         /*
-         * 場所の検索(2026-10-23、利用者の指示「Google マップのように、場所を検索から始めて次にルート案内。一致率順に」)。
-         * 上のバー(題字・ログイン・⚙️)の代わりに、左上に検索の窓を 1 つ置く。打つと一致率の順に候補が出て
-         * (Main/search-rank.js)、選ぶとその場所へ寄せて、左の引き出しに詳細を出す(Main/km-sheet.js)。
-         * 候補の組み立てと選んだあとは Main/app.js。下のチップは種類ごとにまとめて探す(以前のカテゴリー検索)
+         * 「経路の設定」の置き場(段 41。2026-12-14 に経路の欄 #search-panel から移した)。経路の欄・上の検索の窓・ジャンルのチップは、
+         * アプリと同じ画面(段 38-5 で正式)で隠したまま使われていなかったので消した(写しは Old/stage41-hidden-ui-20261214/)。
+         * この置き場は隠しておき、Main/app-ui.js が要素ごと地点の詳細の下の経路の節へ移して出す。動きは Main/app.js(階の好み・雨の日・経由地を使う)
          */
         ?>
-        <div id="km-searchbox" class="km-searchbox glass-panel" role="search">
-            <span class="km-searchbox-logo" aria-hidden="true" title="KosenMap">📍</span>
-            <input id="km-place-input" class="km-searchbox-input" type="search" placeholder="<?= $kmEvent ? '場所・企画の番号で検索' : '場所・部屋の名前で検索' ?>" autocomplete="off" spellcheck="false"
-                   aria-label="場所を検索" role="combobox" aria-expanded="false" aria-controls="km-place-results" aria-autocomplete="list">
-            <button id="km-place-clear" type="button" class="km-searchbox-btn" title="消す" aria-label="検索の言葉を消す" hidden>&times;</button>
-            <button id="km-route-open" type="button" class="km-searchbox-btn km-searchbox-route" title="経路を調べる" aria-label="経路を調べる" aria-controls="search-panel">🧭</button>
-            <ul id="km-place-results" class="km-search-results" role="listbox" aria-label="検索の候補" hidden></ul>
+        <div id="km-route-options-home" hidden>
+        <?php
+        /*
+         * 階を移るときの好み(2026-09-22、利用者の要望)。**選ばれなかった方も使う** ——
+         * その建物に片方しか無いときに経路が消えないよう、重くするだけにしてある
+         * (`Main/dijkstra.js` の KM_VERTICAL_PENALTY)。選んだ値は端末に覚える。
+         *
+         * 階の好みと C・D は「経路の設定」に畳む(2026-10-24、利用者の指摘)。スマホで欄が高くなり、
+         * 開いたまま出るキーボードに入力欄と検索の窓が隠れた。畳んでいても、効いている設定は見出しの横に出す(app.js)
+         */
+        ?>
+        <details class="km-route-options">
+        <summary>経路の設定 <span id="km-route-options-state" class="km-route-options-state"></span></summary>
+        <div class="km-route-pref">
+            <label for="vertical-pref">階を移るとき</label>
+            <select id="vertical-pref" class="km-route-pref-select">
+                <option value="any">指定なし</option>
+                <option value="elevator">エレベーター優先</option>
+                <option value="stairs">階段優先</option>
+            </select>
         </div>
         <?php
         /*
-         * ジャンル(2026-10-30、振り返りのフェーズ 3 の 2)。中身は Main/app.js の KM_GENRES(一時地点の種類・地点の種類・名前の言葉)。
-         * 当てはまる所が無いジャンルは app.js が隠す(会期の外は「食べる・飲む」などが出ない)
+         * 経路の条件(2026-09-25、利用者の指示)。C 階の移動を減らす / D 雨の日。
+         * **どちらも重くするだけで、道を消さない**(Main/dijkstra.js の KM_ROUTE_WEIGHTS)。端末に覚える。
+         * 屋内優先(A)と部屋を通り抜けない(B)は既定の動きなので、ここには出さない。
          */
         ?>
-        <div id="km-category-chips" class="km-chips" role="toolbar" aria-label="ジャンルで探す">
-            <button type="button" class="km-chip" data-km-category="WC">🚻 トイレ</button>
-            <button type="button" class="km-chip" data-km-category="food">🍢 食べる・飲む</button>
-            <button type="button" class="km-chip" data-km-category="exhibit">🎨 見る(展示)</button>
-            <button type="button" class="km-chip" data-km-category="experience">🧪 体験</button>
-            <button type="button" class="km-chip" data-km-category="rest">🪑 休む・座れる</button>
-            <button type="button" class="km-chip" data-km-category="help">📋 受付・救護</button>
-            <button type="button" class="km-chip" data-km-category="stage">🎤 ステージ</button>
-            <button type="button" class="km-chip" data-km-category="stairs">🏃 階段・EV</button>
-            <button type="button" class="km-chip" data-km-category="room">📖 教室</button>
-            <button type="button" class="km-chip" data-km-category="facility">🏢 建物</button>
-            <?php if ($kmEvent !== null): ?>
-                <button type="button" class="km-chip" data-km-category="event">🎪 イベント</button>
-            <?php endif; ?>
+        <div class="km-route-pref km-route-conditions">
+            <label class="km-route-check"><input type="checkbox" id="route-fewer-floors"> 階の移動を減らす</label>
+            <label class="km-route-check"><input type="checkbox" id="route-rain"> 雨の日(外をなるべく通らない)</label>
+            <?php /* 一関の天気で自動に付け外しする(2026-11-05。Main/weather.js・app.js)。自分で切り替えたら、その日だけ手動 */ ?>
+            <p class="km-route-weather" id="route-rain-weather" aria-live="polite" hidden><span id="route-rain-weather-text"></span> <button type="button" class="km-route-weather-reset" id="route-rain-auto" hidden>自動に戻す</button></p>
+            <?php /* 経由地(2026-11-24、段 9-3。利用者「経由地もルート設定でできるように(Beta にして既定で OFF)」)。端末に覚える */ ?>
+            <label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う(Beta)</label>
         </div>
-        <?php
-        /*
-         * イベントモードの案内の帯(.km-event-banner)は**出さない**(2026-10-23、利用者の指示「変な場所に配置されているので表示されないように」)。
-         * 検索の窓・種類のチップと重なっていた。イベント中であることは種類のチップの「🎪 イベント」で分かる。
-         * 帯にあった「記録の設定」は「ダウンロード・設定」の中へ移した(下の #km-event-section)
-         */
-        ?>
-
-        <!-- 検索パネル (浮遊カード) -->
-            <?php /* 畳んだ形で描く(2026-11-22、検証 #14。開いた形で描いてから JS が畳むので、開いた直後に左端へ欄の端が見えていた) */ ?>
-            <div id="search-panel" class="search-panel glass-panel collapsed">
-                <?php
-                /*
-                 * パネル自身の「閉じる」。開け閉ての的は左下のピルにもあるが、
-                 * **PC では左下と左上で画面の端から端**まで離れており、
-                 * 開いたパネルを見ている人の目の中に閉じ方が無かった。
-                 *
-                 * ピルは残す —— 閉じたあとに開き直す的は、パネルの外に要る。
-                 *
-                 * 2026-11-22(検証 #2): 閉じても経路は残る(畳むだけ)。「閉じる」の ✕ だと「経路も消える」と読まれたので、
-                 * 「入力を畳む」と文字で出す。経路を消すのは案内の帯の「✕ 案内をやめる」
-                 */
-                ?>
-                <div class="search-head">
-                    <h2 class="search-title">経路を調べる</h2>
-                    <button
-                        id="search-close"
-                        type="button"
-                        class="km-search-fold"
-                        title="入力を畳む(経路はそのまま)"
-                        aria-controls="search-panel"
-                    ><span aria-hidden="true">▾</span> 入力を畳む</button>
-                </div>
-                <div search-container>
-                    <div class="search-inner">
-                        <?php
-                        /*
-                         * 出発地・目的地(2026-10-23 から一致率順の候補。Main/app.js の attachSearch)。
-                         * 以前のブラウザの候補(datalist)は、打った文字の並び順でしか出せなかった。
-                         * ⇅ は入れ替え
-                         */
-                        ?>
-                        <div class="input-group km-route-inputs">
-                            <div class="km-route-field">
-                                <input type="text" id="start-input" placeholder="出発地(いまいる場所)" autocomplete="off" spellcheck="false" aria-label="出発地"
-                                       role="combobox" aria-expanded="false" aria-controls="km-start-results" aria-autocomplete="list">
-                                <ul id="km-start-results" class="km-search-results" role="listbox" aria-label="出発地の候補" hidden></ul>
-                            </div>
-                            <?php /* 経由地(2026-11-24、段 9-3。Beta)。「経路の設定」の「経由地を使う」が ON のとき・経由地つきの共有のリンクから開いたときだけ出す(Main/app.js) */ ?>
-                            <?php /* 経由地の一覧(2026-11-26、段 23-2。Beta「経由地を無制限に」)。通る順に並べ、↑ ↓ で入れ替え・× で外す。中身は Main/app.js の renderViaList */ ?>
-                            <div class="km-via-list-wrap" id="km-via-list-wrap" hidden>
-                                <ol class="km-via-list" id="km-via-list" aria-label="経由地(通る順)"></ol>
-                                <div class="km-via-tools">
-                                    <button type="button" class="km-via-optimize" id="km-via-optimize">近い順に並べ直す</button>
-                                    <span class="km-via-count" id="km-via-count" aria-live="polite"></span>
-                                </div>
-                            </div>
-                            <div class="km-route-field km-route-via" id="km-route-via-field" hidden>
-                                <input type="text" id="via-input" placeholder="経由地(Beta・空なら通らない)" autocomplete="off" spellcheck="false" aria-label="経由地"
-                                       role="combobox" aria-expanded="false" aria-controls="km-via-results" aria-autocomplete="list">
-                                <?php /* 欄が 3 つ並ぶと、名前が入った真ん中の欄が経由地だと分からない(本番で確かめて足した)。読み上げは aria-label の「経由地」 */ ?>
-                                <span class="km-route-via-tag" aria-hidden="true">経由</span>
-                                <ul id="km-via-results" class="km-search-results" role="listbox" aria-label="経由地の候補" hidden></ul>
-                            </div>
-                            <div class="km-route-field">
-                                <input type="text" id="end-input" placeholder="目的地" autocomplete="off" spellcheck="false" aria-label="目的地"
-                                       role="combobox" aria-expanded="false" aria-controls="km-end-results" aria-autocomplete="list">
-                                <ul id="km-end-results" class="km-search-results" role="listbox" aria-label="目的地の候補" hidden></ul>
-                            </div>
-                            <button type="button" id="km-route-swap" class="km-route-swap" title="出発地と目的地を入れ替える" aria-label="出発地と目的地を入れ替える">⇅</button>
-                        </div>
-                        <?php
-                        /*
-                         * 階を移るときの好み(2026-09-22、利用者の要望)。**選ばれなかった方も使う** ——
-                         * その建物に片方しか無いときに経路が消えないよう、重くするだけにしてある
-                         * (`Main/dijkstra.js` の KM_VERTICAL_PENALTY)。選んだ値は端末に覚える。
-                         *
-                         * 階の好みと C・D は「経路の設定」に畳む(2026-10-24、利用者の指摘)。スマホで欄が高くなり、
-                         * 開いたまま出るキーボードに入力欄と検索の窓が隠れた。畳んでいても、効いている設定は見出しの横に出す(app.js)
-                         */
-                        ?>
-                        <details class="km-route-options">
-                        <summary>経路の設定 <span id="km-route-options-state" class="km-route-options-state"></span></summary>
-                        <div class="km-route-pref">
-                            <label for="vertical-pref">階を移るとき</label>
-                            <select id="vertical-pref" class="km-route-pref-select">
-                                <option value="any">指定なし</option>
-                                <option value="elevator">エレベーター優先</option>
-                                <option value="stairs">階段優先</option>
-                            </select>
-                        </div>
-                        <?php
-                        /*
-                         * 経路の条件(2026-09-25、利用者の指示)。C 階の移動を減らす / D 雨の日。
-                         * **どちらも重くするだけで、道を消さない**(Main/dijkstra.js の KM_ROUTE_WEIGHTS)。端末に覚える。
-                         * 屋内優先(A)と部屋を通り抜けない(B)は既定の動きなので、ここには出さない。
-                         */
-                        ?>
-                        <div class="km-route-pref km-route-conditions">
-                            <label class="km-route-check"><input type="checkbox" id="route-fewer-floors"> 階の移動を減らす</label>
-                            <label class="km-route-check"><input type="checkbox" id="route-rain"> 雨の日(外をなるべく通らない)</label>
-                            <?php /* 一関の天気で自動に付け外しする(2026-11-05。Main/weather.js・app.js)。自分で切り替えたら、その日だけ手動 */ ?>
-                            <p class="km-route-weather" id="route-rain-weather" aria-live="polite" hidden><span id="route-rain-weather-text"></span> <button type="button" class="km-route-weather-reset" id="route-rain-auto" hidden>自動に戻す</button></p>
-                            <?php /* 経由地(2026-11-24、段 9-3。利用者「経由地もルート設定でできるように(Beta にして既定で OFF)」)。端末に覚える */ ?>
-                            <label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う(Beta)</label>
-                        </div>
-                        </details>
-                        <div class="button-group">
-                            <button id="search-btn" class="primary-btn">案内開始</button>
-                            <button id="reset-btn" class="secondary-btn">リセット</button>
-                        </div>
-                    </div>
-                </div>
-                    <?php /* カテゴリー検索は検索の窓の下のチップへ移した(2026-10-23)。結果は左の引き出しに出す */ ?>
-            </div>
+        </details>
+        </div>
         <script<?= km_csp_nonce_attr() ?>>
         window.onerror = function(msg, url, line, col, error) {
             console.error("JS Error: " + msg + " at " + url + ":" + line + ":" + col);
@@ -849,7 +742,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
             <?php
             /*
              * ⚙️ ダウンロード・設定と 🖼️ ポスターも、上のバーからここへ移した(2026-10-23、利用者の指示)。
-             * 「経路」は出発地・目的地の欄(#search-panel)を開け閉てする(場所の検索は上の窓)
+             * 「経路」(出発地・目的地の欄の開け閉て)は段 41 で欄ごと外した。「検索」は Main/app-ui.js が足す
              */
             ?>
             <?php
@@ -877,17 +770,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                     <span class="km-action-label">案内</span>
                 </button>
             <?php endif; ?>
-            <button
-                id="mobile-search-toggle"
-                type="button"
-                class="km-action-btn"
-                title="出発地・目的地の入力"
-                aria-controls="search-panel"
-                aria-expanded="true"
-            >
-                <span class="km-action-icon" aria-hidden="true">🧭</span>
-                <span class="km-action-label">経路</span>
-            </button>
+
             <?php
             /*
              * 不具合の報告(2026-10-29、高専祭のアンケートで「不具合の連絡先が分からない」が 5/8。窓口は ⚙️ の奥にしか無かった)。
@@ -957,59 +840,14 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
 
         <?php
         /*
-         * ルート案内。**1 行の帯にする**(2026-09-25、利用者の指示)。
-         *
-         * それまでは下から出るシート(guidance-panel)に全手順を並べていて、
-         * **案内を始めた途端に画面の半分以上が手順の一覧で埋まり、肝心の経路が見えなかった。**
-         *
-         * 並びは左から「✕(やめる)」「いまの行き先」(と共有・報告)。
-         * 行き先は**次に目指す 1 か所だけ**(階段・出入口・目的地)を出す。
-         * 区間は**見ている階**に合わせて進む(Main/app.js の syncRouteStepToFloor)。
-         * それまでの「位置の更新」(今見えている部屋を選んでもらい、そこから引き直す。2026-09-25)は、
-         * 手順が難しいので 2026-11-23 に外した(段 9-1、利用者の指示)。
-         *
-         * **置き場所は左下の操作ピルのすぐ上。** 右は階のレールとズームを避ける
-         * (スマホの検索シートと同じ幅の決め方)。見た目は styles.css の `.km-route-bar`。
+         * 「使う階」の列(下の置き場 .km-route-dock の中。見た目は styles.css)。
+         * 置き場にあったルート案内の帯(#km-route-bar。2026-09-25)と帯の上の前へ・次へ(#km-route-steps。段 37-4)は、
+         * アプリと同じ画面(段 38-5)の経路の上のカードと経路の節に替わり、隠したままだったので段 41(2026-12-14)で消した
          */
         ?>
         <div class="km-route-dock">
         <?php /* 経路が使う階(2026-10-24、利用者の指示「ルートを設定したときに、使用する階を常時表示」)。中身は Main/app.js の renderRouteFloors */ ?>
         <div id="km-route-floors" class="km-route-floors" role="group" aria-label="この経路が使う階" hidden></div>
-        <?php
-        /*
-         * 経路を 1 手ずつ(2026-12-11、段 37-4。Beta「経路を 1 手ずつ」。利用者の文書「Website UI 改善案」の案 7+1)。
-         * 手 = 曲がる所・乗り継ぎ・到着(道順の一覧と同じ並び)。前へ・次へでその手の所へ寄せる(別の階ならその階へ)。
-         * Beta が OFF なら出さない。中身と動きは Main/app.js の renderRouteSteps・goToRouteMove
-         */
-        ?>
-        <div id="km-route-steps" class="km-route-steps" role="group" aria-label="経路を 1 手ずつ" hidden>
-            <button type="button" class="km-route-steps-btn" data-km-route-step="-1" aria-label="前の手">‹ 前へ</button>
-            <span class="km-route-steps-now" aria-live="polite"><span class="km-route-steps-count"></span><span class="km-route-steps-text"></span></span>
-            <button type="button" class="km-route-steps-btn" data-km-route-step="1" aria-label="次の手">次へ ›</button>
-        </div>
-        <div id="km-route-bar" class="km-route-bar" role="region" aria-label="ルート案内" hidden>
-            <button id="km-route-close" type="button" class="km-route-close" title="案内をやめる(経路を消す)"><span aria-hidden="true">&times;</span><span class="km-route-close-text">案内をやめる</span></button>
-            <button id="km-route-target" type="button" class="km-route-target" title="行き先を地図の真ん中に出す">
-                <span id="km-route-text" class="km-route-text"></span>
-                <span id="km-route-sub" class="km-route-sub"></span>
-            </button>
-            <?php /* 経路の共有(2026-10-23、利用者の指示)。/?from=&to= のリンク(Main/app.js の shareRoute) */ ?>
-            <button id="km-route-share" type="button" class="km-route-share" title="この経路を共有" aria-label="この経路を共有">↗</button>
-            <?php /* 経路のおかしな所の報告(2026-10-29)。見た目は共有と同じ丸 */ ?>
-            <a href="/contact.php?subject=bug&amp;where=route" target="_blank" rel="noopener" class="km-route-share km-route-bug" title="経路の不具合を報告する(別のタブで開きます)" aria-label="経路の不具合を報告する(別のタブで開きます)">🐞</a>
-            <?php
-            /*
-             * 狭い幅では ↗ と 🐞 を「…」1 つにまとめる(2026-11-23、段 8-4。再検証 U5・U13・U14:
-             * 右の 3 つのボタンに押され、行き先の文が「エレベータ / ー 専攻科…」、英語では 1 文字ずつになっていた)。
-             * 広い幅では「…」も中身も出さない(styles.css)。動きは Main/app.js の「案内の帯の …」
-             */
-            ?>
-            <button id="km-route-more" type="button" class="km-route-share km-route-more" title="ほかの操作(共有・不具合の報告)" aria-label="ほかの操作(共有・不具合の報告)" aria-expanded="false" aria-controls="km-route-more-menu">…</button>
-            <div id="km-route-more-menu" class="km-route-more-menu" role="menu" hidden>
-                <button type="button" class="km-route-more-item" role="menuitem" data-km-route-more="share">↗ この経路を共有</button>
-                <a href="/contact.php?subject=bug&amp;where=route" target="_blank" rel="noopener" class="km-route-more-item" role="menuitem" data-km-route-more="bug">🐞 経路の不具合を報告</a>
-            </div>
-        </div>
         </div>
 
         <?php

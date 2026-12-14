@@ -2,9 +2,9 @@
  * 全画面と横画面の上の帯(2026-10-30、振り返りのフェーズ 2 の 4。アプリの TopBarController.kt と同じ動き)。
  *
  * - 右下(ズームの上)に「全画面」のボタン。requestFullscreen が使える端末だけ出す(iPhone の Safari は使えない)
- * - **全画面のとき・スマホを横にしたとき**は、上の帯(検索・チップ・アカウント)を隠して地図を広く使う。
+ * - **全画面のとき・スマホを横にしたとき**は、上の帯(アカウント。段 41 で検索の窓とチップは消した)を隠して地図を広く使う。
  *   - 上の端(40px)から下へ 24px 引くか、上の真ん中の取っ手(▼)を押すと、帯が地図の上に下りてくる
- *   - 4 秒のあいだ帯に触らなければ、また隠れる。検索に打っている間・候補やアカウントの欄が開いている間は隠さない
+ *   - 4 秒のあいだ帯に触らなければ、また隠れる。アカウントの欄が開いている間は隠さない
  * - 縦に戻す・全画面を出ると、いつもの形に戻る
  *
  * 地図(Leaflet)は app.js が作る。このファイルは app.js の後に読む(ボタンを地図の右下に置く)。
@@ -25,8 +25,8 @@
     handle.type = 'button';
     handle.id = 'km-topbar-handle';
     handle.className = 'km-topbar-handle';
-    handle.title = '上の検索の欄を出す';
-    handle.setAttribute('aria-label', '上の検索の欄を出す');
+    handle.title = '上の帯を出す';
+    handle.setAttribute('aria-label', '上の帯を出す');
     handle.textContent = '▼';
     body.appendChild(handle);
 
@@ -42,7 +42,7 @@
     /** 使っている最中は隠さない */
     function barInUse() {
         const active = document.activeElement;
-        if (active && active.closest && active.closest('#km-searchbox, #km-account, #km-category-chips')) return true;
+        if (active && active.closest && active.closest('#km-account')) return true;
         const account = document.getElementById('km-account');
         return !!(account && account.open);
     }
@@ -109,13 +109,13 @@
         document.addEventListener(type, function (event) {
             if (!body.classList.contains('km-topbar-peek')) return;
             const target = event.target;
-            if (target && target.closest && target.closest('#km-searchbox, #km-account, #km-category-chips')) scheduleHide();
+            if (target && target.closest && target.closest('#km-account')) scheduleHide();
         });
     });
     // キーで動かす人は Tab で帯へ行けるように、帯へ入ったら出す
     document.addEventListener('focusin', function (event) {
         const target = event.target;
-        if (autoMode() && target && target.closest && target.closest('#km-searchbox, #km-account, #km-category-chips')) showBar();
+        if (autoMode() && target && target.closest && target.closest('#km-account')) showBar();
     });
 
     /*
