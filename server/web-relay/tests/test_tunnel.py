@@ -253,3 +253,17 @@ def test_gate_never_opens_tunnel_paths(settings):
         for uri in ("/tunnel?host=example.com&port=443", "/tunnel/auth", "/"):
             code = c.get("/gate", headers={"x-original-uri": uri, "x-real-ip": IP}).status_code
             assert code == (204 if uri == "/" else 403), uri
+
+def test_uvicorn_websocket_lines_are_dropped():
+    # uvicorn.error の INFO は受け入れ・断りのたびに「送り元 - "WebSocket /tunnel?host=…&port=…"」を出す(12-14 に本番で見つけた)
+    logger = logging.getLogger("uvicorn.error")
+
+    def record(level, msg, *args):
+        return logging.LogRecord("uvicorn.error", level, __file__, 1, msg, args, None)
+
+    assert not logger.filter(record(logging.INFO, '%s - "WebSocket %s" %d', "172.30.9.3:1", "/tunnel?host=example.com&port=443", 403))
+    assert not logger.filter(record(logging.INFO, '%s - "WebSocket %s" [accepted]', "172.30.9.3:1", "/tunnel?host=example.com&port=443"))
+    assert not logger.filter(record(logging.INFO, "connection open"))
+    assert not logger.filter(record(logging.INFO, "connection closed"))
+    assert logger.filter(record(logging.INFO, "Started server process [%d]", 1))
+    assert logger.filter(record(logging.ERROR, '%s - "WebSocket %s" %d', "x", "/y", 500))

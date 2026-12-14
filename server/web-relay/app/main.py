@@ -752,8 +752,22 @@ a { color: var(--accent); }
 # 記録は「ドメインだけ」(利用者の選択)。**中継先の URL を出す記録は全部止める**:
 # - uvicorn のアクセスログ(パスとクエリ = 中継先)… 起動の引数 --no-access-log
 # - httpx の INFO(「HTTP Request: GET <URL 全体>」を出す。11-19 に手元で見つけた)・httpcore の DEBUG
+# - uvicorn.error の INFO の WebSocket の行(段 40。12-14 に本番で見つけた)… 受け入れ・断りのたびに
+#   「送り元 - "WebSocket /tunnel?host=行き先&port=…" 403」を出す。通り道の記録は tunnel.py の 1 行だけにする。
+#   接続ごとの「connection open / closed」も落とす(中身が無く、通り道では数が多い)。起動の知らせと WARNING 以上は残す
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 for _name in ("httpx", "httpcore", "uvicorn.access"):
     logging.getLogger(_name).setLevel(logging.WARNING)
+
+
+class _DropWebSocketLines(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno > logging.INFO:
+            return True
+        message = record.getMessage()
+        return '"WebSocket ' not in message and message not in ("connection open", "connection closed")
+
+
+logging.getLogger("uvicorn.error").addFilter(_DropWebSocketLines())
 
 app = create_app()
