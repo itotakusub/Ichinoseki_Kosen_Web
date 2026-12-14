@@ -52,6 +52,11 @@ class Settings:
     # ページの JS の取得(/x?k=f。段 17-2)の 1 分の数と、POST の本文の上限(nginx の location = /x の 64k と揃える)
     xhr_rate_per_min: int = 300
     post_max_bytes: int = 64 * 1024
+    # 通り道(段 40。app/tunnel.py)。通り道の札の寿命・1 人の同時の数・全体の同時の数・1 人の 1 分の新しい接続
+    tunnel_ttl: int = 1800
+    tunnel_per_user: int = 32
+    tunnel_total: int = 96
+    tunnel_per_minute: int = 600
     # nginx(reverse-proxy)の網。ここから来たときだけ X-Real-IP を信じる
     trusted_proxies: tuple[str, ...] = field(default_factory=lambda: ("172.30.9.0/24", "127.0.0.1/32"))
 
@@ -87,4 +92,8 @@ def load_settings() -> Settings:
         page_rate_per_min=_int("KM_RELAY_PAGE_RATE", 60, 1, 600),
         resource_rate_per_min=_int("KM_RELAY_RESOURCE_RATE", 600, 10, 6000),
         xhr_rate_per_min=_int("KM_RELAY_XHR_RATE", 300, 10, 3000),
+        tunnel_ttl=_int("KM_RELAY_TUNNEL_TTL", 1800, 300, 86400),
+        tunnel_per_user=_int("KM_RELAY_TUNNEL_PER_USER", 32, 4, 128),
+        tunnel_total=_int("KM_RELAY_TUNNEL_TOTAL", 96, 8, 180),
+        tunnel_per_minute=_int("KM_RELAY_TUNNEL_PER_MINUTE", 600, 30, 6000),
     )

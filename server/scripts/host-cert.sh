@@ -247,6 +247,14 @@ do_status() {
         *",DNS:${_acsess},"*) echo "   Web 中継の名前(${_acsess})も入っています。" ;;
         *) echo "   注意: Web 中継の名前(${_acsess})が証明書にありません(使うとき。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} --also ${_webview} --also ${_jinro} --also ${_acsess})" ;;
       esac
+      # 通り道(段 40。2026-12-14。nginx の tunnel の server・Cloudflare を通さない灰)。**使い始めるまでは注意だけ**。
+      # 名前が無いと、アプリ「高専マップ 中継 VPN」が証明書の名前違いで入れない
+      _tunnel="$(env_value KM_TUNNEL_DOMAIN)"
+      _tunnel="${_tunnel:-tunnel.${_domain}}"
+      case ",${_san}," in
+        *",DNS:${_tunnel},"*) echo "   通り道の名前(${_tunnel})も入っています。" ;;
+        *) echo "   注意: 通り道の名前(${_tunnel})が証明書にありません(使うとき。issue の --also に ${_tunnel} を足す)" ;;
+      esac
       _served="$(served_fingerprint "$_domain" || true)"
       if [ -z "$_served" ]; then
         echo "★ 443 番から証明書を受け取れません(nginx が動いているか確かめてください)"

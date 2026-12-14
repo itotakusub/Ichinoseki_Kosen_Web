@@ -23,6 +23,8 @@ const KM_RELAY_KEY_MIN = 32;
 const KM_RELAY_TICKET_TTL = 60;
 /** 札の用途(HMAC に混ぜる。Cookie の 'relay-cookie' と取り違えない) */
 const KM_RELAY_TICKET_PURPOSE = 'relay-ticket';
+/** 通り道の札の用途(段 40。web-relay の app/tunnel.py の TICKET_PURPOSE と同じ。中継の札とは取り違えない) */
+const KM_RELAY_TUNNEL_TICKET_PURPOSE = 'tunnel-ticket';
 
 /** @return array{ticketKey:string, publicUrl:string} 使えないときは空文字 */
 function km_relay_config(): array
@@ -66,13 +68,16 @@ function km_relay_sign(string $key, string $purpose, array $payload): string
  *
  * @param string|null $nonce 試験のときだけ渡す(ふつうは 16 バイトの乱数)
  */
-function km_relay_ticket(string $key, string $sub, string $ip, int $now, ?string $nonce = null): string
+function km_relay_ticket(string $key, string $sub, string $ip, int $now, ?string $nonce = null, string $purpose = KM_RELAY_TICKET_PURPOSE): string
 {
     if (preg_match('/^[A-Za-z0-9_-]{6,64}$/', $sub) !== 1) {
         throw new InvalidArgumentException('利用者 ID の形が不正です。');
     }
+    if (!in_array($purpose, [KM_RELAY_TICKET_PURPOSE, KM_RELAY_TUNNEL_TICKET_PURPOSE], true)) {
+        throw new InvalidArgumentException('札の用途が不正です。');
+    }
 
-    return km_relay_sign($key, KM_RELAY_TICKET_PURPOSE, [
+    return km_relay_sign($key, $purpose, [
         'v' => 1,
         'sub' => $sub,
         'ip' => $ip,
@@ -404,6 +409,29 @@ function km_relay_ip_remove(PDO $pdo, int $id): bool
     $stmt->execute([$id]);
 
     return $stmt->rowCount() > 0;
+}
+
+/**
+ * 通り道の名前(段 40。2026-12-14。tunnel.<ドメイン>。Cloudflare を通さない灰)。使えないときは空文字。
+ * 札はこの名前を通して取る(札を取る IP と、通り道につなぐ IP をそろえるため。nginx の tunnel の server が
+ * /api/relay-ticket.php だけ web へ渡す)。
+ */
+function km_relay_tunnel_domain(): string
+{
+    $domain = strtolower(trim((string) getenv('KM_TUNNEL_DOMAIN')));
+
+    return preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/', $domain) === 1 ? $domain : '';
+}
+
+/** 要求が通り道の名前で来たか(Host の見出し。ポートは外して比べる) */
+function km_relay_via_tunnel_host(string $host, string $tunnelDomain): bool
+{
+    if ($tunnelDomain === '') {
+        return false;
+    }
+    $name = strtolower(preg_replace('/:\d+$/', '', trim($host)) ?? '');
+
+    return $name === $tunnelDomain;
 }
 
 /** 送り元の IP(nginx が realip で直したもの。lib/map-rate-limit.php と同じ読み方) */

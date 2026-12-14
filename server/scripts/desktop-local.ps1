@@ -288,7 +288,7 @@ function New-KmCerts {
             if ($LASTEXITCODE -ne 0) { throw "$Stem の証明書を作れませんでした。" }
         }
         $admin = "admin.$Domain"
-        $names = @($Domain, "auth.$Domain", $admin, "html.$Domain", "share.$Domain", "webview.$Domain", "jinro.$Domain", "acsess.$Domain", 'localhost')
+        $names = @($Domain, "auth.$Domain", $admin, "html.$Domain", "share.$Domain", "webview.$Domain", "jinro.$Domain", "acsess.$Domain", "tunnel.$Domain", 'localhost')
         & $issue 'local-server' $Domain ((($names | ForEach-Object { "DNS:$_" }) + 'IP:127.0.0.1') -join ',')
         & $issue 'mariadb-server' 'mariadb' 'DNS:mariadb,DNS:localhost,IP:127.0.0.1'
         Ok "nginx と MariaDB の証明書を作りました($($names -join '・'))"

@@ -8,6 +8,8 @@
 | `/x?t=&k=&u=`(GET・HEAD・POST・OPTIONS) | ページの札(2 時間・IP) | ページの JS が実行時に作る URL(段 17-2)。`k=f` は fetch・XHR(書き換えずに流す・POST も)、`k=e` はあとから入れた読み込み(`/resource` と同じ扱い) |
 | `GET /gate` | nginx の網からだけ | nginx の auth_request が聞く。通してよければ 204・だめなら 403 |
 | `GET /health` | コンテナの中(healthcheck) | `{"status":"ok"}`(外からは nginx の門番が切る) |
+| `POST /tunnel/auth` | web の通り道の札(60 秒・1 回・IP。段 40) | 通り道の札(30 分・IP)を JSON で返す。tunnel.<ドメイン>(灰)からだけ |
+| `WebSocket /tunnel?host=&port=` | `Authorization: Bearer 通り道の札` | 相手のサイト:443(80)へつなぎ、バイトをそのまま流す(app/tunnel.py) |
 
 **許可の無い要求にはページを見せない**(2026-11-19、利用者の指示「ログイントークンまたは使用できる IP でないなら、
 ページを表示させずに接続をリセット」)。nginx が先に /gate へ聞き、403 なら応答を返さずに切る(444)。
@@ -33,7 +35,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 import anyio
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
@@ -45,6 +47,7 @@ from .js_rewriter import rewrite_script_bytes
 from .models import Health, HealthDetail
 from .resource_manager import ResourceIds
 from .security import NonceBook, RelayError, derive_key, ip_matches, set_extra_blocked, sign, validate_url, verify
+from .tunnel import CLOSE_BUSY, TunnelHub, TunnelLimits, pump
 
 COOKIE_NAME = "__Host-relay"
 HTML_TYPES = ("text/html", "application/xhtml+xml")
@@ -111,6 +114,18 @@ class Relay:
         self.ids = ResourceIds(settings.secret, settings.resource_ttl)
         self.nonces = NonceBook(keep_seconds=120)
         self.rates = RateLimiter()
+        # 通り道(段 40。app/tunnel.py)。札は web と同じ鍵・用途は tunnel-ticket(中継の札と取り違えない)
+        self.tunnel = TunnelHub(
+            settings.ticket_key,
+            settings.secret,
+            settings.blocked_domains,
+            TunnelLimits(
+                session_ttl=settings.tunnel_ttl,
+                per_user=settings.tunnel_per_user,
+                total=settings.tunnel_total,
+                per_minute=settings.tunnel_per_minute,
+            ),
+        )
         self.slots = asyncio.Semaphore(settings.concurrency)
         self.parse_slots = asyncio.Semaphore(settings.parse_concurrency)
         self.inflight = 0
@@ -150,7 +165,8 @@ class Relay:
         if path == "/x":
             token = dict(parse_qsl(query, keep_blank_values=True)).get("t", "")
             return self.open_page_token(token, self.client_ip(request)) is not None
-        if path in ("/auth", "/gate", "/health"):
+        if path in ("/auth", "/gate", "/health") or path.startswith("/tunnel"):
+            # 通り道(段 40)は tunnel.<ドメイン> の口。acsess からは Cookie があっても通さない
             return False
         return self.session(request) is not None
 
@@ -565,6 +581,50 @@ def create_app(settings: Settings | None = None, fetcher: Fetcher | None = None)
         )
         log.info("auth %s %s", ticket["sub"][:6], "anywhere" if ticket["ip"] == "*" else "ip")
         return response
+
+    @app.post("/tunnel/auth")
+    async def tunnel_auth(request: Request):
+        """web の通り道の札を、通り道の札に替える(段 40)。答えは JSON(アプリが読む)。"""
+        r = relay()
+        if not r.from_proxy(request):
+            return drop()
+        raw = await request.body()
+        if len(raw) > 8192:
+            return JSONResponse({"error": "too_large"}, status_code=413, headers={"Cache-Control": "no-store"})
+        fields = dict(parse_qsl(raw.decode("ascii", errors="replace"), keep_blank_values=True))
+        try:
+            token, ttl = r.tunnel.exchange(fields.get("t", ""), r.client_ip(request))
+        except RelayError as exc:
+            log.info("tunnel-auth-refused %s", exc.code)
+            return JSONResponse({"error": exc.code, "message": exc.message}, status_code=exc.status, headers={"Cache-Control": "no-store"})
+        return JSONResponse({"token": token, "expiresIn": ttl}, headers={"Cache-Control": "no-store"})
+
+    @app.websocket("/tunnel")
+    async def tunnel(ws: WebSocket):
+        """通り道(段 40)。札が正しくなければ受け入れずに閉じる(nginx の向こうでは 403)。"""
+        r = relay()
+        if not r.from_proxy(ws):
+            await ws.close(code=1008)
+            return
+        session = r.tunnel.session(ws.headers.get("authorization", ""), r.client_ip(ws))
+        if session is None:
+            await ws.close(code=1008)
+            return
+        host = ws.query_params.get("host", "")[:300]
+        try:
+            port = int(ws.query_params.get("port", "443"))
+        except ValueError:
+            port = -1
+        sub = session["sub"]
+        if not r.tunnel.acquire(sub):
+            await ws.accept()
+            await ws.close(code=CLOSE_BUSY, reason="busy")
+            return
+        try:
+            await ws.accept()
+            await pump(ws, r.tunnel, sub, host, port)
+        finally:
+            r.tunnel.release(sub)
 
     @app.get("/fetch")
     async def fetch(request: Request):

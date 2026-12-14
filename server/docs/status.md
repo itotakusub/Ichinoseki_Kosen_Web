@@ -105,6 +105,7 @@
 **段 38(12-12・#174)**: **12-13 に全部完了**(#174 は外した)。利用者の文書 4 つの UI の直し(管理画面のすぐ直せる点・管理画面の英語の辞書・Web の経路案内・Android 版 120)と、「アプリと同じ画面」の正式化・経路の上の案内のカード・web の PHP の部品の脆弱性(38-5)。本番の確かめ(サインイン・Markdown の記事・見た目)も利用者が済ませた。後でやること: 正式化の段 2(隠した通常の画面のコードと CSS を消す。先に経由地の入れ替えと検索を隠した欄から移す)・大きな作り直し(検索窓+タイルの最初の画面・メニューのタイル・絵文字を SVG・アプリまわりのページの統合・Android の編集ツールを組に・地図編集の取り消し)。ホストの libstdc++6 は直った版が apt の一覧に出たら自動更新で入る(外から突ける種類ではない)。中身は記録の 38-1〜38-5。
 
 **段 39(12-14・#175)**: Android のアプリの中の Web 中継(段 17 の中継をアプリから)。39-1 サーバーの札の口 `src/api/relay-ticket.php`(Bearer。判定は relay.php と同じ部品・API キーは断る)・39-2 中継ブラウザ(`RelayBrowser.kt`・`RelayClient.kt`)・39-3 +α(期限で自動で入り直す・地図の外のリンクを中継で・元の URL の共有と外のブラウザ)・39-3b 形だけ VPN(`RelayVpnService.kt`。経路を足さず鍵マークだけ)は、**12-14 にサーバーを配備し、LDPlayer で本番の中継を通して確かめ、版 123 を受け箱へ送った**(確かめで見つけた直し 3 つを入れて 121 → 123)。残りは、端末で見ていない 2 つ(ポスター・地点の外のリンクの選び・ログアウトで消えるか)を利用者が見ること。中継(web-relay)・nginx・DB は変えていない。
+**段 40(12-14・#176)**: 中継 VPN を別のアプリに(選んだアプリのアプリ内ブラウザを `tunnel.ito4.jp` 経由に。docs/22 §1-2)。40-0 試作(LDPlayer で Chrome の通信がプロキシを通った)・40-1 サーバー(札の口の `kind: tunnel`・web-relay の `app/tunnel.py` と `/tunnel`・nginx の `tunnel` の server・compose の `KM_TUNNEL_DOMAIN`・wsproto・規約)・40-2 アプリ `Test/relayvpn/`(Logto・通り道・版 1)・40-3 高専マップの説明は**手元で済み・配備待ち**。残り: 利用者が DNS(灰)・配備(`-Action up`)・証明書・Logto Console の戻り先 → LDPlayer / Pixel で確かめ。
 
 **保留**: いまは無し。
 
@@ -116,6 +117,15 @@
 
 ## 記録 2026 年 11 月(新しい順)
 
+### 2026-12-14 — 段 40: 中継 VPN を別のアプリに(手元で済み・配備待ち・#176)
+
+- 利用者:「VPN の機能を別のアプリとして分離して。管理アプリのアプリ内ブラウザではなく、別のアプリのアプリ内ブラウザ」。選択: 通り道は新しい灰の名前・選んだアプリだけ・アプリで Logto・高専マップの形だけ VPN は残す。
+- **40-0 試作**(LDPlayer・Android 14): 経路を足さない VPN + `setHttpProxy(127.0.0.1)` + `addAllowedApplication(Chrome)` で、Chrome の通信が端末の中のプロキシを通った(8 本)。adb の shell から同じプロキシにつなぐと `getConnectionOwnerUid` で断った。→ この方式に決めた。
+- **40-1 サーバー**: `src/api/relay-ticket.php` の POST に `{"kind":"tunnel"}`(用途 `tunnel-ticket`・tunnel の名前で来たときだけ・判定は段 39 と同じ)。`lib/relay.php` に `KM_RELAY_TUNNEL_TICKET_PURPOSE`・`km_relay_tunnel_domain`・`km_relay_via_tunnel_host`。web-relay に `app/tunnel.py`(札の交換・通り道の札 30 分・同時 32/全体 96/1 分 600・行き先は中継と同じ守り・確かめた IP につなぐ・記録はホスト名と量)と `/tunnel/auth`・WebSocket `/tunnel`。門番は acsess から `/tunnel` を通さない。像に wsproto 1.3.2(ハッシュつき)・`--ws wsproto`・`--limit-concurrency 200`。nginx に `tunnel.<ドメイン>` の server(3 つの口だけ・HTTP/1.1・444)。compose(LAN・VPS)に `KM_TUNNEL_DOMAIN`。host-cert.sh の確かめ・host-local.sh・desktop-local.ps1 に名前。プライバシーポリシーに通り道の記録と「そのまま届く」こと(改定日 12-14。**HTML 展開サイトの同意は改定日に結び付いているので、入る人は同意し直しになる**)。
+- **40-2 アプリ** `Test/relayvpn/`(「高専マップ 中継 VPN」・`com.ito.kosenmap.relayvpn`・同じ署名の鍵・版は `relayvpn/version.properties`): Logto(profile だけ・平文に落とさない)・通すアプリの一覧・札 → 交換 → 接続ごとの WebSocket(OkHttp)・札の取り直しは残り 2 分・プロキシはつないできたアプリを確かめる。`SecureTokenStorage.kt` と `HttpLimits.kt` は `Test/shared/` に移して両方が取り込む。`build-release.ps1` は試験にいつも中継 VPN を含め、`-RelayVpn` でそのリリース版だけ作る(受け箱へは送らない)。
+- **40-3**: 高専マップの説明の窓に「高専マップ 中継 VPN も切れる」。
+- 確かめ: check.php **4145 件すべて通過・exit 0**・web-relay の pytest 173 件(通り道 39 件。PHP と Python の札の固定値の突き合わせを含む)・本物の uvicorn + wsproto で札の交換・256KB の往復・札なしの 403・Android の単体試験 1153 + 1153 + 9 件・中継 VPN のリリース版 1(1.8 MB)。
+- **残り**: 利用者が Cloudflare に `tunnel` の A レコード(**灰**)→ `deploy-to-host.ps1 -Backup -Yes -Action up` → 証明書に `--also tunnel.ito4.jp` → `-Action restart -Services reverse-proxy` → Logto Console の高専マップのネイティブアプリに戻り先 `com.ito.kosenmap.relayvpn.auth://com.ito.kosenmap.relayvpn/callback`(Redirect と Post sign-out の両方)→ LDPlayer / Pixel で、選んだアプリの出口の IP が VPS に変わるか。
 ### 2026-12-14 — 段 39: Android のアプリの中の Web 中継(配備・LDPlayer で確かめ・版 123 を受け箱へ・#175)
 
 - **配備のあと(12-14)**: 本番の札の口・lib/relay.php・check.php は手元と同じ・トークン無しは 401。LDPlayer に入れて本番で通した:

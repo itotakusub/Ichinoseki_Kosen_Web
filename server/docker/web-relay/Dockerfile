@@ -8,6 +8,7 @@
 # - uvicorn は 1 ワーカー(札の使用済みの印・回数の上限はメモリの中。2 つにすると分かれる)。
 #   アクセスログは止める(パスとクエリ = 中継先が残るため。記録はアプリがドメインだけ書く)。
 #   X-Forwarded-* は信じない(送り元はアプリが nginx の網からの X-Real-IP だけで見る)
+# - WebSocket は wsproto(通り道。段 40)。--limit-concurrency は通り道の全体の上限(KM_RELAY_TUNNEL_TOTAL 96)+ 中継の分
 FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -26,4 +27,5 @@ EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "app.main:app", \
      "--host", "0.0.0.0", "--port", "8000", "--workers", "1", \
      "--no-access-log", "--no-proxy-headers", "--no-server-header", \
-     "--timeout-keep-alive", "15", "--limit-concurrency", "100"]
+     "--timeout-keep-alive", "15", "--limit-concurrency", "200", \
+     "--ws", "wsproto", "--ws-ping-interval", "20", "--ws-ping-timeout", "20"]

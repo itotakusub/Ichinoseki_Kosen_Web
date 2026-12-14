@@ -1384,6 +1384,77 @@ server {
     }
 }
 
+# ---------------------------------------------------------------------------
+# 通り道(段 40、2026-12-14。tunnel.<ドメイン>。docs/22-web-relay.ipynb「通り道」)
+#
+# アプリ「高専マップ 中継 VPN」が、選んだアプリの通信(HTTPS は暗号のまま)を web-relay の /tunnel(WebSocket)へ流す。
+# - **Cloudflare を通さない(灰)**。通信をそのまま流すので、橙だと Cloudflare の決まりに当たる。realip は効かない
+#   (送り元そのまま)。WAF(日本以外を Block)も効かないので、許可は web(札)と web-relay(札の確かめ)が見る
+# - 開けるのは 3 つだけ: 札の口 /api/relay-ticket.php(web。札を取る IP と、通り道につなぐ IP をそろえるため同じ名前で取る)・
+#   札の交換 /tunnel/auth・通り道 /tunnel。ほかは 444
+# - HTTP/2 は付けない(WebSocket は HTTP/1.1 の Upgrade)。通り道は長くつながるので読み待ちを 300 秒にする
+#   (中継は 20 秒ごとに ping を送る。何も流れない 120 秒で中継が切る)
+# - **記録にクエリを残さない**(?host= = 行き先。行き先のホスト名は中継が書く)
+#
+# 名前は**証明書に入っていること**(host-cert.sh issue --also tunnel.<ドメイン>)と、DNS の A レコード(灰)。
+# ---------------------------------------------------------------------------
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${KM_TUNNEL_DOMAIN};
+    keepalive_timeout 30s;
+    access_log /var/log/nginx/access.log km_no_query;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+    }
+
+    location / {
+        return 444;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name ${KM_TUNNEL_DOMAIN};
+    keepalive_timeout 30s;
+    # 1 人の同時の通り道は中継が 32 本までにする。端末 1 台 + 札の口の分
+    limit_conn km_conn 64;
+    client_max_body_size 8k;
+    access_log /var/log/nginx/access.log km_no_query;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    include /etc/nginx/km/hsts-*.conf;
+
+    # 札の口(web)。Logto のアクセストークン(Bearer)と許可・IP は web が確かめる
+    location = /api/relay-ticket.php {
+        limit_req zone=km_api burst=20 nodelay;
+        include /etc/nginx/km/proxy-web.conf;
+    }
+
+    # 札の交換(web-relay)。答えは JSON
+    location = /tunnel/auth {
+        limit_req zone=km_relay burst=30 nodelay;
+        include /etc/nginx/km/proxy-relay.conf;
+    }
+
+    # 通り道(web-relay の WebSocket)。札(Bearer)は web-relay が確かめる。だめなら 403(受け入れない)
+    location = /tunnel {
+        limit_req zone=km_relay burst=300 nodelay;
+        include /etc/nginx/km/proxy-relay.conf;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    location / {
+        return 444;
+    }
+}
 # Mailpit(開発用のメール受け皿)
 #
 # 受信したメールは**誰の宛先でも読めてしまう**ので、インターネットに出す前提では

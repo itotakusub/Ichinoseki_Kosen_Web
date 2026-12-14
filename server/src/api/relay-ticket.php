@@ -12,6 +12,8 @@ declare(strict_types=1);
  *
  *   GET            使えるか だけ(札は作らない)。{success, available, reason, message}。アプリがメニューを出すかに使う
  *   POST {return}  札。{success, ticket, authUrl, returnPath, cookieTtl}。断るときは reason と message(と ip)
+ *   POST {kind: "tunnel"}  通り道の札(段 40。アプリ「高専マップ 中継 VPN」)。{success, ticket, authUrl, tunnelUrl}。
+ *                  **tunnel.<ドメイン>(灰)を通して呼ぶ**(札を取る IP と通り道につなぐ IP をそろえる)。ito4.jp で呼ぶと 400
  *
  * **札の値は記録に残さない**(error_log にも出さない)。API キーの札(sub が loginkey:)は断る。
  */
@@ -66,7 +68,7 @@ $decision = km_relay_app_decision($enabled, $sub, $suspended, $access, $clientIp
 if ($method === 'GET') {
     // メニューを出すか。IP が未登録でも許可のある人には出す(開いたときに理由を見せる)
     $available = $decision['ok'] || in_array($decision['reason'], ['ip_not_registered', 'ip_unknown'], true);
-    respond(['success' => true, 'available' => $available, 'reason' => $decision['reason'], 'message' => $decision['message']]);
+    respond(['success' => true, 'available' => $available, 'reason' => $decision['reason'], 'message' => $decision['message'], 'tunnel' => km_relay_tunnel_domain() !== '']);
 }
 
 if (!$decision['ok']) {
@@ -82,9 +84,27 @@ if (!km_relay_app_rate_ok($sub, time())) {
 }
 
 $input = km_api_json_body(4096);
+$config = km_relay_config();
+
+if (($input['kind'] ?? 'relay') === 'tunnel') {
+    // 通り道(段 40)。判定は中継と同じ(許可・IP・止められているか)。IP は tunnel の名前で見た送り元
+    $tunnelDomain = km_relay_tunnel_domain();
+    if ($tunnelDomain === '') {
+        respond(['success' => false, 'reason' => 'tunnel_disabled', 'message' => '通り道は今は使えません(準備中)。'], 503);
+    }
+    if (!km_relay_via_tunnel_host((string) ($_SERVER['HTTP_HOST'] ?? ''), $tunnelDomain)) {
+        respond(['success' => false, 'reason' => 'use_tunnel_host', 'message' => "通り道の札は {$tunnelDomain} から取ってください。"], 400);
+    }
+    respond([
+        'success' => true,
+        'ticket' => km_relay_ticket($config['ticketKey'], $sub, $decision['ip'], time(), null, KM_RELAY_TUNNEL_TICKET_PURPOSE),
+        'authUrl' => 'https://' . $tunnelDomain . '/tunnel/auth',
+        'tunnelUrl' => 'wss://' . $tunnelDomain . '/tunnel',
+    ]);
+}
+
 $return = km_relay_safe_return(is_string($input['return'] ?? null) ? $input['return'] : '/');
 
-$config = km_relay_config();
 $ticket = km_relay_ticket($config['ticketKey'], $sub, $decision['ip'], time());
 
 respond([

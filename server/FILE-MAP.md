@@ -19,7 +19,7 @@
           ├─ web(PHP 8.4 + Apache。src/ がそのまま /var/www/html)── MariaDB(km_* の表)
           ├─ Logto(auth.ito4.jp。サインイン)── Postgres
           ├─ jinro(人狼ゲーム。jinro/。jinro.ito4.jp)
-          ├─ web-relay(Web 中継。web-relay/。acsess.ito4.jp。17-2・17-3 も本番。アプリからは api/relay-ticket.php の札で入る=段 39)
+          ├─ web-relay(Web 中継。web-relay/。acsess.ito4.jp。17-2・17-3 も本番。アプリからは api/relay-ticket.php の札で入る=段 39。tunnel.ito4.jp(灰)の通り道 /tunnel=段 40)
           └─ html / share(HTML 展開サイト。src/html-view.php・lib/html-host.php。html の /md/ は Markdown の記事 = lib/md-view.php)
 ホストの cron(scripts/host-*.sh)── 控え・更新の確認・改ざんの見張り・メール
 自宅 PC(guide-llm/)── 案内チャットの LLM(Cloudflare Tunnel の llm.ito4.jp)
@@ -104,7 +104,7 @@
 - **`nginx/`**: 入口。`default.conf.template` が本体、`km/` に共通の部品(proxy-web・maintenance・cloudflare-real-ip など)。本体の `/.well-known/assetlinks.json` と `/.well-known/security.txt`(Expires を毎年延ばす。check.php が 60 日前から落ちる)もここで返す。
 - **`docker/`**: 像の作り方。`docker/php/Dockerfile` は注記だけ直しても検査の ☆ が出る(触るときは注意)。
 - **`jinro/`**: 人狼ゲーム(段 16)。`src/GameMaster.php` が進行、`src/CpuPlayer.php` が CPU、`sql/migrations/` が移行。くわしくは `docs/21-jinro.ipynb`。
-- **`web-relay/`**: Web 中継(段 17。FastAPI)。`app/main.py` が入口(17-2・17-3 も本番で動いている。12-14 に本番と手元が同じことを確かめた)。入口は Web が `src/relay.php`、アプリが `src/api/relay-ticket.php`(段 39。Bearer で札。判定は `lib/relay.php` の `km_relay_app_decision`。アプリ側は Test の `RelayBrowser.kt`・`RelayClient.kt`・`RelayVpnService.kt`)。
+- **`web-relay/`**: Web 中継(段 17。FastAPI)。`app/main.py` が入口(17-2・17-3 も本番で動いている。12-14 に本番と手元が同じことを確かめた)。入口は Web が `src/relay.php`、アプリが `src/api/relay-ticket.php`(段 39。Bearer で札。判定は `lib/relay.php` の `km_relay_app_decision`。アプリ側は Test の `RelayBrowser.kt`・`RelayClient.kt`・`RelayVpnService.kt`)。**通り道(段 40)**: `app/tunnel.py`(`/tunnel/auth` で札を通り道の札に替え、WebSocket `/tunnel` で相手のサイトへバイトをそのまま流す)。札は `tunnel.ito4.jp/api/relay-ticket.php` に `{"kind":"tunnel"}`。nginx は `tunnel.<ドメイン>` の server。アプリは Test の `relayvpn/`(「高専マップ 中継 VPN」)・共有のコードは Test の `shared/`。説明は docs/22 §1-2。
 - **`guide-llm/`**: 案内チャットの LLM の門番(自宅 PC)。`server.py`。
 - **`scripts/`**: この PC から流す `*.ps1` と、ホストで動く `*.sh`。`-Help` で使い方が出る(`km-help.ps1`)。
 - **`code-src/`・`editor-src/`**: Web Code Editor の元(Vite)。

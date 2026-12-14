@@ -401,6 +401,10 @@ DNS:jinro.$DOMAIN"
   _want="$_want
 DNS:acsess.$DOMAIN"
   _ext="$_ext,DNS:acsess.$DOMAIN"
+  # 通り道(段 40。2026-12-14。compose が tunnel.<ドメイン> の server を必ず作る)
+  _want="$_want
+DNS:tunnel.$DOMAIN"
+  _ext="$_ext,DNS:tunnel.$DOMAIN"
   if [ -n "$ADMIN" ] && [ "$ADMIN" != "$DOMAIN" ]; then
     _want="$_want
 DNS:$ADMIN"
@@ -534,7 +538,7 @@ do_status() {
       fi
     done
     if [ -f "$CERTS/local-server.pem" ]; then
-      for _name in "$_domain" $_admin ${_domain:+auth.$_domain html.$_domain share.$_domain webview.$_domain jinro.$_domain acsess.$_domain}; do
+      for _name in "$_domain" $_admin ${_domain:+auth.$_domain html.$_domain share.$_domain webview.$_domain jinro.$_domain acsess.$_domain tunnel.$_domain}; do
         if [ -z "$_name" ]; then
           continue
         fi

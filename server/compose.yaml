@@ -415,6 +415,8 @@ services:
       # 空なら中継の入口(relay.php)は「使えません」と出すだけ
       KM_RELAY_TICKET_KEY: ${KM_RELAY_TICKET_KEY:-}
       KM_RELAY_PUBLIC_URL: ${KM_RELAY_PUBLIC_URL:-https://acsess.${KM_DOMAIN:-192.168.3.29}}
+      # 通り道の名前(段 40。api/relay-ticket.php が札の交換と通り道の URL を作る)。reverse-proxy の KM_TUNNEL_DOMAIN と同じ
+      KM_TUNNEL_DOMAIN: ${KM_TUNNEL_DOMAIN:-tunnel.${KM_DOMAIN:-192.168.3.29}}
       LOGTO_APP_ID: ${LOGTO_APP_ID}
       LOGTO_APP_SECRET: ${LOGTO_APP_SECRET}
       CURL_CA_BUNDLE: /tmp/combined-ca.pem
@@ -665,6 +667,9 @@ services:
       KM_JINRO_DOMAIN: ${KM_JINRO_DOMAIN:-jinro.${KM_DOMAIN:-192.168.3.29}}
       # Web 中継の名前(段 17。2026-11-19。nginx の acsess の server)。**いつも定義する**(空だと server_name が壊れる)
       KM_ACSESS_DOMAIN: ${KM_ACSESS_DOMAIN:-acsess.${KM_DOMAIN:-192.168.3.29}}
+      # 通り道の名前(段 40。2026-12-14。nginx の tunnel の server。Cloudflare を通さない灰)。**いつも定義する**(空だと server_name が壊れる)。
+      # web の KM_TUNNEL_DOMAIN と同じ名前にすること
+      KM_TUNNEL_DOMAIN: ${KM_TUNNEL_DOMAIN:-tunnel.${KM_DOMAIN:-192.168.3.29}}
     ports:
       - "192.168.3.29:8080:80"
       - "192.168.3.29:9443:443"

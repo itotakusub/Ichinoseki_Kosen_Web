@@ -1254,6 +1254,69 @@ function km_check_relay(): void
     check_bool('退会: 中継の許可も消す・規約に書いてある', str_contains($read('src/lib/account-delete.php'), "    'km_relay_users',\n")
         && str_contains($read('src/lib/legal.php'), '既読の記録・Web 中継の利用の許可・教職員の権限の申請の記録') && str_contains($read('src/lib/legal.php'), 'Web 中継の記録(日時・利用者 ID の先頭 6 文字・開いたサイトのドメイン'));
 
+    // 段 40(2026-12-14): 通り道(アプリ「高専マップ 中継 VPN」。web-relay の /tunnel・tunnel.<ドメイン>)
+    km_check_heading('段 40: 通り道(札・名前・中継・nginx)');
+    $tunnelVector = 'eyJ2IjoxLCJzdWIiOiJhYmNkZWYxMjMiLCJpcCI6IioiLCJleHAiOjQxMDI0NDQ4MDAsIm4iOiIwMTIzNDU2Nzg5YWJjZGVmIn0'
+        . '.SA1B6cw6VSYSy9x2qfr3vx22XFIc2OUWk67vR2igKiw';
+    check('通り道の札: 用途 tunnel-ticket で署名・Python と同じ値', $tunnelVector, km_relay_ticket(str_repeat('k', 32), 'abcdef123', '*', 4102444740, '0123456789abcdef', KM_RELAY_TUNNEL_TICKET_PURPOSE));
+    check_bool('通り道の札: Python の試験にも同じ値・中継の札とは別の値', str_contains(str_replace(["\"\n    \"", "\r"], '', $read('web-relay/tests/test_tunnel.py')), $tunnelVector) && $tunnelVector !== $vector);
+    $badPurpose = false;
+    try {
+        km_relay_ticket(str_repeat('k', 32), 'abcdef123', '*', 0, null, 'relay-cookie');
+    } catch (InvalidArgumentException) {
+        $badPurpose = true;
+    }
+    check_bool('通り道の札: 決めた 2 つの用途のほかは作らない', $badPurpose);
+    check('通り道の名前: Host が通り道の名前のときだけ(大文字・ポートは揃える)', [true, true, false, false, false, false], [
+        km_relay_via_tunnel_host('tunnel.ito4.jp', 'tunnel.ito4.jp'), km_relay_via_tunnel_host('TUNNEL.ito4.jp:443', 'tunnel.ito4.jp'), km_relay_via_tunnel_host('ito4.jp', 'tunnel.ito4.jp'),
+        km_relay_via_tunnel_host('tunnel.ito4.jp.evil.example', 'tunnel.ito4.jp'), km_relay_via_tunnel_host('tunnel.ito4.jp', ''), km_relay_via_tunnel_host('', 'tunnel.ito4.jp'),
+    ]);
+    $previousTunnel = getenv('KM_TUNNEL_DOMAIN');
+    putenv('KM_TUNNEL_DOMAIN=Tunnel.Example.JP');
+    $tunnelOk = km_relay_tunnel_domain();
+    putenv('KM_TUNNEL_DOMAIN=https://tunnel.example.jp/');
+    $tunnelBad = km_relay_tunnel_domain();
+    putenv($previousTunnel === false ? 'KM_TUNNEL_DOMAIN' : 'KM_TUNNEL_DOMAIN=' . $previousTunnel);
+    check('通り道の名前: ENV の KM_TUNNEL_DOMAIN はホスト名だけ(URL は受けない)', ['tunnel.example.jp', ''], [$tunnelOk, $tunnelBad]);
+    $tunnelApi = $read('src/api/relay-ticket.php');
+    check_bool('札の口: kind=tunnel は通り道の名前で来たときだけ・用途は tunnel-ticket・判定は中継と同じ・戻り先より前', preg_match("/if \(\(\\\$input\['kind'\] \?\? 'relay'\) === 'tunnel'\) \{.*?\n\}\n/s", $tunnelApi, $tunnelBranch) === 1
+        && str_contains($tunnelBranch[0], "if (!km_relay_via_tunnel_host((string) (\$_SERVER['HTTP_HOST'] ?? ''), \$tunnelDomain)) {")
+        && str_contains($tunnelBranch[0], 'KM_RELAY_TUNNEL_TICKET_PURPOSE') && str_contains($tunnelBranch[0], "\$decision['ip']")
+        && strpos($tunnelApi, "if ((\$input['kind'] ?? 'relay') === 'tunnel') {") > strpos($tunnelApi, 'if (!$decision[\'ok\']) {')
+        && strpos($tunnelApi, "if ((\$input['kind'] ?? 'relay') === 'tunnel') {") > strpos($tunnelApi, 'if (!km_relay_app_rate_ok($sub, time())) {'));
+    $tunnelPy = $read('web-relay/app/tunnel.py');
+    check_bool('中継: 行き先は validate_url と同じ守り・解決した公開の IP にだけつなぐ・80 と 443 だけ', str_contains($tunnelPy, 'url = validate_url(f"{scheme}://{shown}/", blocked_domains)')
+        && str_contains($tunnelPy, 'addresses = await self._resolve(name, port)') && str_contains($tunnelPy, 'if not ip_allowed(address):')
+        && str_contains($tunnelPy, 'if port not in ALLOWED_PORTS:') && str_contains($tunnelPy, 'resolver: Resolver = resolve_checked,'));
+    check_bool('中継: 通り道の札は別の鍵・交換は札の IP を見る・使用済みの印・記録はホスト名と量だけ', str_contains($tunnelPy, 'self.key = derive_key(secret, "tunnel")')
+        && str_contains($tunnelPy, 'if not ip_matches(data["ip"], client_ip):') && str_contains($tunnelPy, 'if not self.nonces.use(nonce, now):')
+        && str_contains($tunnelPy, 'log.info("tunnel %s %s %d %d %ds", sub[:6], host[:100], up, down, int(time.monotonic() - started))'));
+    $mainTunnel = $read('web-relay/app/main.py');
+    check_bool('中継: /tunnel は nginx の網からだけ・札が無ければ受け入れない・同時の数を取って返す', str_contains($mainTunnel, '@app.websocket("/tunnel")')
+        && str_contains($mainTunnel, "        if session is None:\n            await ws.close(code=1008)\n            return\n") && str_contains($mainTunnel, 'r.tunnel.release(sub)')
+        && str_contains($mainTunnel, '@app.post("/tunnel/auth")'));
+    $dockerTunnel = $read('docker/web-relay/Dockerfile');
+    check_bool('像: WebSocket は wsproto(requirements にハッシュつき)', str_contains($dockerTunnel, '"--ws", "wsproto"') && preg_match('/^wsproto==1\.3\.2 \\\\\n    --hash=sha256:[0-9a-f]{64}$/m', $read('web-relay/requirements.txt')) === 1);
+    $nginxTunnel = $read('nginx/default.conf.template');
+    $tunnel443 = preg_match('/^server \{\n    listen 443 ssl;\n    listen \[::\]:443 ssl;\n    server_name \$\{KM_TUNNEL_DOMAIN\};.*?\n\}\n/ms', $nginxTunnel, $tm) === 1 ? $tm[0] : '';
+    $tunnel80 = preg_match('/^server \{\n    listen 80;\n    listen \[::\]:80;\n    server_name \$\{KM_TUNNEL_DOMAIN\};.*?\n\}\n/ms', $nginxTunnel, $t8) === 1 ? $t8[0] : '';
+    preg_match_all('/^    location ([^{]+) \{/m', $tunnel443, $tunnelLocations);
+    check('nginx: 通り道の 443 で開くのは札の口・交換・通り道だけ(ほかは 444)', ['= /api/relay-ticket.php', '= /tunnel/auth', '= /tunnel', '/'], array_map('trim', $tunnelLocations[1]));
+    check_bool('nginx: 通り道は HTTP/1.1(http2 なし)・Upgrade・読み待ち 300 秒・記録にクエリを残さない・控えの CSP', $tunnel443 !== '' && !str_contains($tunnel443, 'http2')
+        && str_contains($tunnel443, "        proxy_set_header Upgrade \$http_upgrade;\n        proxy_set_header Connection \"upgrade\";\n        proxy_read_timeout 300s;")
+        && str_contains($tunnel443, 'access_log /var/log/nginx/access.log km_no_query;') && str_contains($tunnel443, "    location / {\n        return 444;\n    }")
+        && str_contains($tunnel443, 'include /etc/nginx/km/proxy-web.conf;') && str_contains($tunnel443, "default-src 'none'; frame-ancestors 'none'"));
+    check_bool('nginx: 通り道の 80 は ACME だけ・ほかは 444', $tunnel80 !== '' && str_contains($tunnel80, 'location ^~ /.well-known/acme-challenge/ {') && str_contains($tunnel80, "    location / {\n        return 444;\n    }"));
+    $composeTunnel = $read('compose.yaml');
+    $vpsTunnel = $read('compose.vps.yaml');
+    check_bool('compose: KM_TUNNEL_DOMAIN を nginx と web にいつも渡す(LAN と VPS)', substr_count($composeTunnel, '      KM_TUNNEL_DOMAIN: ${KM_TUNNEL_DOMAIN:-tunnel.${KM_DOMAIN:-192.168.3.29}}') === 2
+        && substr_count($vpsTunnel, '      KM_TUNNEL_DOMAIN: ${KM_TUNNEL_DOMAIN:-tunnel.${KM_DOMAIN}}') === 2);
+
+    require_once __DIR__ . '/../lib/legal.php';
+    $legalTunnel = $read('src/lib/legal.php');
+    check_bool('規約: 通り道の記録(ホスト名と量だけ・中身は見えない)と、そのまま届くことを書いてある・改定日は 12-14 以降', str_contains($legalTunnel, 'Web 中継の通り道(アプリ「高専マップ 中継 VPN」)の記録(日時・利用者 ID の先頭 6 文字・つないだサイトのホスト名・送受信した量')
+        && str_contains($legalTunnel, 'アプリが送る内容(Cookie やログインの情報を含む)は書き換えずにそのまま届き') && KM_LEGAL_UPDATED >= '2026-12-14');
+
     km_check_heading('段 17: Web 中継の置き場(compose・nginx・像・配備)');
     $compose = $read('compose.yaml');
     $block = preg_match('/^  web-relay:\n((?:    .*\n|      .*\n|        .*\n|\n)*?)(?=^  \S|^\S)/m', $compose, $bm) === 1 ? $bm[1] : '';
@@ -1292,7 +1355,7 @@ function km_check_relay(): void
     check_bool('nginx: 札の口 /auth は札の失敗(4xx)と中継が居ないときを 444 にする', preg_match('/location = \/auth \{\s*limit_req zone=km_relay burst=30 nodelay;\s*proxy_intercept_errors on;\s*error_page 400 403 404 405 413 429 500 502 503 504 = @km_relay_drop;\s*include \/etc\/nginx\/km\/proxy-relay\.conf;\s*\}/', $https) === 1);
     $mainForGate = $read('web-relay/app/main.py');
     check_bool('中継: 門番は nginx の網からだけ答え、Cookie(と IP)か識別子(と IP)のときだけ 204・札の口と health は通さない', str_contains($mainForGate, '@app.get("/gate")')
-        && str_contains($mainForGate, 'if not r.from_proxy(request):') && str_contains($mainForGate, 'if path in ("/auth", "/gate", "/health"):')
+        && str_contains($mainForGate, 'if not r.from_proxy(request):') && str_contains($mainForGate, 'if path in ("/auth", "/gate", "/health") or path.startswith("/tunnel"):')
         && str_contains($mainForGate, 'return self.ids.open(ident, self.client_ip(request)) is not None') && !str_contains($mainForGate, 'def to_start('));
     check_bool('中継: POST のフォームは GET の「中継しません」へ・項目の名前を外す', str_contains($read('web-relay/app/html_rewriter.py'), "            form[\"method\"] = \"get\"\n            for field in form.find_all(attrs={\"name\": True}):\n                del field[\"name\"]"));
     $proxy = (string) preg_replace('/^\s*#.*$/m', '', $read('nginx/km/proxy-relay.conf'));
@@ -5587,7 +5650,7 @@ function km_check_github_mirror(): void
     check_bool('人狼: compose が nginx に KM_JINRO_DOMAIN をいつも渡す(LAN と VPS)', str_contains($jCompose, '      KM_JINRO_DOMAIN: ${KM_JINRO_DOMAIN:-jinro.${KM_DOMAIN:-192.168.3.29}}')
         && str_contains(str_replace("\r", '', $read('compose.vps.yaml')), '      KM_JINRO_DOMAIN: ${KM_JINRO_DOMAIN:-jinro.${KM_DOMAIN}}'));
     check_bool('人狼: 検証機の自作証明書と本番の証明書の確かめに jinro.<ドメイン> がある', str_contains($read('scripts/host-local.sh'), '_ext="$_ext,DNS:jinro.$DOMAIN"')
-        && str_contains($read('scripts/host-local.sh'), 'webview.$_domain jinro.$_domain acsess.$_domain}') && str_contains($read('scripts/host-cert.sh'), '_jinro="${_jinro:-jinro.${_domain}}"'));
+        && str_contains($read('scripts/host-local.sh'), 'webview.$_domain jinro.$_domain acsess.$_domain tunnel.$_domain}') && str_contains($read('scripts/host-cert.sh'), '_jinro="${_jinro:-jinro.${_domain}}"'));
 
     // 段 16-5(Logto のアプリ・権限・ロール)。2026-11-16。本番は利用者が Console で作る(docs/21-jinro §1)
     km_check_heading('段 16-5: 人狼ゲームの Logto(アプリ・権限・ロール)');
