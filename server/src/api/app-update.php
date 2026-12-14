@@ -26,7 +26,8 @@ $slug = match ($flavor) {
     'admin' => 'apk_admin',
     default => null,
 };
-if ($slug === null) {
+// 管理画面からだけ配る種類(中継 VPN。2026-12-14)は、ここでは版も出さない(flavor の対応を後で足しても漏れないように)
+if ($slug === null || km_dist_admin_page_only($slug)) {
     respond(['success' => false, 'message' => 'flavor は visitor か admin です。'], 400);
 }
 

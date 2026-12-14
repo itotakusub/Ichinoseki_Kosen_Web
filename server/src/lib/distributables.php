@@ -57,6 +57,8 @@ const KM_DISTRIBUTABLES = [
         // 版番号(アプリの versionCode)を必須にする。アプリの自動更新が比べる(2026-10-05)
         'needsVersionCode' => true,
         'requiresAdmin' => false,
+        // 手の差し替えでも、パッケージ名が違えば断る(受け箱の KM_APK_INBOX_PACKAGES と同じ値。2026-12-14)
+        'package' => 'com.ito.kosenmap',
     ],
     /*
      * 管理用アプリ(2026-10-05、利用者の指示「自動アップデート」)。**ダウンロードには管理者のトークンが要る**
@@ -69,8 +71,96 @@ const KM_DISTRIBUTABLES = [
         'fallback' => null,
         'needsVersionCode' => true,
         'requiresAdmin' => true,
+        'package' => 'com.ito.kosenmap.admin',
+    ],
+    /*
+     * 中継 VPN(2026-12-14、段 40。利用者の指示「管理画面でダウンロードできるように・普通にダウンロードできないように」)。
+     * **`adminPageOnly` の種類は公開の口(api/download.php・api/app-update.php)が何も出さない**(管理者のトークンがあっても)。
+     * 取れるのは管理画面のログインの中の admin/dist-download.php だけ。受け箱(GitHub)は通らず、管理画面で手で上げる。
+     * 署名は高専マップ(apk)の今の実体と同じ鍵であることを確かめる(`sameSignerAs`)。
+     */
+    'apk_relayvpn' => [
+        'extensions' => ['apk'],
+        'downloadName' => 'KosenMap-RelayVPN.apk',
+        'maxBytes' => 50 * 1024 * 1024,
+        'fallback' => null,
+        'needsVersionCode' => true,
+        'requiresAdmin' => true,
+        'adminPageOnly' => true,
+        'package' => 'com.ito.kosenmap.relayvpn',
+        'sameSignerAs' => 'apk',
     ],
 ];
+
+/** 公開の口(api/download.php・api/app-update.php)から出さない種類か(2026-12-14)。 */
+function km_dist_admin_page_only(string $slug): bool
+{
+    return (KM_DISTRIBUTABLES[$slug]['adminPageOnly'] ?? false) === true;
+}
+
+/**
+ * APK のパッケージ名と署名の鍵が、種類の決まりに合うか(2026-12-14)。合えば null、合わなければ画面に出す理由。
+ * DB もファイルも触らない(読んだ値を渡す)ので、check.php から試せる。
+ *
+ * @param array $spec KM_DISTRIBUTABLES の 1 つ
+ * @param string|null $expectedSigner `sameSignerAs` の種類の今の実体の署名(無い・読めないなら null)
+ */
+function km_dist_apk_identity_problem(array $spec, ?string $package, ?string $signer, ?string $expectedSigner): ?string
+{
+    if (isset($spec['package']) && $package !== $spec['package']) {
+        return 'パッケージ名が違います(' . ($package ?? '読めない') . '。この枠は ' . $spec['package'] . ')。';
+    }
+    if (isset($spec['sameSignerAs'])) {
+        if ($expectedSigner === null) {
+            return '比べる相手(' . $spec['sameSignerAs'] . ')の APK が登録されていないか読めないので、署名の鍵を確かめられません。先にそちらを置いてください。';
+        }
+        if ($signer === null) {
+            return 'APK の署名を読めませんでした(リリース版を選んでください)。';
+        }
+        if (!hash_equals($expectedSigner, $signer)) {
+            return '署名の鍵が、' . $spec['sameSignerAs'] . ' の APK と違います(デバッグ版や別の鍵の APK は置けません)。';
+        }
+    }
+    return null;
+}
+
+/**
+ * 登録された実体を添付として送る(2026-12-14 に api/download.php から出した。admin/dist-download.php も使う)。
+ *
+ *   - 保存名が「こちらが採番した形」であることを、パスを組み立てる直前に確かめる
+ *   - 必ず添付として返す(octet-stream + attachment + nosniff)。ブラウザ内で開かせない
+ *   - ダウンロードの名前は種類ごとに決め打ち(上げたときの名前はヘッダーへ出さない)
+ *
+ * 送れないときは 404 を返して false。
+ */
+function km_dist_send(string $slug, array $row, string $logTag): bool
+{
+    $spec = KM_DISTRIBUTABLES[$slug] ?? null;
+    $storedName = (string) ($row['storedName'] ?? '');
+    $allowed = $spec === null ? '' : implode('|', $spec['extensions']);
+    if ($spec === null || preg_match('/^dist_[0-9a-f]{32}\.(' . $allowed . ')$/', $storedName) !== 1) {
+        error_log($logTag . ': 保存名の形式が不正です: ' . $storedName);
+        http_response_code(404);
+        echo 'not found';
+        return false;
+    }
+
+    $path = km_upload_dir() . '/' . $storedName;
+    if (!is_file($path)) {
+        error_log($logTag . ': 実体が見つかりません: ' . $path);
+        http_response_code(404);
+        echo 'not found';
+        return false;
+    }
+
+    header('Content-Type: application/octet-stream');
+    header('Content-Length: ' . filesize($path));
+    header('Content-Disposition: attachment; filename="' . $spec['downloadName'] . '"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    readfile($path);
+    return true;
+}
 
 /** 版番号の上限(Android の versionCode は 2100000000 まで)。 */
 const KM_DIST_MAX_VERSION_CODE = 2100000000;
@@ -249,6 +339,22 @@ function km_dist_store_file(PDO $pdo, string $slug, string $tmp, string $origina
         }
     } else {
         $versionCode = null;
+    }
+    if ($extension === 'apk' && (isset($spec['package']) || isset($spec['sameSignerAs']))) {
+        // パッケージ名と署名の鍵を照らす(2026-12-14。取り違え・別の鍵の APK を置かせない)
+        require_once __DIR__ . '/apk-version.php';
+        $expectedSigner = null;
+        if (isset($spec['sameSignerAs'])) {
+            $partner = km_dist_find($pdo, (string) $spec['sameSignerAs']);
+            $partnerName = (string) ($partner['storedName'] ?? '');
+            if (preg_match('/^dist_[0-9a-f]{32}\.apk$/', $partnerName) === 1 && is_file(km_upload_dir() . DIRECTORY_SEPARATOR . $partnerName)) {
+                $expectedSigner = km_apk_signer_sha256(km_upload_dir() . DIRECTORY_SEPARATOR . $partnerName);
+            }
+        }
+        $problem = km_dist_apk_identity_problem($spec, km_apk_package_name($tmp), isset($spec['sameSignerAs']) ? km_apk_signer_sha256($tmp) : null, $expectedSigner);
+        if ($problem !== null) {
+            throw new InvalidArgumentException($problem);
+        }
     }
     // 改ざん・途切れを端末が確かめるための SHA-256(置く前の一時ファイルで取る)
     $sha256 = hash_file('sha256', $tmp);

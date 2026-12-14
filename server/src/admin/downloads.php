@@ -312,6 +312,35 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </div>
                 </div>
                 <!--end::Card-->
+
+                <!--begin::Card 中継 VPN(2026-12-14、段 40。管理画面からだけ配る)-->
+                <div class="card mb-4" id="relayvpn">
+                  <div class="card-header">
+                    <h3 class="card-title" data-i18n="page.downloads.relayTitle">中継 VPN(Android。管理画面からだけ)</h3>
+                  </div>
+                  <div class="card-body">
+                    <p class="fs-7 text-body-secondary" data-i18n="page.downloads.relayHint">
+                      選んだアプリの通信を運営者のサーバー経由にする別のアプリです。公開ページ・公開の API・アプリの自動更新のどれからも取れず、ここからだけダウンロードできます。
+                      使えるのは「Web 中継」を許可した人だけで、高専マップの「Web 中継」の鍵マークとは同時に使えません。
+                      置けるのは、高専マップと同じ鍵で署名したリリース版だけです。
+                    </p>
+                    <?php if (isset($dist['apk_relayvpn'])): ?>
+                      <div class="d-grid gap-2 d-sm-flex mb-2">
+                        <a href="./dist-download.php?slug=apk_relayvpn" class="btn btn-primary">
+                          <i class="bi bi-download me-1" aria-hidden="true"></i>
+                          <span data-i18n="page.downloads.relayButton">中継 VPN の APK をダウンロード</span>
+                        </a>
+                      </div>
+                    <?php else: ?>
+                      <p class="fs-7 mb-2" data-i18n="page.downloads.relayNotReady">
+                        まだ置かれていません。PC の組み立ての台本(build-release.ps1 -RelayVpn)で作った APK を、下の欄から置いてください。
+                      </p>
+                    <?php endif; ?>
+                    <?php $renderCurrent($dist['apk_relayvpn'] ?? null); ?>
+                    <?php $renderUploadForm('apk_relayvpn', $dist['apk_relayvpn'] ?? null); ?>
+                  </div>
+                </div>
+                <!--end::Card-->
               </div>
             </div>
             <!--end::Row-->

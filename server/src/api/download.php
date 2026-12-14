@@ -38,6 +38,15 @@ if (!isset(KM_DISTRIBUTABLES[$slug])) {
 $spec = KM_DISTRIBUTABLES[$slug];
 
 /*
+ * 管理画面からだけ配る種類(中継 VPN。2026-12-14)は、ここからは**何も出さない**。
+ * トークンの確かめより前に断る(管理者のトークンがあっても出さない・「在るか」も見せない)。
+ */
+if (km_dist_admin_page_only($slug)) {
+    http_response_code(404);
+    exit('not found');
+}
+
+/*
  * 管理用アプリ(apk_admin。2026-10-05)は**管理者のトークンが要る**。
  * 管理アプリが自分の更新を取りに来るときだけ使う。断るときは JSON で返す(api_bootstrap の respond)。
  */
@@ -70,30 +79,8 @@ if ($row === null) {
     exit;
 }
 
-$storedName = (string) $row['storedName'];
-$allowed = implode('|', $spec['extensions']);
-if (preg_match('/^dist_[0-9a-f]{32}\.(' . $allowed . ')$/', $storedName) !== 1) {
-    error_log('api/download.php: 保存名の形式が不正です: ' . $storedName);
-    http_response_code(404);
-    exit('not found');
-}
-
-$path = __DIR__ . '/../uploads/' . $storedName;
-if (!is_file($path)) {
-    error_log('api/download.php: 実体が見つかりません: ' . $path);
-    http_response_code(404);
-    exit('not found');
-}
-
 /*
- * ダウンロード時のファイル名は**種類ごとに決め打ち**にする。利用者がアップロードしたときの
- * 名前をそのまま使うと、そこに入っていた文字がヘッダーへ出ていくことになる。
- * 元の名前は管理画面の表示にだけ使う。
+ * 保存名の形の確かめ・決め打ちのファイル名・添付で返すのは km_dist_send()(lib/distributables.php)。
+ * 利用者がアップロードしたときの名前はヘッダーへ出さない(管理画面の表示にだけ使う)。
  */
-header('Content-Type: application/octet-stream');
-header('Content-Length: ' . filesize($path));
-header('Content-Disposition: attachment; filename="' . $spec['downloadName'] . '"');
-header('X-Content-Type-Options: nosniff');
-header('Cache-Control: no-store');
-
-readfile($path);
+km_dist_send($slug, $row, 'api/download.php');

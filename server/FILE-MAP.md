@@ -156,6 +156,7 @@
 
 - **場所**: `app/src/main/java/com/ito/kosenmap/` に Kotlin がまとまっている。フレーバーは `visitor`(来場者)と `admin`(管理)。**直したら両方**組み立てる。
 - **組み立て**: `scripts/build-release.ps1` の 1 本(`-Push` で受け箱まで・`-DebugOnly`・`-CheckOnly`)。配布は `scripts/apk-push.ps1`。
+- **中継 VPN の配布**(段 40-5): `-RelayVpn` で作り、**管理画面からだけ**配る。種類は `src/lib/distributables.php` の `apk_relayvpn`(`adminPageOnly`。公開の `api/download.php`・`api/app-update.php` は出さない)・取る口は `src/admin/dist-download.php`・欄は `src/admin/downloads.php`。
 - **版**: versionCode は 1000000 + 版。
 - **主なファイル**:
   - `MainActivity.kt`(入口)・`MapCanvas.kt`(地図を描く)・`MapDataRepository.kt`(地図データ)

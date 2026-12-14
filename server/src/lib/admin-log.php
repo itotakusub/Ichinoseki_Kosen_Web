@@ -182,6 +182,7 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'form.delete' => 'が問い合わせを削除しました',
     'dist.update' => 'が配布ファイルを差し替えました',
     'dist.delete' => 'が配布ファイルの登録を取り消しました',
+    'dist.download' => 'が管理画面だけの配布ファイル(中継 VPN など)を落としました',
     // アプリの受け箱(2026-10-09。admin/apk-inbox.php)
     'apk.publish' => 'が受け箱のアプリを公開しました',
     'apk.cancel' => 'が受け箱のアプリを取り消しました',

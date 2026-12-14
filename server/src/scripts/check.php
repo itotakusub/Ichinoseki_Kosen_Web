@@ -4712,11 +4712,56 @@ function km_check_app_update(): void
     check_bool('管理用は管理者のトークンを確かめてから', strpos($api, 'logto_assert_permissions($principal, LOGTO_ADMIN_PERMISSIONS);') < strpos($api, 'km_dist_find('));
     check_bool('版番号と SHA-256 の無い登録は「更新なし」', str_contains($api, "respond(['success' => true, 'available' => false]);"));
     $download = $read('api/download.php');
-    check_bool('管理用の APK は管理者のトークンが無いと出さない', strpos($download, "(\$spec['requiresAdmin'] ?? false) === true") < strpos($download, 'readfile($path);')
+    check_bool('管理用の APK は管理者のトークンが無いと出さない', strpos($download, "(\$spec['requiresAdmin'] ?? false) === true") < strpos($download, 'km_dist_send(')
         && str_contains($download, 'logto_assert_permissions($principal, LOGTO_ADMIN_PERMISSIONS);'));
     $page = $read('admin/downloads.php');
     check_bool('管理画面に版番号の欄と管理用の枠', str_contains($page, 'name="version_code"') && str_contains($page, "\$renderUploadForm('apk_admin'"));
     check_bool('公開ページに管理用 APK の入口を出さない', !str_contains($read('index.php'), 'slug=apk_admin'));
+
+    /*
+     * 中継 VPN(2026-12-14、段 40)。利用者の指示「管理画面でダウンロードできるように・普通にダウンロードできないように」。
+     */
+    km_check_heading('app-update: 中継 VPN は管理画面からだけ');
+    $relay = KM_DISTRIBUTABLES['apk_relayvpn'] ?? [];
+    check_bool('中継 VPN の枠: 管理画面だけ・パッケージ名・署名は高専マップと同じ鍵', km_dist_admin_page_only('apk_relayvpn') && !km_dist_admin_page_only('apk') && !km_dist_admin_page_only('apk_admin')
+        && ($relay['package'] ?? '') === 'com.ito.kosenmap.relayvpn' && ($relay['sameSignerAs'] ?? '') === 'apk' && ($relay['requiresAdmin'] ?? false) === true);
+    check_bool('一般用・管理用の枠のパッケージ名は受け箱と同じ', (KM_DISTRIBUTABLES['apk']['package'] ?? '') === 'com.ito.kosenmap' && (KM_DISTRIBUTABLES['apk_admin']['package'] ?? '') === 'com.ito.kosenmap.admin'
+        && str_contains($read('lib/apk-inbox.php'), "'apk' => 'com.ito.kosenmap',") && str_contains($read('lib/apk-inbox.php'), "'apk_admin' => 'com.ito.kosenmap.admin',"));
+    $dlAdminOnly = strpos($download, 'if (km_dist_admin_page_only($slug)) {');
+    check_bool('公開の口(api/download.php)は管理画面だけの種類を、トークンの確かめと DB より前に 404', $dlAdminOnly !== false
+        && $dlAdminOnly < strpos($download, "(\$spec['requiresAdmin'] ?? false) === true") && $dlAdminOnly < strpos($download, 'km_dist_find('));
+    check_bool('アプリの更新の口(api/app-update.php)も管理画面だけの種類を断る', strpos($api, '|| km_dist_admin_page_only($slug)') !== false
+        && strpos($api, '|| km_dist_admin_page_only($slug)') < strpos($api, 'km_dist_find('));
+    $adminDl = $read('admin/dist-download.php');
+    check_bool('管理画面の口(admin/dist-download.php)は guard を通り、管理画面だけの種類だけを出す', str_contains($adminDl, "require __DIR__ . '/_inc/guard.php';")
+        && strpos($adminDl, "require __DIR__ . '/_inc/guard.php';") < strpos($adminDl, '$_GET[')
+        && str_contains($adminDl, '!km_dist_admin_page_only($slug)') && str_contains($adminDl, "km_admin_log_record('content', 'dist.download', \$slug);")
+        && strpos($adminDl, 'km_admin_log_record(') < strrpos($adminDl, 'km_dist_send($slug'));
+    check_bool('送り出しは 1 か所(保存名の形・決め打ちの名前・添付)', str_contains($lib, "preg_match('/^dist_[0-9a-f]{32}\\.(' . \$allowed . ')\$/', \$storedName)")
+        && str_contains($lib, "header('Content-Disposition: attachment; filename=\"' . \$spec['downloadName'] . '\"');") && !str_contains($download, 'readfile('));
+    check_bool('管理画面に中継 VPN の枠(ダウンロードは管理画面の口から)', str_contains($page, './dist-download.php?slug=apk_relayvpn') && str_contains($page, "\$renderUploadForm('apk_relayvpn'")
+        && !str_contains($page, '/api/download.php?slug=apk_relayvpn'));
+    $publicFiles = [$read('index.php'), $read('api/download.php'), $read('api/app-update.php')];
+    check_bool('公開ページと公開の口に中継 VPN の入口を書かない', array_filter($publicFiles, static fn (string $s): bool => str_contains($s, 'slug=apk_relayvpn') || str_contains($s, "'apk_relayvpn'")) === []);
+    $ja = $read('admin/assets/i18n/ja.js');
+    $en = $read('admin/assets/i18n/en.js');
+    check_bool('中継 VPN の枠の文は ja・en の両方', array_filter(['relayTitle', 'relayHint', 'relayButton', 'relayNotReady'], static fn (string $k): bool => !str_contains($ja, '"page.downloads.' . $k . '"') || !str_contains($en, '"page.downloads.' . $k . '"')) === []);
+    check_bool('監査ログの文言(dist.download)', str_contains($read('lib/admin-log.php'), "'dist.download' =>"));
+
+    $relaySpec = KM_DISTRIBUTABLES['apk_relayvpn'];
+    $cert = str_repeat('a', 64);
+    $idCases = [
+        '正しい' => km_dist_apk_identity_problem($relaySpec, 'com.ito.kosenmap.relayvpn', $cert, $cert) === null,
+        'パッケージ違い' => str_contains((string) km_dist_apk_identity_problem($relaySpec, 'com.ito.kosenmap', $cert, $cert), 'パッケージ名が違います'),
+        'パッケージを読めない' => km_dist_apk_identity_problem($relaySpec, null, $cert, $cert) !== null,
+        '別の鍵' => str_contains((string) km_dist_apk_identity_problem($relaySpec, 'com.ito.kosenmap.relayvpn', str_repeat('b', 64), $cert), '署名の鍵が'),
+        '署名を読めない' => km_dist_apk_identity_problem($relaySpec, 'com.ito.kosenmap.relayvpn', null, $cert) !== null,
+        '比べる相手が無い' => str_contains((string) km_dist_apk_identity_problem($relaySpec, 'com.ito.kosenmap.relayvpn', $cert, null), '比べる相手'),
+        '一般用は署名を比べない' => km_dist_apk_identity_problem(KM_DISTRIBUTABLES['apk'], 'com.ito.kosenmap', null, null) === null,
+        '一般用の枠に管理用' => km_dist_apk_identity_problem(KM_DISTRIBUTABLES['apk'], 'com.ito.kosenmap.admin', null, null) !== null,
+    ];
+    check_bool('APK のパッケージ名と署名の照らし(8 通り)', !in_array(false, $idCases, true), json_encode(array_keys(array_filter($idCases, static fn (bool $ok): bool => !$ok)), JSON_UNESCAPED_UNICODE));
+    check_bool('照らしは置く前(SHA-256 を取る前)', strpos($lib, '$problem = km_dist_apk_identity_problem(') !== false && strpos($lib, '$problem = km_dist_apk_identity_problem(') < strpos($lib, "hash_file('sha256', \$tmp)"));
 }
 
 /**
