@@ -117,6 +117,12 @@
 
 ## 記録 2026 年 11 月(新しい順)
 
+### 2026-12-14 — 証明書の取り直しで名前が落ちるのを防ぐ(手元で済み・次の配備で載る)
+
+- きっかけ: 段 40 で `tunnel.ito4.jp` を足したとき、`issue` の `--also` に `acsess.ito4.jp` が抜け、証明書から消えて Web 中継が Cloudflare の 526 になった。`issue` は `--cert-name` で置き換えるので、抜けた名前は黙って消えていた。
+- `scripts/host-cert.sh`: `issue` の最初(「== 0.」。DNS の確かめと発行より前)に、今の証明書(置き場 `--domain`)の名前と今回の一覧を比べ、抜けがあれば名前を並べて止める(終了 1)。全部残すときの引数も出す。意図して外すのは `--drop 名前`(何度でも。形と `--also` との重なりは 2 で断る)。大文字と小文字は同じ扱い・初めて取る置き場は見ない・今の証明書を読めなければ止める・`--dry-run` でも止める。`--help` の範囲を頭書きの終わり(42 行目)に直した。
+- 確かめ: この PC の Docker の `kosenmap-local-web-relay` の像(/bin/sh は dash)で、網を切り、偽の `docker` で今の証明書の一覧を返して 12 件すべて通過(試験の台本は scratchpad。本番では動かしていない)。check.php に 2 件(守りが発行より前にある・`--help` の範囲)を足し、**4147 件すべて通過・exit 0**。
+- 説明: docs/14 のオプションの表(`--also` に「全部並べる」・`--drop` の行)・docs/22 §3 の 4 と §1-2(配備を証明書より先にすると守りが効き、restart も要らない)。
 ### 2026-12-14 — 段 40: 中継 VPN を別のアプリに(手元で済み・配備待ち・#176)
 
 - 利用者:「VPN の機能を別のアプリとして分離して。管理アプリのアプリ内ブラウザではなく、別のアプリのアプリ内ブラウザ」。選択: 通り道は新しい灰の名前・選んだアプリだけ・アプリで Logto・高専マップの形だけ VPN は残す。
@@ -125,6 +131,8 @@
 - **40-2 アプリ** `Test/relayvpn/`(「高専マップ 中継 VPN」・`com.ito.kosenmap.relayvpn`・同じ署名の鍵・版は `relayvpn/version.properties`): Logto(profile だけ・平文に落とさない)・通すアプリの一覧・札 → 交換 → 接続ごとの WebSocket(OkHttp)・札の取り直しは残り 2 分・プロキシはつないできたアプリを確かめる。`SecureTokenStorage.kt` と `HttpLimits.kt` は `Test/shared/` に移して両方が取り込む。`build-release.ps1` は試験にいつも中継 VPN を含め、`-RelayVpn` でそのリリース版だけ作る(受け箱へは送らない)。
 - **40-3**: 高専マップの説明の窓に「高専マップ 中継 VPN も切れる」。
 - 確かめ: check.php **4145 件すべて通過・exit 0**・web-relay の pytest 173 件(通り道 39 件。PHP と Python の札の固定値の突き合わせを含む)・本物の uvicorn + wsproto で札の交換・256KB の往復・札なしの 403・Android の単体試験 1153 + 1153 + 9 件・中継 VPN のリリース版 1(1.8 MB)。
+- 続き(同日): 高専マップの**版 124**(説明の文と `shared/` への移動)を受け箱へ(試験 1153 + 1153 + 9 件・失敗 0)。GitHub の控えの写しの台本(Android の `sync-from-app.ps1`・Full の `sync-full-mirror.ps1`)が `relayvpn/` と `shared/` を写すように直し、3 つとも送った。秘密の検査に通り道の試験の IP(example.com の番地)が当たったので 8.8.8.8 に替えた(pytest 173 件)。
+- **配備の途中で見つけたこと(同日・外と本番を読むだけで確かめた)**: DNS(灰)と証明書の `tunnel` は入ったが、(1) 配備が既定の `deploy`(ファイルを置くだけ)で、reverse-proxy・web・web-relay が作り直されていない → `KM_TUNNEL_DOMAIN` が渡らず、`tunnel.ito4.jp` は地図の本体に落ちる(`/tunnel/auth` は Apache の 404)・web-relay に wsproto が無い。(2) 証明書を取り直したときに **`acsess.ito4.jp` が名前から落ち、Web 中継が Cloudflare の 526**(地図は 200)。手順の書き方(「今の issue の行に足して」)が曖昧だったので、docs/22 §1-2・§3 を全部の名前を並べたコマンドと `-Action up` の注意に直した。利用者に、全部の名前で issue し直す → `-Action up` を頼んだ。
 - **残り**: 利用者が Cloudflare に `tunnel` の A レコード(**灰**)→ `deploy-to-host.ps1 -Backup -Yes -Action up` → 証明書に `--also tunnel.ito4.jp` → `-Action restart -Services reverse-proxy` → Logto Console の高専マップのネイティブアプリに戻り先 `com.ito.kosenmap.relayvpn.auth://com.ito.kosenmap.relayvpn/callback`(Redirect と Post sign-out の両方)→ LDPlayer / Pixel で、選んだアプリの出口の IP が VPS に変わるか。
 ### 2026-12-14 — 段 39: Android のアプリの中の Web 中継(配備・LDPlayer で確かめ・版 123 を受け箱へ・#175)
 

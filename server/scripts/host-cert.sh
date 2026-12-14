@@ -5,10 +5,13 @@
 #   ./host-cert.sh status                  残り日数と、nginx が**実際に出している**証明書(読むだけ)
 #   ./host-cert.sh renew                   期限が近ければ更新し、更新されたら nginx に読み込ませる
 #   ./host-cert.sh renew --dry-run         試験用の発行元で手順だけ通す(本物の証明書は変えない)
-#   ./host-cert.sh issue --domain D --email E [--www] [--also NAME]… [--dry-run]
+#   ./host-cert.sh issue --domain D --email E [--www] [--also NAME]… [--drop NAME]… [--dry-run]
 #                                          新しいドメインの証明書を取る(ドメインを変えるとき)
 #                                          --also は同じ証明書に足す名前(管理画面を別オリジンにするときの
 #                                          管理用のホスト名など。何度でも書ける。証明書の名前は D のまま)
+#                                          **今の証明書(置き場 D)にある名前は、全部 --also に並べる。**
+#                                          1 つでも抜けていると発行の前に止まる(2026-12-14 に acsess.ito4.jp が
+#                                          抜けて Web 中継が Cloudflare の 526 になった)。意図して外すなら --drop NAME
 #   ./host-cert.sh fix-conf [--dry-run]    更新の設定(renewal/*.conf)を webroot に揃える
 #
 #   cron(host-updates-setup.sh が仕込む):
@@ -48,6 +51,7 @@ DOMAIN=""
 EMAIL=""
 WWW=0
 ALSO=""
+DROP=""
 DRY=0
 
 # 残りがこれを切ったら注意、さらにこれを切ったら失敗(= cron からメールが届く)。
@@ -68,9 +72,10 @@ while [ $# -gt 0 ]; do
     --email) EMAIL="$2"; shift 2 ;;
     --www) WWW=1; shift ;;
     --also) ALSO="$ALSO $2"; shift 2 ;;
+    --drop) DROP="$DROP $2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     status|renew|issue|fix-conf) CMD="$1"; shift ;;
-    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
     *) echo "知らない引数: $1" >&2; exit 2 ;;
   esac
 done
@@ -355,6 +360,83 @@ is_cloudflare_ip() {
 # ---------------------------------------------------------------------------
 # issue
 # ---------------------------------------------------------------------------
+lower() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# 今の証明書(置き場 $DOMAIN)にあって、今回の名前の一覧($@)に無い名前を探し、あれば止める。
+# --cert-name で置き換えるので、抜けた名前は黙って証明書から消える(2026-12-14 に acsess.ito4.jp が
+# 抜けて、Web 中継が Cloudflare の 526 になった)。意図して外す名前は --drop で渡す。初めて取る置き場は見ない
+check_dropped_names() {
+  if ! _lines="$(cert_list)"; then
+    echo "★ 今の証明書を読めないので、名前が抜けていないかを確かめられません(certbot のコンテナ / letsencrypt ボリュームを確かめてください)"
+    return 1
+  fi
+  _cur=""
+  while IFS='|' read -r _name _end _san _fp _auth; do
+    if [ "$_name" = "$DOMAIN" ]; then
+      _cur="$_san"
+    fi
+  done <<EOF
+$_lines
+EOF
+  if [ -z "$_cur" ]; then
+    return 0
+  fi
+
+  _lost=""
+  while IFS= read -r _entry; do
+    case "$_entry" in
+      DNS:*) ;;
+      *) continue ;;
+    esac
+    _n="$(lower "${_entry#DNS:}")"
+    _keep=0
+    for _want in "$@"; do
+      if [ "$(lower "$_want")" = "$_n" ]; then
+        _keep=1
+      fi
+    done
+    for _d in $DROP; do
+      if [ "$(lower "$_d")" = "$_n" ]; then
+        _keep=1
+        echo "  外します(--drop): $_n"
+      fi
+    done
+    if [ "$_keep" -eq 0 ]; then
+      _lost="$_lost $_n"
+    fi
+  done <<EOF
+$(printf '%s' "$_cur" | tr ',' '\n')
+EOF
+
+  if [ -z "$_lost" ]; then
+    echo "  今の証明書の名前は全部残ります(${_cur})"
+    return 0
+  fi
+  echo "★ 今の証明書($DOMAIN)にある次の名前が、今回の一覧にありません。このまま取り直すと証明書から消え、"
+  echo "  その名前のサイトは名前の不一致で開けなくなります(Cloudflare の橙の名前なら 526):"
+  for _n in $_lost; do
+    echo "    $_n"
+  done
+  _keep_args="--domain $DOMAIN"
+  _first=1
+  for _want in "$@"; do
+    if [ "$_first" -eq 1 ]; then
+      _first=0
+      continue
+    fi
+    _keep_args="$_keep_args --also $_want"
+  done
+  for _n in $_lost; do
+    _keep_args="$_keep_args --also $_n"
+  done
+  echo "  残すなら(これが今の名前と今回足す名前の全部です):"
+  echo "    sh ./scripts/host-cert.sh issue $_keep_args --email <メール>"
+  echo "  意図して外すなら、外す名前ごとに --drop <名前> を足してください。何も変えていません。"
+  return 1
+}
+
 do_issue() {
   if [ -z "$DOMAIN" ] || [ -z "$EMAIL" ]; then
     echo "--domain と --email が要ります(email は期限切れの警告を Let's Encrypt から受け取る宛先)" >&2
@@ -376,6 +458,23 @@ do_issue() {
     fi
     set -- "$@" "$_extra"
   done
+  for _d in $DROP; do
+    if ! printf '%s' "$_d" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'; then
+      echo "--drop の値がドメインの形ではありません: $_d" >&2
+      return 2
+    fi
+    for _want in "$@"; do
+      if [ "$(lower "$_want")" = "$(lower "$_d")" ]; then
+        echo "--drop の名前が今回の一覧(--domain / --www / --also)にもあります: $_d" >&2
+        return 2
+      fi
+    done
+  done
+
+  echo "== 0. 今の証明書の名前が全部残るか(抜けると黙って消えるため)"
+  if ! check_dropped_names "$@"; then
+    return 1
+  fi
 
   echo "== 1. DNS がこのホストを指しているか(Cloudflare の橙の名前は Cloudflare の番地でよい)"
   _mine="$(hostname -I 2>/dev/null || true)"

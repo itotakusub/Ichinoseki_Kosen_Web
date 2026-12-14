@@ -7515,6 +7515,18 @@ function km_check_hardening(): void
     check_bool('VPS: 管理用の URL は KM_ADMIN_DOMAIN から導く(無ければ KM_DOMAIN)', str_contains($vpsProxy, 'KM_ADMIN_URL: ${KM_ADMIN_URL:-https://${KM_ADMIN_DOMAIN:-${KM_DOMAIN}}}') && str_contains($vpsWeb, 'ADMIN_URL: ${ADMIN_URL:-https://${KM_ADMIN_DOMAIN:-${KM_DOMAIN}}}'));
     check_bool('logto-client.php の戻り先は要求のホストで選ぶ', str_contains((string) file_get_contents($src . '/logto-client.php'), '$appUrl = km_site_request_origin();'));
     check_bool('host-cert.sh で管理用の名前を証明書に足せる', str_contains($file('scripts/host-cert.sh'), '--also) ALSO="$ALSO $2"; shift 2 ;;'));
+    // 2026-12-14: issue は --cert-name で置き換えるので、--also に書き漏らした名前は黙って証明書から消える
+    // (tunnel を足したとき acsess.ito4.jp が抜け、Web 中継が Cloudflare の 526 になった)。今の名前と比べて、発行の前に止める
+    $certSh = str_replace("\r", '', $file('scripts/host-cert.sh'));
+    $issueAt = strpos($certSh, "\ndo_issue() {");
+    $issueBody = $issueAt !== false ? substr($certSh, $issueAt, (int) strpos($certSh, "\n}\n", $issueAt) - $issueAt) : '';
+    $guardAt = strpos($issueBody, 'if ! check_dropped_names "$@"; then');
+    check_bool('host-cert.sh の issue は今の証明書の名前が抜けたら発行の前に止まる(意図して外すのは --drop・初回は見ない・読めなければ止まる)', str_contains($certSh, '--drop) DROP="$DROP $2"; shift 2 ;;')
+        && str_contains($certSh, "\ncheck_dropped_names() {") && str_contains($certSh, 'if [ -z "$_cur" ]; then') && str_contains($certSh, '★ 今の証明書を読めないので')
+        && $guardAt !== false && $guardAt < (int) strpos($issueBody, '== 1. DNS') && $guardAt < (int) strpos($issueBody, 'certbot_exec certonly'));
+    $certLines = explode("\n", $certSh);
+    check_bool('host-cert.sh の --help は頭書きの終わりまで出す(sed の範囲の最後の行がコメントで、次が空行)', preg_match("/-h\\|--help\\) sed -n '2,(\\d+)p'/", $certSh, $helpEnd) === 1
+        && str_starts_with($certLines[(int) $helpEnd[1] - 1] ?? '', '#') && ($certLines[(int) $helpEnd[1]] ?? 'x') === '');
 
     /*
      * ## ローカル環境(KM_ENV=local)
