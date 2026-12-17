@@ -48,9 +48,10 @@ check('分からない', '自動: 天気が分かりません', weather.autoText
 check('英語', 'Auto: rain expected (60%) · JMA', weather.autoText(rainy, 'en'));
 
 const day = { date: '2026-11-06', kind: 'rain', telop: '曇一時雨', telopEn: 'CLOUDY, OCCASIONAL SCATTERED SHOWERS', pop: 50, min: 10, max: 18 };
-check('予定の見出しの天気', '☂ 曇一時雨・降水 50%・18℃/10℃', weather.dayText(day, 'ja'));
-check('気温の無い日', '☁ 曇・降水 40%', weather.dayText({ kind: 'cloudy', telop: '曇', pop: 40, min: null, max: null }, 'ja'));
-check('英語の見出し', '☂ Cloudy, occasional scattered showers · 50% rain · 18°C/10°C', weather.dayText(day, 'en'));
+check('予定の見出しの天気', '曇一時雨・降水 50%・18℃/10℃', weather.dayText(day, 'ja'));
+check('気温の無い日', '曇・降水 40%', weather.dayText({ kind: 'cloudy', telop: '曇', pop: 40, min: null, max: null }, 'ja'));
+check('英語の見出し', 'Cloudy, occasional scattered showers · 50% rain · 18°C/10°C', weather.dayText(day, 'en'));
+check('見出しの絵(分からない種類は雲)', ['umbrella', 'wb_sunny', 'ac_unit', 'cloud', 'cloud'], [weather.dayIcon(day), weather.dayIcon({ kind: 'sunny' }), weather.dayIcon({ kind: 'snow' }), weather.dayIcon({ kind: 'x' }), weather.dayIcon(null)]);
 check('日付で当てる(時刻付きでも)', day, weather.dayOf({ days: [day] }, '2026-11-06 10:00:00'));
 check('予報の無い日は null', null, weather.dayOf({ days: [day] }, '2026-12-24'));
 

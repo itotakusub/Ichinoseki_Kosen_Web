@@ -89,7 +89,7 @@
                     + '<b>' + (item.soldOut ? '売り切れ' : escapeHtml(item.price)) + '</b></li>';
             }).join('') + '</ul>';
             return '<div class="km-stall" aria-label="屋台の今">'
-                + '<div class="km-stall-head"><span>🍽 ' + escapeHtml(v.name) + '</span>'
+                + '<div class="km-stall-head"><span>' + root.kmIconHtml('restaurant') + ' ' + escapeHtml(v.name) + '</span>'
                 + (v.wait ? '<b class="km-stall-wait is-' + v.waitLevel + '">' + escapeHtml(v.wait) + '</b>' : '') + '</div>'
                 + menu
                 + (v.note ? '<p class="km-stall-note">' + escapeHtml(v.note) + '</p>' : '')

@@ -149,20 +149,20 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <td class="text-nowrap small"><?= km_e(date('Y-m-d H:i', $row['createdAtEpoch'])) ?></td>
                           <td class="text-end text-nowrap">
                             <?php if ($row['status'] === 'pending' && $enabled): ?>
-                              <form method="post" class="d-inline km-staff-form" data-km-confirm="page.staffRequests.confirmApprove">
+                              <form method="post" class="d-inline" data-km-confirm="この人を教職員として承認しますか?教職員氏名と閲覧不可の地点が見えるようになります。" data-km-confirm-i18n="page.staffRequests.confirmApprove">
                                 <?= km_csrf_field() ?>
                                 <input type="hidden" name="action" value="approve">
                                 <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
                                 <button type="submit" class="btn btn-sm btn-success" data-i18n="page.staffRequests.approve">承認</button>
                               </form>
-                              <form method="post" class="d-inline km-staff-form" data-km-confirm="page.staffRequests.confirmReject">
+                              <form method="post" class="d-inline" data-km-confirm="この申請を却下しますか?" data-km-confirm-i18n="page.staffRequests.confirmReject">
                                 <?= km_csrf_field() ?>
                                 <input type="hidden" name="action" value="reject">
                                 <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
                                 <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.staffRequests.reject">却下</button>
                               </form>
                             <?php elseif ($row['status'] === 'approved' && $enabled): ?>
-                              <form method="post" class="d-inline km-staff-form" data-km-confirm="page.staffRequests.confirmRevoke">
+                              <form method="post" class="d-inline" data-km-confirm="この人の教職員の権限を取り消しますか?(発行済みの権限は最長 1 時間残ります)" data-km-confirm-i18n="page.staffRequests.confirmRevoke">
                                 <?= km_csrf_field() ?>
                                 <input type="hidden" name="action" value="revoke">
                                 <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
@@ -180,17 +180,5 @@ require __DIR__ . '/_inc/partials/page-header.php';
           </div>
         </div>
 
-        <script<?= km_csp_nonce_attr() ?>>
-          (() => {
-            document.querySelectorAll('.km-staff-form').forEach((form) => {
-              form.addEventListener('submit', (event) => {
-                const key = form.dataset.kmConfirm || '';
-                const text = window.KmI18n ? window.KmI18n.t(key) : '実行しますか?';
-                if (!window.confirm(text)) {
-                  event.preventDefault();
-                }
-              });
-            });
-          })();
-        </script>
+        <?php // 確かめの窓はフォームの data-km-confirm(共通の受け手。_inc/partials/scripts.php) ?>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

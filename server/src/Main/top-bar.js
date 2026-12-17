@@ -133,7 +133,7 @@
         fullscreenButton.title = label;
         fullscreenButton.setAttribute('aria-label', label);
         fullscreenButton.setAttribute('aria-pressed', on ? 'true' : 'false');
-        fullscreenButton.textContent = on ? '⤡' : '⛶';
+        fullscreenButton.replaceChildren(window.kmIcon(on ? 'fullscreen_exit' : 'fullscreen'));
     }
 
     function toggleFullscreen() {

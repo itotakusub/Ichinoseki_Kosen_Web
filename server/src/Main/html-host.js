@@ -938,7 +938,7 @@
 
     function shareMeta(share) {
         const expires = share.expiresAt ? formatTime(share.expiresAt) + ' まで' : '止めるまで';
-        return (share.hasPassword ? '🔒 パスワードあり' : 'パスワードなし') + '・' + expires + '・開かれた回数 ' + share.opened;
+        return (share.hasPassword ? 'パスワードあり' : 'パスワードなし') + '・' + expires + '・開かれた回数 ' + share.opened;
     }
 
     function copyText(input, buttonEl) {
@@ -985,7 +985,8 @@
             url.addEventListener('focus', function () { url.select(); });
             const meta = document.createElement('span');
             meta.className = 'km-html-item-meta';
-            meta.textContent = shareMeta(share);
+            if (share.hasPassword) window.kmIconText(meta, 'lock', shareMeta(share));
+            else meta.textContent = shareMeta(share);
             const actions = document.createElement('div');
             actions.className = 'km-html-item-actions';
             const copy = button('コピー', 'km-doc-button', function () { copyText(url, copy); });

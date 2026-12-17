@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
          * 氏名とメモは先生が許可した地点だけ(lib/node-visibility.php)。入力欄は出さない。
          */
         if (meta.namesUnlocked) {
-            showStatus('教職員氏名', '✅ 教職員としてサインインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。');
+            showStatus('教職員氏名', '教職員としてサインインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。', 'check_circle');
             return;
         }
 
@@ -131,7 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
      * 'unsafe-inline' を外したため属性は適用されず、**文字だけが裸で出ていた**。
      * 見た目は Main/styles.css の .km-unlock-* に置いてある(解除フォームと共通)。
      */
-    function showStatus(heading, text) {
+    function showStatus(heading, text, icon) {
         unlockSection.innerHTML = '';
 
         const title = document.createElement('h4');
@@ -140,7 +140,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const body = document.createElement('p');
         body.className = 'km-unlock-description';
-        body.textContent = text;
+        if (icon) window.kmIconText(body, icon, text);
+        else body.textContent = text;
 
         unlockSection.appendChild(title);
         unlockSection.appendChild(body);

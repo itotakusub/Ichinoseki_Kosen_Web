@@ -52,6 +52,7 @@
 | 地点の印・札の大きさと拡大の範囲(アプリと同じ数を端末の実の画素で。段 8-1) | `src/Main/map-style.js` の `APP_PX`・`px()`・`scaleForZoom`/`zoomForScale`・`MIN_SCALE`/`MAX_SCALE`、印は `app.js` の `nodeBox`・`nodeIconHtml`、札は `styles.css` の `.km-label`(`--km-dp`)。元の数は Test の `GeneralMapNodeRenderer.kt`・`LabelLayout.kt`・`MapTransformState.kt` |
 | 左の引き出し(場所の詳細・一覧) | `src/Main/km-sheet.js` |
 | 「ダウンロード・設定」パネル | `src/Main/panel.js` |
+| アイコン(段 42) | 絵は `src/Main/icons.svg`(Material Icons)。JS は `src/Main/icons.js` の `kmIcon`・`kmIconText`・`kmIconHtml`、PHP は `lib/assets.php` の `km_icon` |
 | 英語 | `src/Main/i18n.js`・英語の名前は `lib/english-names.php`(表 `km_english_names`) |
 | 名前の札の置き方 | `src/Main/label-layout.js`・`app.js` の `declutterLabels` |
 | 見た目(色・大きさ・スマホ幅) | `src/Main/styles.css` |

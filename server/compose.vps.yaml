@@ -328,7 +328,7 @@ services:
     # タグ latest(2026-11-06 に付けた。それまでは v5.7.0 の digest だけで、update-containers.ps1 が上げられなかった)。
     # 2026-12-06 に版のタグ v5.10.0 へ(digest は latest のときと同じ = 中身は変えていない)。glances の latest が
     # メジャー版ごと入れ替わって起動しなくなったため。次の v5.x は update-containers.ps1 の 2 が GitHub の公開版から探して当てる
-    image: certbot/certbot:v5.11.0@sha256:4f127fb6dd85678252f90895a50ff724508d0623f159c8c846fb4203a012b430
+    image: certbot/certbot:v5.12.0@sha256:dcbbd3a80e18b7f36b2c901ccacf48902a6403feab191f8cc9807a106bd0b52c
     container_name: km-certbot
     restart: unless-stopped
     # 上限の考え方は compose.yaml の services: の注記(2026-09-14)

@@ -964,7 +964,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         onFloor.forEach((point) => {
             const label = streetViewLabel(point);
             const marker = L.marker([Number(point.y), Number(point.x)], {
-                icon: L.divIcon({ className: 'km-sv-point', html: '<span class="km-sv-point-icon" aria-hidden="true">🔭</span>', iconSize: [30, 30], iconAnchor: [15, 15] }),
+                icon: L.divIcon({ className: 'km-sv-point', html: '<span class="km-sv-point-icon">' + window.kmIconHtml('360') + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] }),
                 title: label + '(360° 写真)',
                 alt: label,
                 keyboard: true,
@@ -1092,9 +1092,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 臨時の地点の番号 -> マーカー。「予定」の一覧から開くため(2026-10-23。公開の地図は部屋のマーカーと一緒に作る)
     const poiMarkers = new Map();
 
+    /** 臨時の地点の種類の絵(Main/icons.svg の名前。ジャンルの KM_GENRE_CHIPS と同じ絵) */
     const KM_POI_ICONS = {
-        food: '🍢', exhibit: '🎨', experience: '🧪', rest: '🪑', reception: '📋',
-        firstaid: '🚑', toilet: '🚻', stage: '🎤', other: '📍',
+        food: 'restaurant', exhibit: 'palette', experience: 'science', rest: 'chair', reception: 'assignment',
+        firstaid: 'medical_services', toilet: 'wc', stage: 'mic', other: 'place',
     };
 
     /** 臨時の地点の種類の言葉(Website の値。lib/map-events.php の KM_MAP_EVENT_POI_CATEGORIES) */
@@ -1223,7 +1224,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // ツールチップは html: true で描くので、DB 由来の文字列は必ずエスケープする
         // 企画の地点はイベント中、一時地点と同じく番号のポスターの見出しを出す(2026-10-23)
         const project = projectDisplayFor(id, node);
-        let tooltipContent = (hasPoster ? '<span class="km-label-poster" aria-hidden="true">🖼️</span>' : '')
+        let tooltipContent = (hasPoster ? '<span class="km-label-poster">' + window.kmIconHtml('image') + '</span>' : '')
             /*
              * **札はすべて 7 文字以上なら「6 文字 + …」**(2026-10-24、利用者の指示「すべてのノードを 6 文字で…にする」)。
              * それまではポスターの見出しと一時地点だけを縮めていた。詳細・検索の候補・案内の帯は縮めない(読む所)
@@ -1346,7 +1347,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const typeAllowsLabel = setting.label === null ? tuning.labelMode !== 'icon_only' : setting.label;
         if (shown.name.trim() !== '' && typeAllowsLabel) {
-            marker.bindTooltip((hasPoster ? '<span class="km-label-poster" aria-hidden="true">🖼️</span>' : '')
+            marker.bindTooltip((hasPoster ? '<span class="km-label-poster">' + window.kmIconHtml('image') + '</span>' : '')
                 + labelNameHtml(shown.name, Boolean(poi.nameJa) && shown.name === poi.name), {
                 permanent: true,
                 direction: 'top',
@@ -1677,7 +1678,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 写真は押してから取る(Main/panorama-viewer.js)
         const panoCount = Array.isArray(node.panoramas) ? node.panoramas.length : 0;
         const pano = panoCount > 0 && window.KmPanorama
-            ? `<button type="button" class="popup-btn secondary km-detail-pano" data-km-pano="${escapeHtml(id)}">🔭 360° 写真</button>`
+            ? `<button type="button" class="popup-btn secondary km-detail-pano" data-km-pano="${escapeHtml(id)}">${window.kmIconHtml('360')} 360° 写真</button>`
             : '';
 
         // ブックマーク(2026-10-23。Main/user-history.js が押したときと開いたときの状態を受け持つ)
@@ -1775,7 +1776,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return `<div class="km-poster-list" aria-label="ポスター">${list.map(function (poster) {
             const focused = Number(poster.id) === focusPosterId;
             const link = poster.linkUrl && /^https?:\/\//i.test(poster.linkUrl)
-                ? `<a class="km-poster-link" href="${escapeHtml(poster.linkUrl)}" target="_blank" rel="noopener noreferrer" data-km-poster-link="${Number(poster.id)}">🌐 外のサイトで見る ↗</a>`
+                ? `<a class="km-poster-link" href="${escapeHtml(poster.linkUrl)}" target="_blank" rel="noopener noreferrer" data-km-poster-link="${Number(poster.id)}">${window.kmIconHtml('language')} 外のサイトで見る ↗</a>`
                 : '';
             return `<figure class="km-poster${focused ? ' is-focused' : ''}">
                 <button type="button" class="km-poster-thumb" data-km-poster-view="${escapeHtml(String(poster.id))}"
@@ -4546,7 +4547,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const marker = L.marker([poi.y, poi.x], {
                 icon: L.divIcon({
                     className: 'km-event-poi',
-                    html: `<span class="km-event-poi-icon">${icon}</span>`,
+                    html: `<span class="km-event-poi-icon">${window.kmIconHtml(icon)}</span>`,
                     iconSize: [28, 28],
                     iconAnchor: [14, 14],
                 }),
@@ -5873,7 +5874,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 経路が今いる場所から始まるなら、出発のピンがその印になる(重ねない)
         if (!node || String(node.floor) !== String(window.currentFloor) || (currentRoutePath && currentRoutePath[0] === id)) return;
         const hereAt = displayPointOf(id, node);
-        hereMarker = guideMarker([hereAt.y, hereAt.x], 'km-here-pin', '<span class="km-pin-chip km-here">📍 今いる場所</span>');
+        hereMarker = guideMarker([hereAt.y, hereAt.x], 'km-here-pin', '<span class="km-pin-chip km-here">' + window.kmIconHtml('place') + ' 今いる場所</span>');
     }
 
     /** `/?here=` で開いたとき: 今いる場所にして、その階を開いて寄せる。出さない地点なら知らせる */
@@ -6483,7 +6484,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const text = document.createElement('span');
         text.className = 'km-building-bar-text';
         const facility = facilityId ? graphData.nodes[facilityId] : null;
-        text.textContent = `🏢 ${plainFloorLabel(floor)} の中`;
+        window.kmIconText(text, 'apartment', `${plainFloorLabel(floor)} の中`);
         buildingBar.appendChild(text);
         if (facility && floorImages.outside) {
             const back = document.createElement('button');
@@ -6811,27 +6812,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /*
      * ジャンルの並びと見出し(段 41。2026-12-14 まで index.php の上のチップ #km-category-chips に書いていた。チップはアプリと同じ画面で隠れていたので外した)。
-     * 最初の画面(Main/entry.js)の「ジャンルから」が kmEntryApi.genres() で読む。イベントは会期中だけ
+     * 最初の画面(Main/entry.js)の「ジャンルから」が kmEntryApi.genres() で読む。イベントは会期中だけ。
+     * 並びは キー・名前・英語の名前・絵(Main/icons.svg)。英語は「Restrooms」のように複数形なので、1 つの所の種類を訳す
+     * Main/i18n.js の辞書(トイレ = Restroom)とは別にここで持つ(段 42)
      */
     const KM_GENRE_CHIPS = [
-        ['WC', '🚻 トイレ'], ['food', '🍢 食べる・飲む'], ['exhibit', '🎨 見る(展示)'], ['experience', '🧪 体験'],
-        ['rest', '🪑 休む・座れる'], ['help', '📋 受付・救護'], ['stage', '🎤 ステージ'], ['stairs', '🏃 階段・EV'],
-        ['room', '📖 教室'], ['facility', '🏢 建物'], ['event', '🎪 イベント'],
+        ['WC', 'トイレ', 'Restrooms', 'wc'], ['food', '食べる・飲む', 'Food & drink', 'restaurant'],
+        ['exhibit', '見る(展示)', 'Exhibits', 'palette'], ['experience', '体験', 'Hands-on', 'science'],
+        ['rest', '休む・座れる', 'Rest & seating', 'chair'], ['help', '受付・救護', 'Reception & first aid', 'assignment'],
+        ['stage', 'ステージ', 'Stage', 'mic'], ['stairs', '階段・EV', 'Stairs & elevators', 'stairs'],
+        ['room', '教室', 'Classrooms', 'school'], ['facility', '建物', 'Buildings', 'apartment'], ['event', 'イベント', 'Event', 'festival'],
     ];
+    const genreLabel = (chip) => (window.KmI18n && window.KmI18n.lang === 'en' ? chip[2] : chip[1]);
     /** 出せるジャンル(当てはまる所が無いものは除く。会期の外は「食べる・飲む」などが出ない) */
     window.kmEntryApi.genres = () => KM_GENRE_CHIPS
         .filter(([key]) => (key !== 'event' || Boolean(graphData.event)) && genreResults(key).length > 0)
-        .map(([key, label]) => ({ key: key, label: label }));
+        .map((chip) => ({ key: chip[0], label: genreLabel(chip), icon: chip[3] }));
     /** ジャンルの一覧を左の引き出しに出す */
     window.kmEntryApi.showGenre = (key) => {
         const chip = KM_GENRE_CHIPS.find(([k]) => k === key);
         if (!chip) return;
-        testLog('category', { text: chip[1] });
-        showCategoryResults(chip[1], genreResults(key));
+        // 検索で打った「トイレ」と混ざらないように、ジャンルと分かる形で記録する
+        testLog('category', { text: `ジャンル「${chip[1]}」` });
+        showCategoryResults(genreLabel(chip), chip[3], genreResults(key));
     };
 
     /** 種類でまとめた結果を、左の引き出しに並べる */
-    function showCategoryResults(title, results) {
+    function showCategoryResults(title, icon, results) {
         if (!sheet) return;
         const box = document.createElement('div');
         box.className = 'km-category-sheet';
@@ -6899,7 +6906,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             list.appendChild(li);
         });
         box.appendChild(list);
-        sheet.open({ key: 'category', title: title, content: box });
+        sheet.open({ key: 'category', icon: icon, title: title, content: box });
     }
 
     /* ---------------- 共有 ---------------- */
@@ -7009,7 +7016,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             link.href = poster.linkUrl;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
-            link.textContent = '🌐 外のサイトで見る ↗';
+            window.kmIconText(link, 'language', '外のサイトで見る ↗');
             // 押したら数える(Main/poster-stats.js。同じ端末は 1 人)
             link.setAttribute('data-km-poster-link', String(Number(poster.id)));
             actions.appendChild(link);
@@ -7032,7 +7039,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const go = document.createElement('button');
                 go.type = 'button';
                 go.className = 'secondary-btn km-poster-go';
-                go.textContent = `📍 ${place.label}(${floorText(place.floor)})`;
+                window.kmIconText(go, 'place', `${place.label}(${floorText(place.floor)})`);
                 go.addEventListener('click', () => goToPlace(place.target));
                 box.appendChild(go);
             });

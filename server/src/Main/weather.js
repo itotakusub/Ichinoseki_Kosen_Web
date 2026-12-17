@@ -66,7 +66,12 @@
         return (en ? 'Auto: no rain expected' : '自動: 雨の予報なし') + (pop !== null ? (en ? ' (' + pop + '%)' : '(降水 ' + pop + '%)') : '') + source;
     }
 
-    const ICONS = { sunny: '☀', cloudy: '☁', rain: '☂', snow: '❄' };
+    const ICONS = { sunny: 'wb_sunny', cloudy: 'cloud', rain: 'umbrella', snow: 'ac_unit' };
+
+    /** 天気の絵(Main/icons.svg の名前。段 42)。分からない種類は雲 */
+    function dayIcon(day) {
+        return (day && ICONS[day.kind]) || ICONS.cloudy;
+    }
 
     /** 気象庁の英語の名前は大文字なので、先頭だけ大文字にする */
     function sentenceCase(text) {
@@ -74,11 +79,11 @@
         return lower.charAt(0).toUpperCase() + lower.slice(1);
     }
 
-    /** 予定の日ごとの見出しに付ける文。例「☂ 雨後曇・降水 60%・18℃/10℃」 */
+    /** 予定の日ごとの見出しに付ける文。例「雨後曇・降水 60%・18℃/10℃」。絵は dayIcon */
     function dayText(day, lang) {
         if (!day) return '';
         const en = isEnglish(lang);
-        const parts = [(ICONS[day.kind] || '☁') + ' ' + (en ? sentenceCase(day.telopEn || day.telop) : String(day.telop || ''))];
+        const parts = [en ? sentenceCase(day.telopEn || day.telop) : String(day.telop || '')];
         const pop = num(day.pop);
         if (pop !== null) parts.push(en ? pop + '% rain' : '降水 ' + pop + '%');
         const max = num(day.max);
@@ -96,7 +101,7 @@
         return days.find(function (day) { return day && day.date === key; }) || null;
     }
 
-    const api = { localDay: localDay, rainState: rainState, autoText: autoText, dayText: dayText, dayOf: dayOf };
+    const api = { localDay: localDay, rainState: rainState, autoText: autoText, dayText: dayText, dayIcon: dayIcon, dayOf: dayOf };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.KmWeather = api;
 

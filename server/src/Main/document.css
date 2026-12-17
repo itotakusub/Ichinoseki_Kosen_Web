@@ -107,6 +107,12 @@ a.km-doc-button {
     text-decoration: none;
 }
 
+/* 頭のアイコン(段 42)。横並びの箱は絵と文字の間の空白をつぶすので、すき間を足す */
+.km-doc-link > .km-icon,
+.km-doc-button > .km-icon {
+    margin-right: 0.35em;
+}
+
 /* お試しの閲覧の入力欄(guest.php) */
 .km-doc-form {
     display: flex;

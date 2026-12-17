@@ -92,7 +92,9 @@
         bodyEl.innerHTML = '';
         bodyEl.appendChild(entry.content);
         bodyEl.scrollTop = 0;
-        titleEl.textContent = entry.title || '';
+        // 見出しの絵(段 42。Main/icons.svg の名前)。無ければ文字だけ
+        if (entry.icon) window.kmIconText(titleEl, entry.icon, entry.title);
+        else titleEl.textContent = entry.title;
         backBtn.hidden = stack.length === 0 && !(base && entry !== base);
         closeBtn.hidden = entry === base;
         sheet.dataset.kmSheet = entry.key;
@@ -118,6 +120,7 @@
         ensure();
         const entry = {
             key: String(options.key || 'sheet'),
+            icon: options.icon || '',
             title: options.title || '',
             content: options.content,
             onClose: options.onClose,
@@ -198,7 +201,7 @@
     function setBase(options) {
         ensure();
         if (!options) { base = null; return; }
-        base = { key: String(options.key || 'base'), title: options.title || '', content: options.content, onClose: null };
+        base = { key: String(options.key || 'base'), icon: options.icon || '', title: options.title || '', content: options.content, onClose: null };
         if (!current) {
             lastFocus = document.activeElement;
             showBase();

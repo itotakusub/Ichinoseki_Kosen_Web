@@ -492,8 +492,7 @@
         const historyButton = el('button', 'km-action-btn km-history-btn');
         historyButton.type = 'button';
         historyButton.title = '履歴とブックマーク';
-        historyButton.appendChild(el('span', 'km-action-icon', '🕘'));
-        historyButton.firstChild.setAttribute('aria-hidden', 'true');
+        historyButton.appendChild(el('span', 'km-action-icon')).append(window.kmIcon('history'));
         historyButton.appendChild(el('span', 'km-action-label', '履歴'));
         historyButton.addEventListener('click', openPanel);
         bar.appendChild(historyButton);

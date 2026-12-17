@@ -66,7 +66,7 @@ services:
   postgres:
     # 2026-09-15 に動いていた中身。**タグも残す**(`名前:タグ@digest`)—— 動くのは digest で、
     # タグは scripts/check-updates.sh が「固定した digest より新しい修正版が出たか」を読むため
-    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
     container_name: km-postgres
     restart: unless-stopped
     security_opt:
@@ -199,7 +199,7 @@ services:
 
   mariadb:
     # 2026-09-15 に動いていた中身(タグを残す理由は postgres と同じ)
-    image: mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
+    image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
     container_name: km-mariadb
     restart: unless-stopped
     security_opt:
@@ -606,7 +606,7 @@ services:
     # **タグだけに戻さないこと**(digest は必ず付ける)。
     # タグ 1-alpine(1 系の Alpine。2026-11-06 に付けた)。タグが無いと update-containers.ps1 が上げられない(どれが新しいか分からない)。
     # それまでの固定は 1.31.6-alpine の digest だけで、初回の Trivy で CRITICAL 1・HIGH 10(brotli・expat・pcre2)が出た
-    image: nginx:1-alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
+    image: nginx:1-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     container_name: km-nginx-proxy
     restart: unless-stopped
     security_opt:
@@ -739,7 +739,7 @@ services:
     # `latest` のままだと次の `up -d` で中身が入れ替わる。
     # 上げるときは scripts/check-updates.sh --pins が出す行で置き換える
     # タグ v1(1 系。2026-11-06 に付けた。それまでは v1.31.4 の digest だけ)
-    image: axllent/mailpit:v1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit:v1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     container_name: km-mailpit
     restart: unless-stopped
     security_opt:

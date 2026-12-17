@@ -747,6 +747,35 @@ body {
     line-height: 1;
 }
 
+/*
+ * アイコン(段 42。2026-12-17。Main/icons.svg の Material Icons。JS は Main/icons.js・PHP は lib/assets.php の km_icon)。
+ * 色は文字の色・大きさは文字の大きさに合わせる(ダークモード・コントラスト・文字の大きさの設定がそのまま効く)。
+ * 絵の中に余白があるので、文字より少し大きくして並べたときの大きさをそろえる
+ */
+.km-icon {
+    display: inline-block;
+    width: 1.2em;
+    height: 1.2em;
+    flex: 0 0 auto;
+    vertical-align: -0.24em;
+    fill: currentColor;
+    pointer-events: none;
+}
+.km-action-icon .km-icon,
+.km-entry-icon .km-icon,
+.km-loading-icon .km-icon,
+.km-sv-point-icon .km-icon,
+.km-event-poi-icon .km-icon,
+.km-fullscreen-btn .km-icon { display: block; }
+.km-action-icon .km-icon { width: 1.3em; height: 1.3em; }
+/* 横並びのボタンは絵と文字の間の空白をつぶすので、すき間を足す(document.css の .km-doc-link と同じ) */
+.km-guide-rate-btn > .km-icon,
+.km-test-tour > .km-icon { margin-right: 0.35em; }
+/* 選ぶボタンの絵は青(塗りのある「すぐ地図へ」と道順は文字の色のまま) */
+.km-entry-choice:not(.km-entry-choice-map) .km-entry-icon,
+.km-loading-icon,
+.km-welcome-title .km-icon { color: var(--primary); }
+
 /* 上のバー(.top-bar)は外した(2026-10-23、利用者の指示)。ログインは右上のアカウントの欄へ。検索の窓(#km-searchbox)も段 41 で消した */
 
 /* **横並び。** 以前は縦積みで、バーが2段にも3段にもなっていた */
@@ -1903,7 +1932,7 @@ body.km-map-unavailable .floor-nav {
     white-space: nowrap;
 }
 
-/* 地図の上の印: ポスターのある地点に輪、名前に 🖼️ */
+/* 地図の上の印: ポスターのある地点に輪、名前に絵 */
 .km-node-has-poster .km-node-shape {
     filter: drop-shadow(0 0 0 #f59e0b) drop-shadow(0 0 2px #f59e0b) drop-shadow(0 0 2px #f59e0b);
 }
@@ -2760,6 +2789,8 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
     font-size: 1rem;
     line-height: 1;
+    /* 白い丸の上の絵(段 42)。ダークモードでも背景は白のまま */
+    color: #92400e;
 }
 
 @media (max-width: 768px) {
@@ -3918,6 +3949,10 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     margin: 0 0 8px;
 }
 .km-fullscreen-control .km-fullscreen-btn {
+    /* 絵(段 42)を真ん中に置く。大きさは Leaflet の .leaflet-bar a のまま */
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: 1.1rem;
     text-decoration: none;
     color: var(--text);
@@ -4293,7 +4328,7 @@ body.km-route-active .leaflet-tooltip-pane .km-label:not(.km-on-route) {
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
     cursor: pointer;
 }
-.km-sv-point-icon { font-size: 16px; line-height: 1; }
+.km-sv-point-icon { font-size: 16px; line-height: 1; color: #1d4ed8; }
 .leaflet-marker-icon.km-sv-point:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
 /* 今いる場所(現在地の QR。2026-10-30。Main/app.js の renderHereMarker・Main/entry.js) */
 .km-here-pin .km-pin-chip {

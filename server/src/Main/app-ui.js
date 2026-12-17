@@ -50,9 +50,7 @@
         searchButton.title = '地点を探す';
         searchButton.setAttribute('aria-label', '地点を探す');
         searchButton.setAttribute('aria-haspopup', 'dialog');
-        const icon = el('span', 'km-action-icon', '🔍');
-        icon.setAttribute('aria-hidden', 'true');
-        searchButton.appendChild(icon);
+        searchButton.appendChild(el('span', 'km-action-icon')).append(window.kmIcon('search'));
         searchButton.appendChild(el('span', 'km-action-label', '検索'));
         searchButton.addEventListener('click', () => openSearch());
         bar.appendChild(searchButton);
@@ -113,8 +111,8 @@
             if (history.length > 0) {
                 body.appendChild(el('p', 'km-appui-label', '前に探した言葉'));
                 history.forEach((word) => {
-                    const b = button('🕘 ' + word, () => { input.value = word; renderResults(input, body); input.focus(); }, 'km-appui-recent');
-                    body.appendChild(b);
+                    const b = button('', () => { input.value = word; renderResults(input, body); input.focus(); }, 'km-appui-recent');
+                    body.appendChild(window.kmIconText(b, 'history', word));
                 });
             } else {
                 body.appendChild(el('p', 'km-appui-hint', 'ひらがな・カタカナ・英数字のどれでも探せます。'));

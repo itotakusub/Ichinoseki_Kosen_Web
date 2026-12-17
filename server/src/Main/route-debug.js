@@ -532,7 +532,7 @@
         if (!panel) panel = el('div', 'km-rd-panel');
         render();
         if (window.KmSheet.isOpen && window.KmSheet.isOpen('route-debug')) return;
-        window.KmSheet.open({ key: 'route-debug', title: '🧪 経路のデバッグ', content: panel });
+        window.KmSheet.open({ key: 'route-debug', icon: 'science', title: '経路のデバッグ', content: panel });
     }
 
     /* ---------- 入口 ---------- */
@@ -544,8 +544,7 @@
             open.type = 'button';
             open.title = '経路のデバッグ(位置ノードを全て繋ぐ・経路の報告。管理者だけ)';
             open.setAttribute('aria-label', '経路のデバッグを開く(管理者だけ)');
-            open.appendChild(el('span', 'km-action-icon', '🧪'));
-            open.lastChild.setAttribute('aria-hidden', 'true');
+            open.appendChild(el('span', 'km-action-icon')).append(window.kmIcon('science'));
             open.appendChild(el('span', 'km-action-label', 'デバッグ'));
             open.addEventListener('click', openPanel);
             bar.appendChild(open);

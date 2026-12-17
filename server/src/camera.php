@@ -66,14 +66,15 @@ function km_camera_e(?string $value): string
         </div>
         <p class="km-camera-status" role="status" aria-live="polite">準備しています…</p>
         <div class="km-camera-actions">
-            <button type="button" class="km-camera-btn km-camera-primary" id="km-camera-start" disabled>📷 カメラを起こす</button>
-            <button type="button" class="km-camera-btn km-camera-primary" id="km-camera-shot" hidden>🔍 この景色で探す</button>
-            <button type="button" class="km-camera-btn" id="km-camera-stop" hidden>⏹ カメラを止める</button>
+            <button type="button" class="km-camera-btn km-camera-primary" id="km-camera-start" disabled><?= km_icon('photo_camera') ?> カメラを起こす</button>
+            <button type="button" class="km-camera-btn km-camera-primary" id="km-camera-shot" hidden><?= km_icon('search') ?> この景色で探す</button>
+            <button type="button" class="km-camera-btn" id="km-camera-stop" hidden><?= km_icon('stop') ?> カメラを止める</button>
         </div>
         <ol class="km-camera-results" id="km-camera-results"></ol>
         <noscript><p class="km-camera-status">このページは JavaScript を使います。</p></noscript>
     </main>
 
+    <script src="<?= km_camera_e(km_public_asset('/Main/icons.js')) ?>" data-km-sprite="<?= km_camera_e(km_icon_sprite()) ?>"></script>
     <script src="<?= km_camera_e(km_public_asset('/Main/i18n.js')) ?>"></script>
     <script src="<?= km_camera_e(km_public_asset('/Main/camera-match.js')) ?>"></script>
     <script type="module" src="<?= km_camera_e(km_public_asset('/Main/camera-locate.js')) ?>"></script>

@@ -32,3 +32,23 @@ function km_public_asset(string $relativePath): string
         ? $relativePath
         : $relativePath . '?v=' . $versions[$relativePath];
 }
+
+/*
+ * アイコン(段 42。2026-12-17)。形は Main/icons.svg に 1 回だけ置き、<use> で出す。JS の側は Main/icons.js(kmIcon)。
+ * 色は文字の色・大きさは文字の大きさ(Main/styles.css の .km-icon)。絵は飾りなので、意味は必ず文字か aria-label で書く
+ */
+
+/** 絵の置き場(版つき)。Main/icons.js のタグの data-km-sprite にも渡す */
+function km_icon_sprite(): string
+{
+    return km_public_asset('/Main/icons.svg');
+}
+
+/** 絵 1 つの HTML。名前は Main/icons.svg の symbol(i- を除いたもの) */
+function km_icon(string $name): string
+{
+    $href = km_icon_sprite() . '#i-' . preg_replace('/[^a-z0-9_]/', '', $name);
+
+    return '<svg class="km-icon" aria-hidden="true" focusable="false"><use href="'
+        . htmlspecialchars($href, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></use></svg>';
+}

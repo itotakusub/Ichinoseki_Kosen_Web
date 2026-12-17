@@ -27,17 +27,6 @@
         // 経路を出せなかったときの一言(検証 #28)
         '候補から出発地と目的地を選ぶか、名前を正しく入力してください': 'Choose a start and a destination from the suggestions, or type the names exactly',
         '出発地と目的地が同じです': 'The start and the destination are the same',
-        '🚻 トイレ': '🚻 Restrooms',
-        '🏃 階段・EV': '🏃 Stairs & elevators',
-        '📖 教室': '📖 Classrooms',
-        '🏢 建物': '🏢 Buildings',
-        '🎪 イベント': '🎪 Event',
-        '🍢 食べる・飲む': '🍢 Food & drink',
-        '🎨 見る(展示)': '🎨 Exhibits',
-        '🧪 体験': '🧪 Hands-on',
-        '🪑 休む・座れる': '🪑 Rest & seating',
-        '📋 受付・救護': '📋 Reception & first aid',
-        '🎤 ステージ': '🎤 Stage',
         'ジャンルで探す': 'Browse by category',
         'ログイン': 'Log in',
         'ログアウト': 'Log out',
@@ -77,7 +66,7 @@
         '地図へ': 'Map',
         '使い方を見る': 'How to use',
         'お知らせ': 'News',
-        '次からこの画面を出さない(下の「🏠 はじめ」で開けます)': "Don't show this again (open it from \"🏠 Start\" below)",
+        '次からこの画面を出さない(下の「はじめ」で開けます)': "Don't show this again (open it from \"Start\" below)",
         'もどる': 'Back',
         'で探す': 'Search',
         '例: 12': 'e.g. 12',
@@ -89,8 +78,7 @@
         '地図で場所を見る': 'Show on the map',
         'この場所へは道順を出せません(地図で場所を見てください)。': 'No directions to this place (see it on the map).',
         'どこから行きますか?': 'Where are you starting from?',
-        '📍 今いる場所': '📍 Where I am',
-        '📍 今いる場所:': '📍 You are at:',
+        '今いる場所': 'Where I am',
         '校内の QR を読む': 'Scan a campus QR code',
         // 画面の中で QR を読む(2026-11-23、検証 #46。Main/entry.js の startQrCamera)
         'この画面のカメラで読む': 'Scan with this device\'s camera',
@@ -169,7 +157,6 @@
         '経由地が 20 を超えると共有リンクは作れません': 'A shared link can include up to 20 stops',
         '↗ 共有': '↗ Share',
         // ストリートビュー(2026-11-07、段 6。Main/panorama-viewer.js)
-        '🔭 360° 写真': '🔭 360° photo',
         '360° 写真': '360° photo',
         '360° 写真。ドラッグか矢印のキーで見回す': '360° photo. Drag or use the arrow keys to look around',
         '前の写真': 'Previous photo',
@@ -190,7 +177,7 @@
         '立入禁止': 'No entry',
         '企画': 'Project',
         'くわしく見る': 'More info',
-        '🌐 外のサイトで見る ↗': '🌐 Open external site ↗',
+        '外のサイトで見る ↗': 'Open external site ↗',
         '中へ': 'Go inside',
         '建物そのものは行き先にできません。中の部屋を選んでください。': "A building can't be a destination. Choose a room inside.",
         // 段 8-2(再検証 N5)
@@ -254,12 +241,11 @@
         '自動に戻す': 'Back to auto',
         '案内開始': 'Start guidance',
         '案内をやめる': 'Stop guidance',
-        '📍 画面で順に案内する': '📍 Step-by-step guidance',
+        '画面で順に案内する': 'Step-by-step guidance',
         'この経路が使う階': 'Floors on this route',
         'この経路を共有': 'Share this route',
         '↗ この経路を共有': '↗ Share this route',
         '↗ 経路を共有': '↗ Share the route',
-        '🐞 経路の不具合を報告': '🐞 Report a route problem',
         'ほかの操作(共有・不具合の報告)': 'More (share, report a problem)',
         '行き先を地図の真ん中に出す': 'Center the destination',
         '使う階': 'Floors used',
@@ -306,7 +292,6 @@
         '地図で見る:': 'Show on map:',
         '教職員・係のアカウントにだけ見えています': 'Visible only to staff accounts',
         // ---- 案内チャット ----
-        '💬 案内': '💬 Guide',
         '模擬店や場所を言葉で聞く': 'Ask about stalls and places',
         '模擬店や場所を聞いてください。企画番号で聞くと、いちばん確実に見つかります。': 'Ask about stalls or places. Asking by project number works best.',
         '質問を入力': 'Type your question',
@@ -345,8 +330,8 @@
         '操作方法を小さくする': 'Minimize the controls',
         '地図に経路を出す': 'Show route on map',
         'この答えはどうでしたか?': 'Was this answer helpful?',
-        '👍 よい': '👍 Good',
-        '👎 よくない': '👎 Not good',
+        'よい': 'Good',
+        'よくない': 'Not good',
         'よい答えだった': 'Good answer',
         'よくない答えだった': 'Bad answer',
         'ありがとうございました。': 'Thank you.',
@@ -365,7 +350,7 @@
         '送れませんでした。電波を確かめて、もう一度試してください。': "Couldn't send. Check your connection and try again.",
         'いま案内できません。しばらくしてから試してください。': 'The guide is unavailable now. Please try again later.',
         'いまいる場所が分かりません。「◯◯から△△への行き方」のように場所の名前を入れてください': 'Your position is unknown. Ask like "from X to Y".',
-        '🐞 不具合を報告': '🐞 Report a bug',
+        '不具合を報告': 'Report a bug',
         '関係': 'Relevance',
         'AIは間違えることがあります。大事なことは会場の案内や係の人に確かめてください。質問と答えは、案内をよくするために保存します(誰が聞いたかは残しません)。':
             'AI can make mistakes. Check important things with the information desk or staff. Questions and answers are saved anonymously to improve the guide.',
@@ -452,7 +437,7 @@
         '教職員氏名': 'Staff names',
         '地図の表示': 'Map display',
         '教員室・研究室と教職員氏名は、本校の教職員としてサインインしたときだけ表示します。': 'Staff rooms, labs and staff names are shown only to school staff who sign in.',
-        '✅ 教職員としてサインインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。': '✅ Signed in as staff. Staff rooms and labs are shown, with names where teachers allowed it.',
+        '教職員としてサインインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。': 'Signed in as staff. Staff rooms and labs are shown, with names where teachers allowed it.',
         '地図・経路・見取り図を見るにはパスワードが必要です。': 'A password is needed to see the map.',
         '地図・経路・見取り図を見るにはパスワードを入力してください。': 'Enter the password to see the map.',
         'パスワードを入力してください。': 'Please enter the password.',
@@ -486,9 +471,8 @@
         'まわりの景色をカメラに映して「この景色で探す」を押すと、ストリートビューの写真と比べて、近い場所を 3 つまで出します。選ぶと、そこを今いる場所にした地図を開きます。': 'Point the camera at your surroundings and press "Search with this view". It compares the view with street view photos and shows up to 3 nearby places. Choose one to open the map with that place as where you are.',
         '映像はこの端末の中だけで比べます。どこにも送らず、残しません。': 'The camera view is compared only on this device. It is never sent or kept.',
         '準備しています…': 'Getting ready…',
-        '📷 カメラを起こす': '📷 Start camera',
-        '🔍 この景色で探す': '🔍 Search with this view',
-        '⏹ カメラを止める': '⏹ Stop camera',
+        'カメラを起こす': 'Start camera',
+        'この景色で探す': 'Search with this view',
         'このページは JavaScript を使います。': 'This page needs JavaScript.',
         'まだ使えません。ストリートビューの写真がそろうと使えるようになります。': 'Not available yet. It will work once street view photos are ready.',
         '「カメラを起こす」を押して、まわりの景色を映してください。': 'Press "Start camera" and point it at your surroundings.',
@@ -528,7 +512,7 @@
         '次は出発地です。「検索」か地図の点で今いる場所を開いて「ここから出発」を押すと、地図に道順が出ます。': 'Next, the start. Open where you are with "Search" or a spot on the map, then tap "Start here".',
         '階はここで切り替えます。「外」は校舎の外の地図です。道順を出したままでも、拡大したまま移れます。': 'Change floors here. "Outside" is the campus map. The route and zoom stay.',
         '場所の詳細の「共有」で、その場所や道順のリンクを送れます。': 'Use "Share" in place details to send a link.',
-        '🎉 チュートリアルが終わりました': '🎉 Tutorial complete',
+        'チュートリアルが終わりました': 'Tutorial complete',
         '↺ 始めから': '↺ Start over',
         '広告': 'Ad',
         '広告を閉じる': 'Close ad',
@@ -570,17 +554,16 @@
         'よくある質問を見る': 'View FAQ',
         'ポスター': 'Posters',
         '高専マップ案内': 'Kosen Campus Map',
-        '📍 高専マップ案内へようこそ': '📍 Welcome to the Kosen Campus Map',
+        '高専マップ案内へようこそ': 'Welcome to the Kosen Campus Map',
         'はじめる': 'Get started',
         '操作の案内': 'How to use',
         '操作の案内を見る': 'How to use',
         '操作方法': 'Controls',
-        '🧪 テスト中': '🧪 Testing',
+        'テスト中': 'Testing',
         'Android アプリ': 'Android app',
         'APK をダウンロード': 'Download APK',
         // 2026-11-23(検証 #18): 「ダウンロード・設定」から名前を変えた(表示の設定は「表示調整」にある)
         'アプリと案内': 'App & help',
-        'アプリと案内 ℹ️': 'App & help ℹ️',
         'アプリと案内(Android アプリ・よくある質問・お問い合わせ・規約)': 'App & help (Android app, FAQ, contact, terms)',
 
         '現在地は使いません': "We don't use your location",
@@ -644,7 +627,9 @@
         // エレベーターの札「⇅ 1〜4F」(本番で確かめて足した。〜 だけが日本語の記号)
         [/^⇅ ([\d〜・F]+)$/, (m) => '⇅ ' + floorListEn(m[1])],
         // 建物の階の帯(app.js の renderBuildingBar。2026-11-23、段 8-6)
-        [/^🏢 (.+) の中$/, (m, t) => '🏢 Inside ' + t(m[1])],
+        [/^(.+) の中$/, (m, t) => 'Inside ' + t(m[1])],
+        // 最初の画面の「今いる場所: ○○」(Main/entry.js。段 42 で足した。それまで英語の画面でも日本語のままだった)
+        [/^今いる場所: (.+)$/, (m, t) => 'You are at: ' + t(m[1])],
         [/^▲ (.+) へ上る$/, (m, t) => '▲ Up to ' + t(m[1])],
         [/^▼ (.+) へ下りる$/, (m, t) => '▼ Down to ' + t(m[1])],
         // 乗り継ぎの方面看板「▲ 階段 Aから 3F へ(講義室1 方面)」(2026-12-12、段 38-3。route-view.js の transferSignText)。上の「へ上る」「へ下りる」より後
@@ -689,7 +674,6 @@
         [/ほか (\d+) 品/g, '+$1 more'],
         [/待ちなし/g, 'no wait'],
         [/売り切れ/g, 'sold out'],
-        [/🚶 約 ([\d.]+) ?m/g, '🚶 about $1 m'],
     ];
     const SEPARATORS = [' · ', '・', '、'];
     // 〜(U+301C)も日本語の字として扱う(エレベーターの札「⇅ 1〜4F」。訳せなければ元のまま返すので、ほかの文は変わらない)
@@ -804,12 +788,12 @@
         const found = Array.from(scope.querySelectorAll ? scope.querySelectorAll('[data-km-lang-switch]') : []);
         if (scope.matches && scope.matches('[data-km-lang-switch]')) found.push(scope);
         found.forEach(function (button) {
-            button.textContent = lang === 'en' ? '🌐 日本語' : '🌐 English';
+            root.kmIconText(button, 'language', lang === 'en' ? '日本語' : 'English');
             button.setAttribute('lang', lang === 'en' ? 'ja' : 'en');
         });
     }
 
-    // 日本語のときは何も置き換えない(切り替えのボタンは初めから「🌐 English」)
+    // 日本語のときは何も置き換えない(切り替えのボタンは初めから「English」)
     if (lang !== 'en') return;
 
     // 地図のデータの名前(app.js が読む前。この script は app.js より先に読む)

@@ -463,6 +463,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <?php if ($kmFocusNode !== null): ?>
           <meta name="km-focus-room" content="<?= km_e($kmFocusNode) ?>">
         <?php endif; ?>
+        <?php /* アイコン(段 42)。app.js が臨時の地点・ストリートビューの点の絵に使う。**app.js より先に置く** */ ?>
+        <script src="<?= km_e('/' . km_public_asset('Main/icons.js')) ?>" data-km-sprite="<?= km_e(km_icon_sprite()) ?>"></script>
         <script src="/Main/dijkstra.js"></script>
         <?php /* app.js が起動時に読む。**app.js より先に置く** */ ?>
         <script src="/Main/map-style.js"></script>

@@ -36,7 +36,10 @@ check('HTML の改行と字下げは 1 つの空白にして引く', true, /^\n 
 check('訳せない文の改行はそのまま返す', '\n  電算部\n    展示\n', t('\n  電算部\n    展示\n'));
 check('号棟', 'Building 4', t('4号棟'));
 // 段 8-6(再検証 G): 階段の札
-check('建物の階の帯', ['🏢 Inside Shuyu Hall 1F', 'Back outside'], [t('🏢 Shuyu Hall 1F の中'), t('外へ戻る')]);
+check('建物の階の帯', [' Inside Shuyu Hall 1F', 'Back outside'], [t(' Shuyu Hall 1F の中'), t('外へ戻る')]);
+// 段 42(2026-12-17): 絵文字を SVG の絵にしたので、文は絵文字なしで来る(頭の空白は絵との間)
+check('絵の後ろの文', [' You are at: Computer Room', ' Step-by-step guidance', ' Open external site ↗', ' Restroom'], [t(' 今いる場所: Computer Room'), t(' 画面で順に案内する'), t(' 外のサイトで見る ↗'), t(' トイレ')]);
+check('案内の答えの一行(道のりと屋台は別の節)', [' about 120 m', ' 3 waiting · ¥400'], [t(' 約 120 m'), t(' 3 人待ち・400 円')]);
 check('階段の札(上行き・下行き・並びと範囲)', ['▲ Up 2, 3F', '▼ Down 1–2F', '▲ Up 2–5F'], [t('▲上行き 2・3F'), t('▼下行き 1〜2F'), t('▲上行き 2〜5F')]);
 check('エレベーターの札と、〜 だけの訳せない文', ['⇅ 1–4F', '10:00〜12:00'], [t('⇅ 1〜4F'), t('10:00〜12:00')]);
 // 2026-11-11: 英語の画面に日本語のまま残っていたもの(案内の例・苦手な質問・テスト用アカウントの札)

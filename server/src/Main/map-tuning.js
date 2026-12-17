@@ -378,7 +378,8 @@
                 const icon = document.createElement('span');
                 icon.className = 'km-action-icon';
                 icon.setAttribute('aria-hidden', 'true');
-                icon.textContent = '⚙';
+                // 絵はアプリの「表示調整」と同じ(段 42)
+                icon.appendChild(window.kmIcon('tune'));
                 const label = document.createElement('span');
                 label.className = 'km-action-label';
                 label.textContent = '表示調整';
@@ -387,7 +388,7 @@
             } else {
                 button.className = 'km-tuning-btn';
                 button.setAttribute('aria-label', '表示調整');
-                button.textContent = '⚙';
+                button.appendChild(window.kmIcon('tune'));
             }
 
             toggleButton = button;

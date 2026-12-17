@@ -258,13 +258,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <?php endforeach; ?>
                           </td>
                           <td class="text-end text-nowrap">
-                            <form method="post" class="d-inline km-staff-form" data-km-confirm="page.staffNodes.confirmApprove">
+                            <form method="post" class="d-inline" data-km-confirm="この変更を地図に反映しますか?(アプリへは「地図の公開」で配信されます)" data-km-confirm-i18n="page.staffNodes.confirmApprove">
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="approve">
                               <input type="hidden" name="id" value="<?= (int) $edit['id'] ?>">
                               <button type="submit" class="btn btn-sm btn-success" data-i18n="page.staffNodes.approve">承認して反映</button>
                             </form>
-                            <form method="post" class="d-inline km-staff-form" data-km-confirm="page.staffNodes.confirmReject">
+                            <form method="post" class="d-inline" data-km-confirm="この変更を却下しますか?" data-km-confirm-i18n="page.staffNodes.confirmReject">
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="reject">
                               <input type="hidden" name="id" value="<?= (int) $edit['id'] ?>">
@@ -349,7 +349,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <?php endif; ?>
                           </td>
                           <td class="text-end">
-                            <form method="post" class="d-inline km-staff-form" data-km-confirm="page.staffNodes.confirmUnassign">
+                            <form method="post" class="d-inline" data-km-confirm="この割り当てを外しますか?確認待ちの変更も取り下げます。" data-km-confirm-i18n="page.staffNodes.confirmUnassign">
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="unassign">
                               <input type="hidden" name="node_id" value="<?= km_e($assignment['nodeId']) ?>">
@@ -399,15 +399,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
             // ドーナツの割合(要素の style を JS から触るのは CSP の対象外)
             document.querySelectorAll('[data-km-donut]').forEach((el) => {
               el.style.setProperty('--km-donut', el.dataset.kmDonut + '%');
-            });
-            document.querySelectorAll('.km-staff-form').forEach((form) => {
-              form.addEventListener('submit', (event) => {
-                const key = form.dataset.kmConfirm || '';
-                const text = window.KmI18n ? window.KmI18n.t(key) : '実行しますか?';
-                if (!window.confirm(text)) {
-                  event.preventDefault();
-                }
-              });
             });
           })();
         </script>

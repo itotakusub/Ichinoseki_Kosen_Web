@@ -61,9 +61,10 @@
         let shown = 0;
         container.querySelectorAll('.km-schedule-day[data-day]').forEach(function (heading) {
             if (heading.querySelector('.km-schedule-weather')) return;
-            const text = api.dayText(api.dayOf(weather, heading.dataset.day), lang);
+            const day = api.dayOf(weather, heading.dataset.day);
+            const text = api.dayText(day, lang);
             if (!text) return;
-            heading.appendChild(el('span', 'km-schedule-weather', text));
+            heading.appendChild(window.kmIconText(el('span', 'km-schedule-weather'), api.dayIcon(day), text));
             shown++;
         });
         if (shown > 0 && !container.querySelector('.km-schedule-source')) {
@@ -256,9 +257,7 @@
         const button = el('button', 'km-action-btn km-schedule-open');
         button.type = 'button';
         button.title = 'スケジュール';
-        const icon = el('span', 'km-action-icon', '📅');
-        icon.setAttribute('aria-hidden', 'true');
-        button.appendChild(icon);
+        button.appendChild(el('span', 'km-action-icon')).append(window.kmIcon('event'));
         button.appendChild(el('span', 'km-action-label', '予定'));
         button.addEventListener('click', function () { openPanel(entries); });
         bar.appendChild(button);

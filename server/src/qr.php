@@ -76,7 +76,7 @@ function km_qr_e(?string $value): string
             <?php /* 地図はいつも先頭(管理画面で何も登録していなくても、DB が止まっていても行き先がある) */ ?>
             <li>
                 <a class="km-qr-link" href="/">
-                    <span class="km-qr-link-title">📍 高専マップ案内</span>
+                    <span class="km-qr-link-title"><?= km_icon('place') ?> 高専マップ案内</span>
                     <span class="km-qr-link-desc">校内の地図。行きたい場所を探して、道順を案内します。</span>
                 </a>
             </li>

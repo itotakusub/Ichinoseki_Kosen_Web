@@ -558,7 +558,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     ?>
     <div id="km-loading" class="km-loading">
         <div class="km-loading-card">
-            <span class="km-loading-icon">📍</span>
+            <span class="km-loading-icon"><?= km_icon('place') ?></span>
             <p class="km-loading-title">地図を準備しています</p>
             <div class="km-loading-track">
                 <div id="km-loading-bar" class="km-loading-bar"></div>
@@ -585,7 +585,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                             <span class="user-chip" role="status">お試し: <?= km_home_e((string) $guestName) ?> さん(<?= km_home_e(date('n/j H:i', $guestUntil)) ?> まで)</span>
                         <?php endif; ?>
                         <?php if ($loggedIn): ?>
-                            <span class="user-chip">👤 <?= km_home_e($displayName) ?> さん</span>
+                            <span class="user-chip"><?= km_icon('person') ?> <?= km_home_e($displayName) ?> さん</span>
                             <?php if ($teacherNeedsSignIn): ?>
                                 <?php // サインインの期限が切れ、取り直せなかった教職員(W-50)。黙って氏名を消さず、理由を出す ?>
                                 <span class="user-chip" role="status">教職員の表示を出すには、サインインし直してください</span>
@@ -660,7 +660,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                 <svg class="km-account-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 20.5c0-4.3 3.7-6.6 8.2-6.6s8.2 2.3 8.2 6.6z"/></svg>
                 <span class="km-account-label"><?= $loggedIn ? km_home_e($displayName) . ' さん' : 'ログイン' ?></span>
             </summary>
-            <div class="km-account-menu glass-panel"><?php /* 言語の切り替え(Main/i18n.js。2026-10-30) */ ?><button type="button" class="km-lang-switch" data-km-lang-switch translate="no">🌐 English</button><?= $kmAuthLinksHtml ?></div>
+            <div class="km-account-menu glass-panel"><?php /* 言語の切り替え(Main/i18n.js。2026-10-30) */ ?><button type="button" class="km-lang-switch" data-km-lang-switch translate="no"><?= km_icon('language') ?> English</button><?= $kmAuthLinksHtml ?></div>
         </details>
 
         <?php
@@ -736,7 +736,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
         <div class="km-action-bar" id="km-action-bar">
             <?php /* 最初の画面を開き直す(2026-10-30。Main/entry.js) */ ?>
             <button type="button" class="km-action-btn" data-km-entry-open title="最初の画面(探し方を選ぶ)" aria-label="最初の画面を開く(探し方を選ぶ)">
-                <span class="km-action-icon" aria-hidden="true">🏠</span>
+                <span class="km-action-icon" aria-hidden="true"><?= km_icon('home') ?></span>
                 <span class="km-action-label">はじめ</span>
             </button>
             <?php
@@ -753,20 +753,20 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
             ?>
             <?php if ($kmTestMode === null): ?>
                 <button id="info-panel-toggle" type="button" class="km-action-btn" title="アプリと案内(Android アプリ・よくある質問・お問い合わせ・規約)" aria-label="アプリと案内">
-                    <span class="km-action-icon" aria-hidden="true">ℹ️</span>
+                    <span class="km-action-icon" aria-hidden="true"><?= km_icon('info') ?></span>
                     <span class="km-action-label">アプリと案内</span>
                 </button>
             <?php endif; ?>
             <?php if ($kmPosterCount > 0): ?>
                 <a href="/posters.php" class="km-action-btn km-poster-btn" title="ポスター(<?= $kmPosterCount ?> 枚)" aria-label="ポスターの一覧(<?= $kmPosterCount ?> 枚)">
-                    <span class="km-action-icon" aria-hidden="true">🖼️</span>
+                    <span class="km-action-icon" aria-hidden="true"><?= km_icon('image') ?></span>
                     <span class="km-action-label">ポスター</span>
                 </a>
             <?php endif; ?>
             <?php if ($kmGuideChat): ?>
                 <?php /* 案内チャット(2026-10-24。選んだテスト用アカウントだけ。Main/guide-chat.js が左の引き出しに開く) */ ?>
                 <button id="km-guide-open" type="button" class="km-action-btn" title="模擬店や場所を言葉で聞く" aria-label="案内チャットを開く">
-                    <span class="km-action-icon" aria-hidden="true">💬</span>
+                    <span class="km-action-icon" aria-hidden="true"><?= km_icon('chat') ?></span>
                     <span class="km-action-label">案内</span>
                 </button>
             <?php endif; ?>
@@ -778,7 +778,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
              */
             ?>
             <a href="/contact.php?subject=bug&amp;where=map" target="_blank" rel="noopener" class="km-action-btn km-bug-btn" title="不具合を報告する(別のタブで開きます)" aria-label="不具合を報告する(別のタブで開きます)">
-                <span class="km-action-icon" aria-hidden="true">🐞</span>
+                <span class="km-action-icon" aria-hidden="true"><?= km_icon('bug_report') ?></span>
                 <span class="km-action-label">不具合</span>
             </a>
         </div>
@@ -866,7 +866,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
         <div id="km-drawer-scrim" class="km-drawer-scrim" hidden></div>
         <aside id="info-panel" class="km-drawer glass-panel" aria-labelledby="info-panel-title" aria-hidden="true" inert>
             <div class="km-drawer-head">
-                <h3 id="info-panel-title" class="km-drawer-title">アプリと案内 ℹ️</h3>
+                <h3 id="info-panel-title" class="km-drawer-title"><?= km_icon('info') ?> アプリと案内</h3>
                 <button id="info-panel-close" type="button" class="km-drawer-close" title="閉じる" aria-label="閉じる">&times;</button>
             </div>
             <div class="km-drawer-body info-list">
@@ -950,7 +950,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                 <?php if ($kmEvent !== null): ?>
                     <?php /* イベント中の案内(2026-10-23。地図の上の帯をやめたので、案内の文・くわしく・記録の設定はここ) */ ?>
                     <div class="info-section" id="km-event-section">
-                        <h4>🎪 <?= km_home_e(implode(' / ', $kmEvent['names'])) ?></h4>
+                        <h4><?= km_icon('festival') ?> <?= km_home_e(implode(' / ', $kmEvent['names'])) ?></h4>
                         <p class="info-text"><?= km_home_e($kmEvent['bannerText'] ?? 'イベント中です。部屋の名前が変わっていたり、通れない道や出していない場所があります。') ?></p>
                         <?php if (!empty($kmEvent['bannerUrl'])): ?>
                             <?php /* リンク先は lib/map-events.php がサイト内の絶対パスだけに検証済み */ ?>
@@ -1022,13 +1022,13 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
             <?php foreach ($kmNotices as $kmNotice): ?>
                 <?php /* お知らせ(lib/notices.php)。くわしくは notice.php */ ?>
                 <section class="km-welcome-notice" aria-label="お知らせ">
-                    <p class="km-welcome-notice-head">📢 お知らせ(<?= km_home_e(km_notice_date_label($kmNotice['date'])) ?>)</p>
+                    <p class="km-welcome-notice-head"><?= km_icon('campaign') ?> お知らせ(<?= km_home_e(km_notice_date_label($kmNotice['date'])) ?>)</p>
                     <b class="km-welcome-notice-title"><?= km_home_e($kmNotice['title']) ?></b>
                     <p class="km-welcome-notice-text"><?= km_home_e($kmNotice['summary']) ?></p>
                     <a class="km-welcome-notice-link" href="/notice.php?id=<?= (int) $kmNotice['id'] ?>" target="_blank" rel="noopener">くわしく読む ↗</a>
                 </section>
             <?php endforeach; ?>
-            <h2 id="km-welcome-title" class="km-welcome-title">📍 高専マップ案内へようこそ</h2>
+            <h2 id="km-welcome-title" class="km-welcome-title"><?= km_icon('place') ?> 高専マップ案内へようこそ</h2>
             <p class="km-welcome-lead">
                 校内の建物・部屋を探して、経路を案内する地図です。ログインしなくても使えます。
             </p>
@@ -1087,7 +1087,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <div class="km-test-stack">
         <section id="km-test-card" class="km-test-panel km-test-card" aria-labelledby="km-test-card-title">
             <div class="km-test-head">
-                <h2 id="km-test-card-title" class="km-test-title">🧪 テスト中</h2>
+                <h2 id="km-test-card-title" class="km-test-title"><?= km_icon('science') ?> テスト中</h2>
                 <button type="button" class="km-test-min" data-km-test-min aria-expanded="true" aria-label="テスト中の札を小さくする">－</button>
             </div>
             <div class="km-test-body">
@@ -1115,7 +1115,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
             <?php if ($kmSwitches['tutorial']): ?>
                 <div class="km-test-body">
                     <?php /* 押す所を順に光らせる案内(Main/tutorial.js)。来場者ごとに最初は自動で出る。スイッチが OFF なら出さない */ ?>
-                    <button type="button" class="secondary-btn km-test-tour" data-km-tutorial-open>📍 画面で順に案内する</button>
+                    <button type="button" class="secondary-btn km-test-tour" data-km-tutorial-open><?= km_icon('place') ?> 画面で順に案内する</button>
                 </div>
             <?php endif; ?>
         </section>
@@ -1132,7 +1132,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
      */
     ?>
     <div id="km-collect-bar" class="km-collect-bar" role="region" aria-labelledby="km-collect-title" hidden>
-        <p id="km-collect-title" class="km-collect-title">📊 情報の収集について</p>
+        <p id="km-collect-title" class="km-collect-title"><?= km_icon('bar_chart') ?> 情報の収集について</p>
         <p class="km-collect-text">イベント期間中は、案内をよくするために、この画面での操作(検索した語・選んだ場所・開いた部屋・階の切り替え)を記録します。お名前やログインの情報は記録しません。</p>
         <div class="km-collect-actions">
             <label class="km-collect-check"><input type="checkbox" id="km-collect-consent" checked> 情報を収集するのを許可します</label>
@@ -1164,7 +1164,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     ?>
     <div id="km-tutorial-end" class="km-end-scrim" data-ad-weight="<?= (int) KM_POSTER_AD_WEIGHT ?>" hidden>
         <div class="km-end-card" role="dialog" aria-modal="true" aria-labelledby="km-end-title">
-            <p id="km-end-title" class="km-end-title">🎉 チュートリアルが終わりました</p>
+            <p id="km-end-title" class="km-end-title"><?= km_icon('celebration') ?> チュートリアルが終わりました</p>
             <p class="km-end-text"><?= km_home_e($kmTutorialEnd['text']) ?></p>
             <?php if ($kmTutorialEnd['surveyUrl'] !== ''): ?>
                 <div class="km-end-row">
@@ -1210,6 +1210,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
      * `defer` は書いた順に実行されるので、この並びで足りる。
      */
     ?>
+    <?php /* アイコン(段 42)。絵を使う台本(i18n.js の言語の切り替えから)より先に読む */ ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/icons.js')) ?>" data-km-sprite="<?= km_home_e(km_icon_sprite()) ?>"></script>
     <?php /* 英語の画面(2026-10-30、振り返りのフェーズ 6 の 1)。**どの画面の JS より先に読む**(app.js が読む前に地図データの名前を英語に入れ替える) */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/i18n.js')) ?>"></script>
     <?php /* 左の引き出しと、検索の一致率(2026-10-23)。どちらも app.js・map-tuning.js より先に読む */ ?>

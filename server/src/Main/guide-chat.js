@@ -110,7 +110,7 @@
         const note = el('p', 'km-guide-note', 'AIは間違えることがあります。大事なことは会場の案内や係の人に確かめてください。質問と答えは、案内をよくするために保存します(誰が聞いたかは残しません)。');
         // 入力欄と注意書きは一緒に下へ貼り付ける(会話が長くなっても注意書きが見える)
         // 不具合の報告(2026-10-29)。答えの良し悪しは 👍/👎 で、動かない・表示がおかしいはこちら
-        const bug = el('a', 'km-guide-bug', '🐞 不具合を報告');
+        const bug = window.kmIconText(el('a', 'km-guide-bug'), 'bug_report', '不具合を報告');
         bug.href = '/contact.php?subject=bug&where=guide';
         bug.target = '_blank';
         bug.rel = 'noopener';
@@ -136,16 +136,23 @@
         const sub = [card.category, `${card.place}(${card.floor})`].filter(Boolean).join(' · ');
         node.appendChild(el('span', 'km-guide-card-sub', sub));
         if (card.detail) node.appendChild(el('span', 'km-guide-card-detail', card.detail));
+        // [絵の名前(無ければ空), 文] の並び(段 42。文は 1 つずつ別の節にして、英語の画面で訳せるようにする)
         const meta = [];
         // 今いる場所からの道のり(2026-10-30。近い順に並べたときだけ)
-        if (typeof card.distance === 'string' && card.distance) meta.push('🚶 ' + card.distance);
+        if (typeof card.distance === 'string' && card.distance) meta.push(['directions_walk', card.distance]);
         // 屋台の今(2026-10-30。待ち・メニュー。lib/stalls.php の km_stall_summary)
-        if (typeof card.stall === 'string' && card.stall) meta.push('🍽 ' + card.stall);
+        if (typeof card.stall === 'string' && card.stall) meta.push(['restaurant', card.stall]);
         // 質問との関係の率(2026-10-25。LLM が付けたときだけ)
-        if (typeof card.relevance === 'number') meta.push('関係 ' + card.relevance + '%');
-        if (card.likes > 0) meta.push('♡ ' + card.likes);
-        if (Array.isArray(card.times) && card.times.length > 0) meta.push(card.times.join('、'));
-        if (meta.length > 0) node.appendChild(el('span', 'km-guide-card-meta', meta.join(' · ')));
+        if (typeof card.relevance === 'number') meta.push(['', '関係 ' + card.relevance + '%']);
+        if (card.likes > 0) meta.push(['', '♡ ' + card.likes]);
+        if (Array.isArray(card.times) && card.times.length > 0) meta.push(['', card.times.join('、')]);
+        if (meta.length > 0) {
+            const line = node.appendChild(el('span', 'km-guide-card-meta'));
+            meta.forEach(([icon, text], index) => {
+                if (index > 0) line.append(' · ');
+                line.append(icon ? window.kmIconText(el('span'), icon, text) : el('span', '', text));
+            });
+        }
 
         const actions = el('div', 'km-guide-card-actions');
         const look = el('button', 'secondary-btn', '地図で見る');
@@ -203,8 +210,8 @@
         const wrap = el('div', 'km-guide-rate');
         const row = el('div', 'km-guide-rate-row');
         row.appendChild(el('span', 'km-guide-rate-label', 'この答えはどうでしたか?'));
-        const good = el('button', 'secondary-btn km-guide-rate-btn', '👍 よい');
-        const bad = el('button', 'secondary-btn km-guide-rate-btn', '👎 よくない');
+        const good = window.kmIconText(el('button', 'secondary-btn km-guide-rate-btn'), 'thumb_up', 'よい');
+        const bad = window.kmIconText(el('button', 'secondary-btn km-guide-rate-btn'), 'thumb_down', 'よくない');
         good.type = 'button';
         bad.type = 'button';
         good.setAttribute('aria-label', 'よい答えだった');
@@ -369,7 +376,7 @@
     function pin() {
         if (!window.KmSheet) return false;
         if (!box) build();
-        window.KmSheet.setBase({ key: 'guide', title: '💬 案内', content: box });
+        window.KmSheet.setBase({ key: 'guide', icon: 'chat', title: '案内', content: box });
         return true;
     }
     if (wide.matches && !pin()) window.addEventListener('load', pin, { once: true });
@@ -382,7 +389,7 @@
             if (window.KmSheet.currentKey() !== 'guide') window.KmSheet.close();
         } else {
             if (!box) build();
-            window.KmSheet.open({ key: 'guide', title: '💬 案内', content: box });
+            window.KmSheet.open({ key: 'guide', icon: 'chat', title: '案内', content: box });
         }
         window.setTimeout(() => { if (input) input.focus(); }, 300);
     });

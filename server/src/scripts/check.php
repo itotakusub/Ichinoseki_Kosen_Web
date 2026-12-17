@@ -157,6 +157,59 @@ const KM_CHECK_PURE = [
  */
 function km_check_stage41(): void
 {
+    km_check_heading('段 42: 絵文字のアイコンを SVG の絵に');
+    $iconRead = static fn (string $path): string => (string) file_get_contents(__DIR__ . '/../' . $path);
+    $iconSvg = $iconRead('Main/icons.svg');
+    preg_match_all('/<symbol id="i-([a-z0-9_]+)" viewBox="0 0 24 24">/', $iconSvg, $iconIds);
+    $iconFiles = array_merge(glob(__DIR__ . '/../*.php') ?: [], glob(__DIR__ . '/../Main/*.js') ?: []);
+    $iconUsed = [];
+    $iconEmoji = [];
+    foreach ($iconFiles as $iconFile) {
+        $iconSource = (string) file_get_contents($iconFile);
+        // 注記は見ない(昔の絵文字のことを書いてある)。行の途中の // は、前に空白があるものだけ
+        $iconCode = (string) preg_replace(['#/\\*.*?\\*/#s', '#(^|\\s)//[^\\n]*#m'], ['', '$1'], $iconSource);
+        // 色つきで描かれる絵文字(旗の 🏁 と、♡ ☆ ✕ ↗ ▲ などの記号は文の中の文字として残す)
+        $iconLeft = (string) preg_replace('/🏁/u', '', $iconCode);
+        if (preg_match('/[\x{1F300}-\x{1FAFF}\x{2600}-\x{2604}\x{2139}\x{2705}\x{2744}\x{2753}\x{2754}\x{23F9}\x{2699}\x{26F6}\x{FE0F}]/u', $iconLeft, $iconHit) === 1) {
+            $iconEmoji[] = basename($iconFile) . ' ' . $iconHit[0];
+        }
+        preg_match_all("/(?:km_icon|kmIcon|kmIconHtml|iconSpan)\\('([a-z0-9_]+)'/", $iconCode, $iconCalls);
+        preg_match_all("/kmIconText\\((?:[^()]|\\([^()]*\\))*?, '([a-z0-9_]+)',/", $iconCode, $iconTexts);
+        preg_match_all("/icon: '([a-z0-9_]+)'/", $iconCode, $iconSheets);
+        $iconUsed = array_merge($iconUsed, $iconCalls[1], $iconTexts[1], $iconSheets[1]);
+    }
+    check('公開の地図・公開ページに絵文字が残っていない', [], $iconEmoji);
+    // 表で持つ名前(臨時の地点・ジャンル・天気・最初の画面のボタン・見出しの切り替え・案内のカード・共有リンク)
+    $iconTables = $iconRead('Main/app.js') . $iconRead('Main/entry.js') . $iconRead('Main/weather.js') . $iconRead('Main/top-bar.js') . $iconRead('Main/guide-chat.js') . $iconRead('Main/panel.js');
+    $iconUnused = array_values(array_filter($iconIds[1], static fn (string $name): bool => !in_array($name, $iconUsed, true) && !str_contains($iconTables, "'" . $name . "'")));
+    check('使う絵はすべて icons.svg に在る', [], array_values(array_unique(array_diff($iconUsed, $iconIds[1]))));
+    check('icons.svg に使っていない絵が無い・同じ名前が 2 つ無い', [[], count($iconIds[1])], [$iconUnused, count(array_unique($iconIds[1]))]);
+    preg_match_all("/^        (?:food|firstaid): .*$/m", $iconRead('Main/app.js'), $iconPoi);
+    preg_match_all("/: '([a-z_]+)'/", implode("\n", $iconPoi[0]), $iconPoiNames);
+    preg_match_all("/\\['\\w+', '[^']+', '[A-Z][^']+', '([a-z_]+)'\\]/", $iconRead('Main/app.js'), $iconGenres);
+    check('臨時の地点 9 種類とジャンル 11 の絵が在る', [9, 11, []], [count($iconPoiNames[1]), count($iconGenres[1]), array_values(array_diff(array_merge($iconPoiNames[1], $iconGenres[1]), $iconIds[1]))]);
+    preg_match_all("/button\\('km-entry-[^']*', '([a-z0-9_]+)', /", $iconRead('Main/entry.js'), $iconEntry);
+    check('最初の画面のボタンの絵が在る', [15, []], [count($iconEntry[1]), array_values(array_diff($iconEntry[1], $iconIds[1]))]);
+    check_bool('icons.svg は形だけ(台本・外への参照・色の指定が無い)・出典とライセンスを書く', preg_match('/<(script|style|image|foreignObject|use)\b|\son\w+=|href=|fill=/', (string) preg_replace('/<!--.*?-->/s', '', $iconSvg)) === 0
+        && str_contains($iconSvg, 'https://github.com/google/material-design-icons') && str_contains($iconSvg, 'Apache License 2.0'));
+    require_once __DIR__ . '/../lib/assets.php';
+    check_bool('km_icon: 飾りとして出す(読み上げない)・版つき・名前の外の字は落とす', preg_match('~^<svg class="km-icon" aria-hidden="true" focusable="false"><use href="/Main/icons\.svg\?v=\d+#i-place"></use></svg>$~', km_icon('place')) === 1
+        && str_contains(km_icon('pla"ce<'), '#i-place"'));
+    $iconSpriteTag = [];
+    foreach (['index.php' => 'Main/i18n.js', 'camera.php' => '/Main/i18n.js', 'html.php' => 'Main/html-host.js', 'admin/map-editor.php' => '/Main/app.js'] as $iconPage => $iconBefore) {
+        $iconHtml = $iconRead($iconPage);
+        $iconAt = preg_match('~<script[^\n]*Main/icons\.js\'\)[^\n]*data-km-sprite="[^\n]*km_icon_sprite\(\)[^\n]*></script>~', $iconHtml, $iconTag, PREG_OFFSET_CAPTURE) === 1 ? $iconTag[0][1] : PHP_INT_MAX;
+        preg_match('~<script[^\n]*' . preg_quote($iconBefore, '~') . '~', $iconHtml, $iconNext, PREG_OFFSET_CAPTURE);
+        if ($iconAt > ($iconNext[0][1] ?? -1)) {
+            $iconSpriteTag[] = $iconPage;
+        }
+    }
+    check('絵の台本は、絵を使う台本より先に置き場つきで読む(公開の地図・カメラ・HTML 展開・地図編集)', [], $iconSpriteTag);
+    check_bool('色と大きさは文字に合わせる(currentColor・em)', preg_match('/^\.km-icon \{[^}]*width: 1\.2em;[^}]*fill: currentColor;/m', $iconRead('Main/styles.css')) === 1);
+    check_bool('ジャンルの記録は検索の言葉と混ざらない形', str_contains($iconRead('Main/app.js'), "testLog('category', { text: `ジャンル「\${chip[1]}」` });"));
+    check_bool('言語の切り替えの絵は、書き換えても残る', str_contains($iconRead('Main/i18n.js'), "root.kmIconText(button, 'language', lang === 'en' ? '日本語' : 'English');"));
+    check_bool('node の検査がある', is_file(__DIR__ . '/js/icons.test.js'));
+
     km_check_heading('段 41: 隠した通常の画面を消した(正式化の段 2)');
     $index = km_check_repo_file('src/index.php');
     $app = km_check_repo_file('src/Main/app.js');
@@ -444,7 +497,7 @@ function km_check_map_review_8(): void
     check_bool('#25: 英語の札は 1 行 16 字・3 行まで、部屋は「, 建物名」を外す', str_contains($app, 'const max = 16;') && str_contains($app, 'const maxLines = 3;')
         && str_contains($app, 'if (lines.length === maxLines) { cut = true; break; }') && str_contains($app, "return comma > 0 && /棟|館|センター|工場|施設/.test(String(node.subtitle || '')) ? english.slice(0, comma) : english;"));
     check_bool('#25: 英語の画面では一覧の 2 行目の建物の階を英語の建物名に・建物の階の帯も英語', str_contains($app, 'if (building && building.label) return englishBuildingFloorLabel(building.label) || building.label;')
-        && str_contains($i18n, "[/^🏢 (.+) の中$/, (m, t) => '🏢 Inside ' + t(m[1])],") && str_contains($i18n, "'外へ戻る': 'Back outside',"));
+        && str_contains($i18n, "[/^(.+) の中$/, (m, t) => 'Inside ' + t(m[1])],") && str_contains($i18n, "'外へ戻る': 'Back outside',"));
     $index = km_check_repo_file('src/index.php');
     // #4(会期の外の上の検索欄の例)は、段 41 で上の検索の窓ごと外した
     check_bool('8-6(本番で確かめて足した): 建物の階の英語は名前の頭・括弧の中でも当てる(化学工学実習工場・図書館)・エレベーターの札の「〜」も英語に',
@@ -916,9 +969,9 @@ function km_check_map_review_4(): void
     $panel = km_check_repo_file('src/Main/panel.js');
     $tuning = km_check_repo_file('src/Main/map-tuning.js');
     $i18n = km_check_repo_file('src/Main/i18n.js');
-    check_bool('#18: 「⚙️ 設定」は「ℹ️ アプリと案内」・歯車は表示調整だけ・英語の訳', str_contains($index, '<span class="km-action-icon" aria-hidden="true">ℹ️</span>')
-        && str_contains($index, '<span class="km-action-label">アプリと案内</span>') && str_contains($index, '<h3 id="info-panel-title" class="km-drawer-title">アプリと案内 ℹ️</h3>')
-        && !str_contains($index, 'ダウンロード・設定 🔧') && !str_contains($index, '<span class="km-action-icon" aria-hidden="true">⚙️</span>')
+    check_bool('#18: 「設定」は「アプリと案内」(i の絵)・歯車の絵は使わない・英語の訳', str_contains($index, '<span class="km-action-icon" aria-hidden="true"><?= km_icon(\'info\') ?></span>')
+        && str_contains($index, '<span class="km-action-label">アプリと案内</span>') && str_contains($index, '<h3 id="info-panel-title" class="km-drawer-title"><?= km_icon(\'info\') ?> アプリと案内</h3>')
+        && !str_contains($index, "km_icon('settings')")
         && str_contains($i18n, "'アプリと案内': 'App & help',") && !str_contains($app, '「ダウンロード・設定」からパスワード'));
     check_bool('#20: 左の引き出しと「アプリと案内」は同時に開かない', str_contains($panel, 'if (open && window.KmSheet && window.KmSheet.isOpen()) window.KmSheet.close();')
         && str_contains($app, "if (drawer && drawer.classList.contains('is-open') && typeof window.kmCloseInfoPanel === 'function') window.kmCloseInfoPanel();"));
@@ -3622,7 +3675,7 @@ function km_check_guide_chat(): void
     check_bool('画面: 例を押すと入力して送る・企画番号の例を先頭(いちばん確実)・苦手な質問を理由と並べる・率をカードに出す',
         str_contains($chatJs, "{ text: '企画番号 8 の場所を教えて', note: 'いちばん確実' },") && strpos($chatJs, '企画番号 8') < strpos($chatJs, "{ text: '食べ物の店を教えて' }")
         && str_contains($chatJs, "input.value = example.text;\n                ask(example.text);") && str_contains($chatJs, "'苦手な質問(答えられない・まちがえやすい)'")
-        && str_contains($chatJs, "meta.push('関係 ' + card.relevance + '%');"));
+        && str_contains($chatJs, "meta.push(['', '関係 ' + card.relevance + '%']);"));
 
     // テスト用アカウントの出発地(2026-10-25、利用者「テストユーザーのみ、出発点を Let's Play Densan に」)
     km_check_heading('guide-chat: テスト用アカウントの出発地');
@@ -3770,12 +3823,12 @@ function km_check_guide_chat(): void
     check('画面の BAD の理由はサーバーと同じ', KM_GUIDE_BAD_REASONS, array_combine($jsReasonPairs[1], $jsReasonPairs[2]) ?: []);
     check_bool('画面: 「AIは間違えることがあります」と保存することをいつも出す・チャットは引き出しの土台(開いたまま)',
         str_contains($guideJs, "'AIは間違えることがあります。") && str_contains($guideJs, '質問と答えは、案内をよくするために保存します')
-        && str_contains($guideJs, "window.KmSheet.setBase({ key: 'guide', title: '💬 案内', content: box });")
+        && str_contains($guideJs, "window.KmSheet.setBase({ key: 'guide', icon: 'chat', title: '案内', content: box });")
         && str_contains((string) file_get_contents(__DIR__ . '/../Main/km-sheet.js'), 'closeBtn.hidden = entry === base;'));
     // 2026-10-29(振り返りのフェーズ 0): 土台は PC だけ。スマホは開いたままのシートが画面の半分と操作の帯を隠す
-    check_bool('画面: チャットを土台にするのは PC だけ(スマホは「💬 案内」で開いて閉じられる)',
+    check_bool('画面: チャットを土台にするのは PC だけ(スマホは「案内」で開いて閉じられる)',
         str_contains($guideJs, "const wide = window.matchMedia('(min-width: 769px)');") && str_contains($guideJs, 'if (wide.matches && !pin())')
-        && str_contains($guideJs, "window.KmSheet.open({ key: 'guide', title: '💬 案内', content: box });"));
+        && str_contains($guideJs, "window.KmSheet.open({ key: 'guide', icon: 'chat', title: '案内', content: box });"));
     check_bool('管理画面: 質問と答えの一覧・👎 だけに絞る・まとめて消すのは「消す」と打ってから・記録に残す',
         str_contains($guideAdmin, '$logs = km_guide_log_recent($pdo, $logPerPage, ($logPage - 1) * $logPerPage, $logBadOnly);')
         && str_contains($guideAdmin, "if (trim((string) (\$_POST['confirm'] ?? '')) !== '消す') {")
@@ -4149,7 +4202,8 @@ function km_check_staff_org(): void
     check_bool('承認の画面は guard を通る(書き込みの権限は POST ごとに見る)', str_contains($admin, "require __DIR__ . '/_inc/guard.php';"));
     check_bool('承認の画面は CSRF を確かめる', str_contains($admin, "km_csrf_verify()"));
     check_bool('承認・却下・取り消しを記録する', str_contains($admin, "'staff.approved'") && str_contains($admin, "'staff.rejected'") && str_contains($admin, "'staff.revoked'"));
-    check_bool('押す前に確認を出す', str_contains($admin, 'window.confirm('));
+    check_bool('押す前に確認を 1 回だけ出す(共通の受け手。日本語の文 + 辞書の鍵。12-17 まで 2 回出ていた)', !str_contains($admin, 'window.confirm') && substr_count($admin, 'data-km-confirm=') === 3
+        && substr_count($admin, 'data-km-confirm-i18n="page.staff') === 3 && !str_contains($admin, 'data-km-confirm="page.'));
     $staffLib = (string) file_get_contents(__DIR__ . '/../lib/staff-org.php');
     check_bool('通知の失敗で申請を失わせない', preg_match('/function km_staff_request_notify.*?catch \(Throwable/s', $staffLib) === 1);
     check_bool('サイドバーに申請の画面がある', str_contains((string) file_get_contents(__DIR__ . '/../admin/_inc/partials/sidebar.php'), './staff-requests.php'));
@@ -6430,7 +6484,8 @@ function km_check_staff_nodes(): void
     check_bool('割り当て・外す・承認・却下を記録する', str_contains($admin, "'staffnode.assigned'") && str_contains($admin, "'staffnode.unassigned'")
         && str_contains($admin, "'staffnode.approved'") && str_contains($admin, "'staffnode.rejected'"));
     check_bool('提案を記録する', str_contains($account, "km_admin_log_record('content', 'staffnode.proposed'"));
-    check_bool('押す前に確認を出す', str_contains($admin, 'window.confirm('));
+    check_bool('押す前に確認を 1 回だけ出す(共通の受け手。日本語の文 + 辞書の鍵。12-17 まで 2 回出ていた)', !str_contains($admin, 'window.confirm') && substr_count($admin, 'data-km-confirm=') === 3
+        && substr_count($admin, 'data-km-confirm-i18n="page.staff') === 3 && !str_contains($admin, 'data-km-confirm="page.'));
     check_bool('サイドバーに教職員の地点がある', str_contains($src('admin/_inc/partials/sidebar.php'), './staff-nodes.php'));
     check_bool('地図編集に地点の ID を出す', str_contains($src('admin/map-editor.php'), 'id="km-node-uid"') && str_contains($src('admin/assets/js/map-editor.js'), "getElementById('km-node-uid')"));
     // 2026-10-23(利用者の指示): 札の ID・座標・先生の名前を切り替える。既定は全部 ON・手元に覚える・app.js の札がそれに従う
@@ -10991,7 +11046,7 @@ function km_check_layout(): void
     // 「ダウンロード・設定」の中だけだと、スマホで引き出しを開いている間 ⚙️ ごと隠れて届かなかった(高専祭の振り返り)
     check_bool('ログインの欄は 1 回だけ組み立てる', substr_count($index, 'id="km-auth-links"') === 1 && str_contains($index, '$kmAuthLinksHtml = (string) ob_get_clean();'));
     check('ログインの欄を出すのは 1 か所だけ', 1, substr_count($index, '<?= $kmAuthLinksHtml ?>'));
-    check_bool('出す所は右上のアカウントの欄(テストモードで囲まない)', str_contains($index, '<div class="km-account-menu glass-panel">') && str_contains($index, 'translate="no">🌐 English</button><?= $kmAuthLinksHtml ?></div>')
+    check_bool('出す所は右上のアカウントの欄(テストモードで囲まない)', str_contains($index, '<div class="km-account-menu glass-panel">') && str_contains($index, 'translate="no"><?= km_icon(\'language\') ?> English</button><?= $kmAuthLinksHtml ?></div>')
         && preg_match('/<\?php if \(\$kmTestMode[^)]*\): \?>\s*<details class="km-account"/', $index) === 0);
     $kmCss = (string) file_get_contents(__DIR__ . '/../Main/styles.css');
     check_bool('アカウントの欄は引き出し・シートより手前で、シートが開いても隠さない', preg_match('/^\.km-account \{[^}]*z-index: 1350;/m', $kmCss) === 1
@@ -11968,7 +12023,7 @@ function km_check_layout(): void
         'n2' => ['name' => '図書館', 'nameEn' => 'Library', 'floor' => 'outside'],
         'n3' => ['name' => '武道場', 'floor' => 'b1'],
     ], ['n1', 'n2', 'n3', 'n4']));
-    check_bool('段 20-C: 英語(カメラのページの文言・候補の近さ)', str_contains($i18n20b, "'🔍 この景色で探す': '🔍 Search with this view',")
+    check_bool('段 20-C: 英語(カメラのページの文言・候補の近さ)', str_contains($i18n20b, "'この景色で探す': 'Search with this view',")
         && str_contains($i18n20b, "[/^近さ (\\d+)%\$/, (m) => 'Similarity ' + m[1] + '%'],") && str_contains($i18n20b, "'景色で今いる場所を探す(Beta)': 'Find where you are from the view (Beta)',")
         && str_contains($cameraPage20c, '<title>カメラで今いる場所 | 高専マップ案内</title>') && str_contains($i18n20b, "'カメラで今いる場所 | 高専マップ案内': 'Find where you are with the camera | Kosen Campus Map',"));
     check_bool('段 20-C: 管理用のホストでも写真(/api/panorama.php)を返す(地図編集の 360° 写真と特徴づくりが読む)', str_contains($nginx20c, '|api/(map-data|floor-image|download|release|panorama)\.php$|'));
@@ -14501,7 +14556,7 @@ function km_check_layout(): void
     check_bool('答えの LLM には前の往復を会話として渡し、店・場所は今回のデータだけと言う', $answerMessages[1]['content'] === 'トイレ' && $answerMessages[2]['content'] === 'トイレ北です'
         && str_contains($answerMessages[0]['content'], '店・場所は今回の「データ」にあるものだけを使ってください'));
     check_bool('画面: 直前の会話 2 往復を送り、道のりをカードに出す', str_contains((string) file_get_contents(__DIR__ . '/../Main/guide-chat.js'), 'history: history.slice(-2)')
-        && str_contains((string) file_get_contents(__DIR__ . '/../Main/guide-chat.js'), "meta.push('🚶 ' + card.distance);"));
+        && str_contains((string) file_get_contents(__DIR__ . '/../Main/guide-chat.js'), "meta.push(['directions_walk', card.distance]);"));
 
     km_check_heading('スケジュール: 会場・見せる相手・CSV・会場 × 時間(2026-10-30、振り返りのフェーズ 5 の 1)');
     require_once __DIR__ . '/../lib/event-schedule.php';
@@ -14821,9 +14876,9 @@ function km_check_layout(): void
     check_bool('外のサイトへ出る前に 1 度聞く・やめたら数えない', str_contains($posterStatsJs, "if (type === 'click' && !confirmLeave(link)) {")
         && strpos($posterStatsJs, '!confirmLeave(link)') < strpos($posterStatsJs, "window.kmPosterStat(link.getAttribute('data-km-poster-link'), 'click');"));
     $postersPageForLinks = (string) file_get_contents(__DIR__ . '/../posters.php');
-    check_bool('一覧: 地図は 🗺 の塗り・外は 🌐 ↗ の点線で右の端', str_contains($postersPageForLinks, '🗺 <?= count($places) > 1') && str_contains($postersPageForLinks, 'km-doc-link km-poster-external')
-        && str_contains($postersPageForLinks, '🌐 外のサイトで見る ↗'));
-    check_bool('地図の詳細・幕・広告も同じ言葉', substr_count($appJs, '🌐 外のサイトで見る ↗') === 2 && str_contains((string) file_get_contents(__DIR__ . '/../Main/tutorial-end.js'), "'🌐 外のサイトで見る ↗'"));
+    check_bool('一覧: 地図は地図の絵の塗り・外は地球の絵と ↗ の点線で右の端', str_contains($postersPageForLinks, '<?= km_icon(\'map\') ?> <?= count($places) > 1') && str_contains($postersPageForLinks, 'km-doc-link km-poster-external')
+        && str_contains($postersPageForLinks, '<?= km_icon(\'language\') ?> 外のサイトで見る ↗'));
+    check_bool('地図の詳細・幕・広告も同じ言葉', substr_count($appJs, '外のサイトで見る ↗') === 2 && str_contains((string) file_get_contents(__DIR__ . '/../Main/tutorial-end.js'), "window.kmIconText(link, 'language', '外のサイトで見る ↗');"));
 
     km_check_heading('map: 全画面・横画面の上の帯(2026-10-30、振り返りのフェーズ 2 の 4。アプリの TopBarController と同じ)');
     $topBarJs = (string) file_get_contents(__DIR__ . '/../Main/top-bar.js');
@@ -17510,7 +17565,7 @@ function km_check_weather(): void
     $weatherJs = (string) file_get_contents($src . '/Main/weather.js');
     check_bool('weather.js: 読むのはこのサーバーの口だけ・innerHTML を使わない', str_contains($weatherJs, "root.fetch('/api/weather.php'") && substr_count($weatherJs, 'fetch(') === 1 && !str_contains($weatherJs, 'innerHTML'));
     $schedule = (string) file_get_contents($src . '/Main/event-schedule.js');
-    check_bool('予定: 日ごとの見出しに天気と出典(textContent で入れる)', str_contains($schedule, "heading.appendChild(el('span', 'km-schedule-weather', text));") && str_contains($schedule, '気象庁の予報') && !str_contains($schedule, 'innerHTML'));
+    check_bool('予定: 日ごとの見出しに天気と出典(textContent で入れる)', str_contains($schedule, "heading.appendChild(window.kmIconText(el('span', 'km-schedule-weather'), api.dayIcon(day), text));") && str_contains($schedule, '気象庁の予報') && !str_contains($schedule, 'innerHTML'));
     check_bool('公開の地図の CSP の connect-src は self のまま(天気はこのサーバーを通す)', str_contains(km_csp_policy('public'), "connect-src 'self';"));
     check_bool('node の検査がある', is_file(__DIR__ . '/js/weather.test.js'));
 }

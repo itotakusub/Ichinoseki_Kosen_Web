@@ -297,6 +297,7 @@ $limits = [
         </p>
     </main>
     <?php // ZIP を読む・作る・パスワード付きを解く(window.KmHtmlZip)。html-host.js より先に ?>
+    <script defer src="<?= km_html_page_e(km_public_asset('Main/icons.js')) ?>" data-km-sprite="<?= km_html_page_e(km_icon_sprite()) ?>"></script>
     <script defer src="<?= km_html_page_e(km_public_asset('Main/html-zip.js')) ?>"></script>
     <script defer src="<?= km_html_page_e(km_public_asset('Main/html-host.js')) ?>"></script>
 </body>
