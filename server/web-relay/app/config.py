@@ -57,6 +57,8 @@ class Settings:
     tunnel_per_user: int = 32
     tunnel_total: int = 96
     tunnel_per_minute: int = 600
+    # UDP の全体の同時の数(段 46-2。1 人の数は管理画面の設定が札で来る)
+    tunnel_udp_total: int = 16
     # nginx(reverse-proxy)の網。ここから来たときだけ X-Real-IP を信じる
     trusted_proxies: tuple[str, ...] = field(default_factory=lambda: ("172.30.9.0/24", "127.0.0.1/32"))
 
@@ -96,4 +98,5 @@ def load_settings() -> Settings:
         tunnel_per_user=_int("KM_RELAY_TUNNEL_PER_USER", 32, 4, 128),
         tunnel_total=_int("KM_RELAY_TUNNEL_TOTAL", 96, 8, 180),
         tunnel_per_minute=_int("KM_RELAY_TUNNEL_PER_MINUTE", 600, 30, 6000),
+        tunnel_udp_total=_int("KM_RELAY_TUNNEL_UDP_TOTAL", 16, 1, 64),
     )

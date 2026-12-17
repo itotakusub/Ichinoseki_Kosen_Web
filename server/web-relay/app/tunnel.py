@@ -7,7 +7,8 @@
            ──(WebSocket /tunnel?host=&port=・Bearer 通り道の札)──▶ ここが相手のサイト:443 へつなぎ、バイトをそのまま流す
 
 - 名前は Cloudflare を通さない(灰)。札も同じ名前で取るので、札・交換・つなぐの IP がそろう。
-- 行き先は中継と同じ守り(security.validate_url・resolve_checked: 内部の IP・自分のドメイン・80 と 443 以外は断る)。
+- 行き先は中継と同じ守り(security.validate_url・resolve_checked: 内部の IP・自分のドメインは断る)。
+- ポートは 80 と 443。ほかは、管理画面で「ポートを広げる」の印を付けた人の札に入っている分だけ(app/ports.py。段 46-2)。
   名前を解決した IP を確かめてから、**その IP に**つなぐ(DNS rebinding で抜けさせない)。
 - 中身は見えない(HTTPS)。記録は「利用者の頭 6 字・ホスト名・上り・下り・秒」だけ。
 """
@@ -21,6 +22,7 @@ import time
 import typing
 from dataclasses import dataclass
 
+from .ports import WEB_PORTS, TunnelPolicy, contains, policy_from_ticket
 from .security import (
     ALLOWED_PORTS,
     NonceBook,
@@ -61,13 +63,21 @@ class TunnelLimits:
     idle_seconds: int = 120
     max_seconds: int = 3600
     connect_timeout: float = 10.0
+    # 段 46-2: UDP の全体の同時の数・80 と 443 以外への 1 人 1 分の新しい接続(相手を順に探る使い方を止める)
+    udp_total: int = 16
+    wide_per_minute: int = 120
     chunk: int = 64 * 1024
 
 
-def target_host(host: str, port: int, blocked_domains: typing.Iterable[str]) -> str:
+def target_host(host: str, port: int, blocked_domains: typing.Iterable[str], policy: TunnelPolicy | None = None) -> str:
+    """行き先の名前とポートを確かめて揃える。だめなら RelayError。"""
+    if port not in ALLOWED_PORTS and not (policy is not None and contains(policy.tcp, port)):
+        raise RelayError(400, "bad_port", "このポートへはつなげません。")
+    return target_name(host, blocked_domains)
+
+
+def target_name(host: str, blocked_domains: typing.Iterable[str]) -> str:
     """行き先の名前を確かめて揃える(中継の validate_url と同じ守り)。だめなら RelayError。"""
-    if port not in ALLOWED_PORTS:
-        raise RelayError(400, "bad_port", "80 番と 443 番以外へはつなげません。")
     raw = (host or "").strip()
     if raw == "" or len(raw) > 253:
         raise RelayError(400, "bad_url", "行き先の名前がありません。")
@@ -76,8 +86,7 @@ def target_host(host: str, port: int, blocked_domains: typing.Iterable[str]) -> 
         shown = f"[{literal}]" if literal.version == 6 else str(literal)
     except ValueError:
         shown = raw
-    scheme = "https" if port == 443 else "http"
-    url = validate_url(f"{scheme}://{shown}/", blocked_domains)
+    url = validate_url(f"https://{shown}/", blocked_domains)
     netloc = url.split("://", 1)[1].split("/", 1)[0]
     return netloc.strip("[]")
 
@@ -93,23 +102,33 @@ class TunnelHub:
         limits: TunnelLimits | None = None,
         resolver: Resolver = resolve_checked,
         opener: Opener = asyncio.open_connection,
+        server_ip_known: bool = False,
     ) -> None:
         self.ticket_key = ticket_key
         self.key = derive_key(secret, "tunnel")
         self.blocked_domains = blocked_domains
         self.limits = limits or TunnelLimits()
         self.nonces = NonceBook(keep_seconds=120)
+        self.server_ip_known = server_ip_known
         self._resolve = resolver
         self._open = opener
         self.active: dict[str, int] = {}
         self.total = 0
+        self.udp_active: dict[str, int] = {}
+        self.udp_total = 0
         self._minutes: dict[str, list[int]] = {}
+        self._wide_minutes: dict[str, list[int]] = {}
         self.count_opened = 0
+        self.count_udp_opened = 0
 
     # ------------------------------------------------------------ 札
 
     def exchange(self, ticket: str, client_ip: str, now: int | None = None) -> tuple[str, int]:
         """web の札(60 秒・1 回・IP)を通り道の札(30 分・IP)に替える。だめなら RelayError。"""
+        token, ttl, _ = self.exchange_with_policy(ticket, client_ip, now)
+        return token, ttl
+
+    def exchange_with_policy(self, ticket: str, client_ip: str, now: int | None = None) -> tuple[str, int, TunnelPolicy]:
         now = int(time.time()) if now is None else now
         data = verify(self.ticket_key, TICKET_PURPOSE, ticket, now)
         nonce = data.get("n") if data else None
@@ -121,9 +140,13 @@ class TunnelHub:
             raise RelayError(403, "ticket_used", "この札は使用済みです。")
         bound = data["ip"] if data["ip"] == "*" else client_ip
         exp = now + self.limits.session_ttl
-        token = sign(self.key, SESSION_PURPOSE, {"v": 1, "sub": data["sub"], "ip": bound, "exp": exp})
-        log.info("tunnel-auth %s %s", data["sub"][:6], "anywhere" if bound == "*" else "ip")
-        return token, self.limits.session_ttl
+        claims: dict = {"v": 1, "sub": data["sub"], "ip": bound, "exp": exp}
+        policy = policy_from_ticket(data.get("t"), self.server_ip_known)
+        if policy != TunnelPolicy() and not policy.held:
+            claims["p"] = policy.claim()
+        token = sign(self.key, SESSION_PURPOSE, claims)
+        log.info("tunnel-auth %s %s%s", data["sub"][:6], "anywhere" if bound == "*" else "ip", " held" if policy.held else " wide" if "p" in claims else "")
+        return token, self.limits.session_ttl, policy
 
     def session(self, authorization: str, client_ip: str, now: int | None = None) -> dict | None:
         """`Bearer 通り道の札` を確かめる。期限・IP が違えば None(理由は区別しない)。"""
@@ -137,8 +160,38 @@ class TunnelHub:
 
     # ------------------------------------------------------------ 数
 
-    def acquire(self, sub: str, now: float | None = None) -> bool:
-        """同時の数と 1 分の数を見て、空いていれば 1 つ取る。"""
+    def wide_allowed(self, sub: str, now: float | None = None) -> bool:
+        """80・443 以外への新しい接続(UDP も)の 1 分の数。超えたら断る。"""
+        minute = int((time.time() if now is None else now) // 60)
+        if len(self._wide_minutes) > 2000:
+            self._wide_minutes = {k: v for k, v in self._wide_minutes.items() if v[0] == minute}
+        window = self._wide_minutes.setdefault(sub, [minute, 0])
+        if window[0] != minute:
+            window[0], window[1] = minute, 0
+        window[1] += 1
+        if window[1] == self.limits.wide_per_minute + 1:
+            log.warning("tunnel-rate %s over %d/min (wide)", sub[:6], self.limits.wide_per_minute)
+        return window[1] <= self.limits.wide_per_minute
+
+    def acquire_udp(self, sub: str, policy: TunnelPolicy) -> bool:
+        """UDP の同時の数(TCP とは別に数える)。空いていれば 1 つ取る。"""
+        if self.udp_total >= self.limits.udp_total or self.udp_active.get(sub, 0) >= policy.udp_per_user:
+            return False
+        self.udp_active[sub] = self.udp_active.get(sub, 0) + 1
+        self.udp_total += 1
+        return True
+
+    def release_udp(self, sub: str) -> None:
+        left = self.udp_active.get(sub, 0) - 1
+        if left > 0:
+            self.udp_active[sub] = left
+        else:
+            self.udp_active.pop(sub, None)
+        self.udp_total = max(0, self.udp_total - 1)
+
+    def acquire(self, sub: str, now: float | None = None, per_user: int | None = None) -> bool:
+        """同時の数と 1 分の数を見て、空いていれば 1 つ取る。per_user は札に入っている 1 人の数(無ければ既定)。"""
+        per_user = self.limits.per_user if per_user is None else per_user
         minute = int((time.time() if now is None else now) // 60)
         if len(self._minutes) > 2000:
             self._minutes = {k: v for k, v in self._minutes.items() if v[0] == minute}
@@ -150,7 +203,7 @@ class TunnelHub:
                 log.warning("tunnel-rate %s over %d/min", sub[:6], self.limits.per_minute)
                 window[1] += 1
             return False
-        if self.total >= self.limits.total or self.active.get(sub, 0) >= self.limits.per_user:
+        if self.total >= self.limits.total or self.active.get(sub, 0) >= per_user:
             return False
         window[1] += 1
         self.active[sub] = self.active.get(sub, 0) + 1
@@ -167,9 +220,12 @@ class TunnelHub:
 
     # ------------------------------------------------------------ つなぐ
 
-    async def connect(self, host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    async def resolve(self, name: str, port: int) -> list[str]:
+        return await self._resolve(name, port)
+
+    async def connect(self, host: str, port: int, policy: TunnelPolicy | None = None) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         """名前を確かめ、解決した**公開の IP に**つなぐ。だめなら RelayError か OSError。"""
-        name = target_host(host, port, self.blocked_domains)
+        name = target_host(host, port, self.blocked_domains, policy)
         addresses = await self._resolve(name, port)
         last: Exception | None = None
         for address in addresses:
@@ -182,13 +238,13 @@ class TunnelHub:
         raise OSError(f"connect failed: {type(last).__name__ if last else 'none'}")
 
 
-async def pump(ws, hub: TunnelHub, sub: str, host: str, port: int) -> None:
+async def pump(ws, hub: TunnelHub, sub: str, host: str, port: int, policy: TunnelPolicy | None = None) -> None:
     """受け入れた WebSocket を相手のサイトへつなぎ、閉じるまで流す(数は呼ぶ側が取ってある)。"""
     started = time.monotonic()
     up = down = 0
     try:
-        host = target_host(host, port, hub.blocked_domains)  # 記録にも揃えた名前を残す
-        reader, writer = await hub.connect(host, port)
+        host = target_host(host, port, hub.blocked_domains, policy)  # 記録にも揃えた名前を残す
+        reader, writer = await hub.connect(host, port, policy)
     except RelayError as exc:
         log.info("tunnel-refused %s %s %s", sub[:6], exc.code, (host or "-")[:100])
         await ws.close(code=CLOSE_BLOCKED, reason=exc.code)
@@ -200,6 +256,7 @@ async def pump(ws, hub: TunnelHub, sub: str, host: str, port: int) -> None:
     hub.count_opened += 1
     last = time.monotonic()
     limits = hub.limits
+    idle_seconds = limits.idle_seconds if policy is None or policy.idle_seconds is None else policy.idle_seconds
 
     async def ws_to_tcp() -> None:
         nonlocal up, last
@@ -234,7 +291,7 @@ async def pump(ws, hub: TunnelHub, sub: str, host: str, port: int) -> None:
         while True:
             await asyncio.sleep(5)
             now = time.monotonic()
-            if now - last > limits.idle_seconds:
+            if now - last > idle_seconds:
                 return "idle"
             if now - started > limits.max_seconds:
                 return "max"
@@ -263,4 +320,5 @@ async def pump(ws, hub: TunnelHub, sub: str, host: str, port: int) -> None:
             writer.close()
         except Exception:  # noqa: BLE001
             pass
-        log.info("tunnel %s %s %d %d %ds", sub[:6], host[:100], up, down, int(time.monotonic() - started))
+        shown = host[:100] if contains(WEB_PORTS, port) else f"{host[:100]}:{port}"
+        log.info("tunnel %s %s %d %d %ds", sub[:6], shown, up, down, int(time.monotonic() - started))

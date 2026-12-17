@@ -417,6 +417,8 @@ services:
       KM_RELAY_PUBLIC_URL: ${KM_RELAY_PUBLIC_URL:-https://acsess.${KM_DOMAIN:-192.168.3.29}}
       # 通り道の名前(段 40。api/relay-ticket.php が札の交換と通り道の URL を作る)。reverse-proxy の KM_TUNNEL_DOMAIN と同じ
       KM_TUNNEL_DOMAIN: ${KM_TUNNEL_DOMAIN:-tunnel.${KM_DOMAIN:-192.168.3.29}}
+      # VPS 自身の番地(段 46-2)。中継 VPN のポートを広げてよいかを管理画面が見るだけ。web-relay と同じ値
+      KM_RELAY_BLOCKED_IPS: ${KM_RELAY_BLOCKED_IPS:-}
       LOGTO_APP_ID: ${LOGTO_APP_ID}
       LOGTO_APP_SECRET: ${LOGTO_APP_SECRET}
       CURL_CA_BUNDLE: /tmp/combined-ca.pem
@@ -988,6 +990,9 @@ services:
       # 中継しない名前(自分のサイト・旧ドメイン)と IP(VPS 自身。直に IP で自分の nginx へ戻らせない)
       KM_RELAY_BLOCKED_DOMAINS: ${KM_RELAY_BLOCKED_DOMAINS:-ito4.jp,ito8795.com,${KM_DOMAIN:-192.168.3.29}}
       KM_RELAY_BLOCKED_IPS: ${KM_RELAY_BLOCKED_IPS:-}
+      # 通り道の全体の上限(1 人の数・通すポートは管理画面の「Web 中継」。段 46-2)
+      KM_RELAY_TUNNEL_TOTAL: ${KM_RELAY_TUNNEL_TOTAL:-96}
+      KM_RELAY_TUNNEL_UDP_TOTAL: ${KM_RELAY_TUNNEL_UDP_TOTAL:-16}
     volumes:
       - ./web-relay/app:/srv/web-relay/app:ro
     healthcheck:

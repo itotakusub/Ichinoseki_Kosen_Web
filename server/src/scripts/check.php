@@ -1280,13 +1280,15 @@ function km_check_relay(): void
     check_bool('設定: 中継の URL は https だけ', $httpDisabled === false);
 
     $admin = $read('src/admin/relay.php');
-    check_bool('管理画面: CSRF → 操作の許可の一覧 → PRG・6 つの操作を記録する', str_contains($admin, "&& !km_csrf_verify()") && str_contains($admin, "\$actions = ['add_user', 'anywhere_on', 'anywhere_off', 'remove_user', 'add_ip', 'remove_ip'];")
+    check_bool('管理画面: CSRF → 操作の許可の一覧 → PRG・9 つの操作を記録する', str_contains($admin, "&& !km_csrf_verify()") && str_contains($admin, "\$actions = ['add_user', 'anywhere_on', 'anywhere_off', 'ports_on', 'ports_off', 'remove_user', 'add_ip', 'remove_ip', 'save_tunnel'];")
         && str_contains($admin, "header('Location: ./relay.php?done=' . rawurlencode(\$action), true, 302);")
-        && preg_match_all("/km_admin_log_record\('auth', 'relay\.(user_added|anywhere_on|anywhere_off|user_removed|ip_added|ip_removed)'/", $admin) === 6);
-    check_bool('管理画面: 確かめの台本は nonce 付き・サイドバーに出す', str_contains($admin, '<script<?= km_csp_nonce_attr() ?>>') && str_contains($read('src/admin/_inc/partials/sidebar.php'), "['relay', './relay.php', 'bi-globe-americas', 'side.relay', 'Web 中継'],"));
-    preg_match_all('/data-(?:i18n|km-confirm)="(page\.relay\.[A-Za-z0-9_.]+)"/', $admin, $adminKeys);
-    $adminKeyList = array_values(array_unique(array_merge($adminKeys[1], ['page.relay.title', 'page.relay.h1', 'page.relay.confirmIpOnly', 'page.relay.confirmAnywhere'],
-        array_map(static fn (string $a): string => 'page.relay.done.' . $a, ['add_user', 'anywhere_on', 'anywhere_off', 'remove_user', 'add_ip', 'remove_ip']))));
+        && preg_match_all("/km_admin_log_record\('auth', 'relay\.(user_added|anywhere_on|anywhere_off|ports_on|ports_off|tunnel_saved|user_removed|ip_added|ip_removed)'/", $admin) === 9);
+    check_bool('管理画面: サイドバーに出す', str_contains($read('src/admin/_inc/partials/sidebar.php'), "['relay', './relay.php', 'bi-globe-americas', 'side.relay', 'Web 中継'],"));
+    preg_match_all('/data-(?:i18n|km-confirm-i18n)="(page\.relay\.[A-Za-z0-9_.]+)"/', $admin, $adminKeys);
+    check_bool('管理画面: 確かめは共通の受け手で 1 回だけ(自分で window.confirm を出さない・鍵の名前を出さない)', !str_contains($admin, 'window.confirm') && !preg_match('/data-km-confirm="[^"]*page\.relay/', $admin) && substr_count($admin, 'data-km-confirm=') === substr_count($admin, 'data-km-confirm-i18n='));
+    $adminKeyList = array_values(array_unique(array_merge($adminKeys[1], ['page.relay.title', 'page.relay.h1', 'page.relay.confirmIpOnly', 'page.relay.confirmAnywhere',
+        'page.relay.confirmPortsOn', 'page.relay.confirmPortsOff', 'page.relay.tcpTitle', 'page.relay.udpTitle', 'page.relay.perUser', 'page.relay.udpPerUser', 'page.relay.idleSeconds', 'page.relay.udpKbps'],
+        array_map(static fn (string $a): string => 'page.relay.done.' . $a, ['add_user', 'anywhere_on', 'anywhere_off', 'ports_on', 'ports_off', 'remove_user', 'add_ip', 'remove_ip', 'save_tunnel']))));
     $missingKeys = [];
     foreach (['ja', 'en'] as $lang) {
         $dict = $read("src/admin/assets/i18n/{$lang}.js");
@@ -1297,7 +1299,7 @@ function km_check_relay(): void
         }
     }
     check('管理画面: 文言の鍵が ja と en の両方にある', [], $missingKeys);
-    check_bool('退会: 中継の許可も消す・規約に書いてある', str_contains($read('src/lib/account-delete.php'), "    'km_relay_users',\n")
+    check_bool('退会: 中継の許可も消す・規約に書いてある', str_contains($read('src/lib/account-delete.php'), "    'km_relay_users',\n") && str_contains($read('src/lib/account-delete.php'), "    'km_relay_port_users',\n")
         && str_contains($read('src/lib/legal.php'), '既読の記録・Web 中継の利用の許可・教職員の権限の申請の記録') && str_contains($read('src/lib/legal.php'), 'Web 中継の記録(日時・利用者 ID の先頭 6 文字・開いたサイトのドメイン'));
 
     // 段 40(2026-12-14): 通り道(アプリ「高専マップ 中継 VPN」。web-relay の /tunnel・tunnel.<ドメイン>)
@@ -1331,16 +1333,68 @@ function km_check_relay(): void
         && strpos($tunnelApi, "if ((\$input['kind'] ?? 'relay') === 'tunnel') {") > strpos($tunnelApi, 'if (!$decision[\'ok\']) {')
         && strpos($tunnelApi, "if ((\$input['kind'] ?? 'relay') === 'tunnel') {") > strpos($tunnelApi, 'if (!km_relay_app_rate_ok($sub, time())) {'));
     $tunnelPy = $read('web-relay/app/tunnel.py');
-    check_bool('中継: 行き先は validate_url と同じ守り・解決した公開の IP にだけつなぐ・80 と 443 だけ', str_contains($tunnelPy, 'url = validate_url(f"{scheme}://{shown}/", blocked_domains)')
+    check_bool('中継: 行き先は validate_url と同じ守り・解決した公開の IP にだけつなぐ・80 と 443 のほかは札の分だけ', str_contains($tunnelPy, 'url = validate_url(f"https://{shown}/", blocked_domains)')
         && str_contains($tunnelPy, 'addresses = await self._resolve(name, port)') && str_contains($tunnelPy, 'if not ip_allowed(address):')
-        && str_contains($tunnelPy, 'if port not in ALLOWED_PORTS:') && str_contains($tunnelPy, 'resolver: Resolver = resolve_checked,'));
+        && str_contains($tunnelPy, 'if port not in ALLOWED_PORTS and not (policy is not None and contains(policy.tcp, port)):') && str_contains($tunnelPy, 'resolver: Resolver = resolve_checked,'));
     check_bool('中継: 通り道の札は別の鍵・交換は札の IP を見る・使用済みの印・記録はホスト名と量だけ', str_contains($tunnelPy, 'self.key = derive_key(secret, "tunnel")')
         && str_contains($tunnelPy, 'if not ip_matches(data["ip"], client_ip):') && str_contains($tunnelPy, 'if not self.nonces.use(nonce, now):')
-        && str_contains($tunnelPy, 'log.info("tunnel %s %s %d %d %ds", sub[:6], host[:100], up, down, int(time.monotonic() - started))'));
+        && str_contains($tunnelPy, 'log.info("tunnel %s %s %d %d %ds", sub[:6], shown, up, down, int(time.monotonic() - started))'));
     $mainTunnel = $read('web-relay/app/main.py');
     check_bool('中継: /tunnel は nginx の網からだけ・札が無ければ受け入れない・同時の数を取って返す', str_contains($mainTunnel, '@app.websocket("/tunnel")')
         && str_contains($mainTunnel, "        if session is None:\n            await ws.close(code=1008)\n            return\n") && str_contains($mainTunnel, 'r.tunnel.release(sub)')
         && str_contains($mainTunnel, '@app.post("/tunnel/auth")'));
+
+    // 段 46-2(2026-12-16): 通すポートの設定(管理画面 → 札 → web-relay)と UDP
+    km_check_heading('段 46-2: 中継 VPN の通すポートと UDP(設定・札・中継)');
+    check('ポートの書き方: 並べ直し・重なりと隣り合いは 1 つ・全角と読点・空・すべて', ['5222,5228-5230', '1-21', '80,443,8080', '20501', '', '', '*'], [
+        km_relay_ports_normalize(' 5228-5230, 5222 '), km_relay_ports_normalize('1-10,5-20,21'), km_relay_ports_normalize("８０、443\n8080"), km_relay_ports_normalize('20501 〜 20501'),
+        km_relay_ports_normalize(''), km_relay_ports_normalize(' , '), km_relay_ports_normalize('*'),
+    ]);
+    check('ポートの書き方: 範囲の外・逆さ・文字・多すぎるものは受けない', [null, null, null, null, null, null], [
+        km_relay_ports_normalize('0'), km_relay_ports_normalize('65536'), km_relay_ports_normalize('20-10'), km_relay_ports_normalize('abc'), km_relay_ports_normalize('80,*'),
+        km_relay_ports_normalize(implode(',', range(1, 81, 2)) . ',99'),
+    ]);
+    $formError = static function (string $mode, string $text): string {
+        try {
+            return km_relay_ports_from_form($mode, $text, 'UDP');
+        } catch (InvalidArgumentException) {
+            return 'error';
+        }
+    };
+    check('設定の欄: 通さない・指定・すべて。指定で空や * は断る(黙って閉じたり広げたりしない)', ['', '20501', '*', 'error', 'error', 'error'], [
+        $formError('none', '20501'), $formError('list', '20501'), $formError('all', ''), $formError('list', ''), $formError('list', '*'), $formError('', '20501'),
+    ]);
+    $tunnelClean = km_relay_tunnel_settings_clean(['tcp' => 'x', 'udp' => '20501', 'quic' => 1, 'perUser' => 999, 'udpPerUser' => 0, 'idleSeconds' => 5, 'udpKbps' => 99999]);
+    check('設定の数: 範囲に収める・読めないポートは閉じる', ['tcp' => '', 'udp' => '20501', 'quic' => true, 'perUser' => 64, 'udpPerUser' => 1, 'idleSeconds' => 60, 'udpKbps' => 1024], $tunnelClean);
+    check('設定の既定: 何も広がらない', KM_RELAY_TUNNEL_DEFAULTS, km_relay_tunnel_settings_clean([]));
+    $wideClaim = km_relay_tunnel_claim(km_relay_tunnel_settings_clean(['tcp' => '5222,5228-5230', 'udp' => '20501']));
+    $wideVector = km_relay_ticket(str_repeat('k', 32), 'abcdef123', '*', 4102444740, '0123456789abcdef', KM_RELAY_TUNNEL_TICKET_PURPOSE, $wideClaim);
+    check_bool('設定つきの札: Python の試験にも同じ値がある', str_contains(str_replace(["\"\n    \"", "\r"], '', $read('web-relay/tests/test_ports_udp.py')), $wideVector));
+    check_bool('設定つきの札: 中継(Web)の札には入れない・印の無い人の札は今までと同じ', km_relay_ticket(str_repeat('k', 32), 'abcdef123', '*', 4102444740, '0123456789abcdef', KM_RELAY_TICKET_PURPOSE, $wideClaim) === $vector
+        && km_relay_ticket(str_repeat('k', 32), 'abcdef123', '*', 4102444740, '0123456789abcdef', KM_RELAY_TUNNEL_TICKET_PURPOSE, null) === $tunnelVector);
+    $previousIps = getenv('KM_RELAY_BLOCKED_IPS');
+    $ipListed = [];
+    foreach (['', '10.0.0.1,172.30.0.0/16', 'x', '10.0.0.1, 8.8.8.8', '8.8.8.8/32'] as $value) {
+        putenv('KM_RELAY_BLOCKED_IPS=' . $value);
+        $ipListed[] = km_relay_server_ip_listed();
+    }
+    putenv($previousIps === false ? 'KM_RELAY_BLOCKED_IPS' : 'KM_RELAY_BLOCKED_IPS=' . $previousIps);
+    check('サーバー自身の番地: 公開の IP が書いてあるときだけ広げられる', [false, false, false, true, true], $ipListed);
+    check_bool('公開の経路: 設定を読むとき表を作らない・読めなければ広げない', preg_match('/function km_relay_tunnel_for\(.*?\n\}\n/s', $lib, $tunnelFor) === 1 && !str_contains($tunnelFor[0], 'ensure_tables')
+        && str_contains($tunnelBranch[0], '$tunnelSetting = null;') && str_contains($tunnelBranch[0], 'KM_RELAY_TUNNEL_TICKET_PURPOSE, $tunnelSetting)'));
+    $portsPy = $read('web-relay/app/ports.py');
+    $udpPy = $read('web-relay/app/tunnel_udp.py');
+    check_bool('中継: いつも断るポートを引いてから使う・サーバーの番地が無ければ広げない', str_contains($portsPy, 'BLOCKED_TCP: Ranges = ((25, 25), (135, 139), (445, 445), (465, 465), (587, 587))')
+        && str_contains($portsPy, 'udp = subtract(parse(setting.get("udp")), BLOCKED_UDP + ((QUIC_PORT, QUIC_PORT),))') && str_contains($portsPy, "    if not server_ip_known:\n        return TunnelPolicy(held=True)\n")
+        && str_contains($mainTunnel, 'server_ip_known=public_ip_listed(settings.blocked_ips)'));
+    check_bool('中継(UDP): 送った相手からの返事だけ・公開の IP だけ・大きすぎる返事は捨てる・中身を記録しない', str_contains($udpPy, 'if peer not in self.peers or not 0 < len(data) <= MAX_REPLY')
+        && str_contains($udpPy, 'if not ip_allowed(address):') && str_contains($udpPy, 'MAX_REPLY = 1500 - 7') && preg_match('/log\.info\([^)]*\bdata\b/s', $udpPy) === 0
+        && str_contains($mainTunnel, 'r.tunnel.release_udp(sub)'));
+    $composeTunnel = $read('compose.yaml');
+    check('compose: サーバーの番地を web と web-relay の両方に渡す・全体の上限は .env で変えられる', [2, 1, 1], [
+        substr_count($composeTunnel, 'KM_RELAY_BLOCKED_IPS: ${KM_RELAY_BLOCKED_IPS:-}'), substr_count($composeTunnel, 'KM_RELAY_TUNNEL_TOTAL: ${KM_RELAY_TUNNEL_TOTAL:-96}'),
+        substr_count($composeTunnel, 'KM_RELAY_TUNNEL_UDP_TOTAL: ${KM_RELAY_TUNNEL_UDP_TOTAL:-16}'),
+    ]);
     $dockerTunnel = $read('docker/web-relay/Dockerfile');
     check_bool('像: WebSocket は wsproto(requirements にハッシュつき)', str_contains($dockerTunnel, '"--ws", "wsproto"') && preg_match('/^wsproto==1\.3\.2 \\\\\n    --hash=sha256:[0-9a-f]{64}$/m', $read('web-relay/requirements.txt')) === 1);
     $nginxTunnel = $read('nginx/default.conf.template');
@@ -1360,8 +1414,8 @@ function km_check_relay(): void
 
     require_once __DIR__ . '/../lib/legal.php';
     $legalTunnel = $read('src/lib/legal.php');
-    check_bool('規約: 通り道の記録(ホスト名と量だけ・中身は見えない)と、そのまま届くことを書いてある・改定日は 12-14 以降', str_contains($legalTunnel, 'Web 中継の通り道(アプリ「高専マップ 中継 VPN」)の記録(日時・利用者 ID の先頭 6 文字・つないだサイトのホスト名・送受信した量')
-        && str_contains($legalTunnel, 'アプリが送る内容(Cookie やログインの情報を含む)は書き換えずにそのまま届き') && KM_LEGAL_UPDATED >= '2026-12-14');
+    check_bool('規約: 通り道の記録(ホスト名と量だけ・中身は見えない)と、そのまま届くことを書いてある・改定日は 12-16 以降', str_contains($legalTunnel, 'Web 中継の通り道(アプリ「高専マップ 中継 VPN」)の記録(日時・利用者 ID の先頭 6 文字・つないだ相手のホスト名か IP アドレスとポート番号・送受信した量')
+        && str_contains($legalTunnel, 'アプリが送る内容(Cookie やログインの情報を含む)は書き換えずにそのまま届き') && KM_LEGAL_UPDATED >= '2026-12-16');
 
     km_check_heading('段 17: Web 中継の置き場(compose・nginx・像・配備)');
     $compose = $read('compose.yaml');
@@ -1372,7 +1426,7 @@ function km_check_relay(): void
     check_bool('compose: 待ち受けを公開しない・網は relay だけ・コードは :ro', $block !== '' && !preg_match('/^    ports:/m', $block) && str_contains($block, "    networks:\n      - relay\n")
         && str_contains($block, "      - ./web-relay/app:/srv/web-relay/app:ro\n"));
     preg_match_all('/^      (KM_[A-Z_]+|TZ):/m', $block, $relayEnv);
-    check('compose: 渡す ENV はこれだけ', ['TZ', 'KM_RELAY_TICKET_KEY', 'KM_RELAY_SECRET', 'KM_RELAY_PUBLIC_URL', 'KM_RELAY_START_URL', 'KM_RELAY_BLOCKED_DOMAINS', 'KM_RELAY_BLOCKED_IPS'], $relayEnv[1]);
+    check('compose: 渡す ENV はこれだけ', ['TZ', 'KM_RELAY_TICKET_KEY', 'KM_RELAY_SECRET', 'KM_RELAY_PUBLIC_URL', 'KM_RELAY_START_URL', 'KM_RELAY_BLOCKED_DOMAINS', 'KM_RELAY_BLOCKED_IPS', 'KM_RELAY_TUNNEL_TOTAL', 'KM_RELAY_TUNNEL_UDP_TOTAL'], $relayEnv[1]);
     check_bool('compose: 鍵は .env から(既定は空)・中継しない名前に自分と旧ドメイン', str_contains($block, '      KM_RELAY_TICKET_KEY: ${KM_RELAY_TICKET_KEY:-}' . "\n") && str_contains($block, '      KM_RELAY_SECRET: ${KM_RELAY_SECRET:-}' . "\n")
         && str_contains($block, '${KM_RELAY_BLOCKED_DOMAINS:-ito4.jp,ito8795.com,${KM_DOMAIN:-192.168.3.29}}'));
     $webBlock = preg_match('/^  web:\n((?:    .*\n|      .*\n|        .*\n|\n)*?)(?=^  \S|^\S)/m', $compose, $wm) === 1 ? $wm[1] : '';

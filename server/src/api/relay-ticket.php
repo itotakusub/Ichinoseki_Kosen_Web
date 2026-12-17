@@ -95,9 +95,16 @@ if (($input['kind'] ?? 'relay') === 'tunnel') {
     if (!km_relay_via_tunnel_host((string) ($_SERVER['HTTP_HOST'] ?? ''), $tunnelDomain)) {
         respond(['success' => false, 'reason' => 'use_tunnel_host', 'message' => "通り道の札は {$tunnelDomain} から取ってください。"], 400);
     }
+    // 通すポートと上限(段 46-2)。「ポートを広げる」の印がある人だけ。読めなければ広げない(TCP 80・443 だけ)
+    $tunnelSetting = null;
+    try {
+        $tunnelSetting = km_relay_tunnel_for(km_db(), $sub);
+    } catch (Throwable $exception) {
+        error_log('api/relay-ticket.php: tunnel settings unreadable: ' . $exception->getMessage());
+    }
     respond([
         'success' => true,
-        'ticket' => km_relay_ticket($config['ticketKey'], $sub, $decision['ip'], time(), null, KM_RELAY_TUNNEL_TICKET_PURPOSE),
+        'ticket' => km_relay_ticket($config['ticketKey'], $sub, $decision['ip'], time(), null, KM_RELAY_TUNNEL_TICKET_PURPOSE, $tunnelSetting),
         'authUrl' => 'https://' . $tunnelDomain . '/tunnel/auth',
         'tunnelUrl' => 'wss://' . $tunnelDomain . '/tunnel',
     ]);

@@ -93,6 +93,9 @@ km_staff_node_consents       wipe
 # Web 中継(段 17。2026-11-19。lib/relay.php)。使える人(利用者 ID・名前)と接続元の IP は人の情報なので持ち込まない
 km_relay_users               wipe
 km_relay_ips                 wipe
+# 中継 VPN の通すポートの設定と、印を付けた人(段 46-2)。どちらも利用者 ID を持つ
+km_relay_settings            wipe
+km_relay_port_users          wipe
 km_map_guest_links           wipe
 km_map_guest_accounts        wipe
 km_guest_unlock_attempts     wipe

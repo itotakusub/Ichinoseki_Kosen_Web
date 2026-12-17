@@ -8,8 +8,9 @@
 | `/x?t=&k=&u=`(GET・HEAD・POST・OPTIONS) | ページの札(2 時間・IP) | ページの JS が実行時に作る URL(段 17-2)。`k=f` は fetch・XHR(書き換えずに流す・POST も)、`k=e` はあとから入れた読み込み(`/resource` と同じ扱い) |
 | `GET /gate` | nginx の網からだけ | nginx の auth_request が聞く。通してよければ 204・だめなら 403 |
 | `GET /health` | コンテナの中(healthcheck) | `{"status":"ok"}`(外からは nginx の門番が切る) |
-| `POST /tunnel/auth` | web の通り道の札(60 秒・1 回・IP。段 40) | 通り道の札(30 分・IP)を JSON で返す。tunnel.<ドメイン>(灰)からだけ |
-| `WebSocket /tunnel?host=&port=` | `Authorization: Bearer 通り道の札` | 相手のサイト:443(80)へつなぎ、バイトをそのまま流す(app/tunnel.py) |
+| `POST /tunnel/auth` | web の通り道の札(60 秒・1 回・IP。段 40) | 通り道の札(30 分・IP)と、通すポートと上限(段 46-2。app/ports.py)を JSON で返す。tunnel.<ドメイン>(灰)からだけ |
+| `WebSocket /tunnel?host=&port=` | `Authorization: Bearer 通り道の札` | 相手のサイト:443(80・札が許すポート)へつなぎ、バイトをそのまま流す(app/tunnel.py) |
+| `WebSocket /tunnel?mode=udp` | 同じ札(UDP を許された人だけ) | 1 メッセージ = UDP 1 個を流す(app/tunnel_udp.py) |
 
 **許可の無い要求にはページを見せない**(2026-11-19、利用者の指示「ログイントークンまたは使用できる IP でないなら、
 ページを表示させずに接続をリセット」)。nginx が先に /gate へ聞き、403 なら応答を返さずに切る(444)。
@@ -47,7 +48,9 @@ from .js_rewriter import rewrite_script_bytes
 from .models import Health, HealthDetail
 from .resource_manager import ResourceIds
 from .security import NonceBook, RelayError, derive_key, ip_matches, set_extra_blocked, sign, validate_url, verify
-from .tunnel import CLOSE_BUSY, TunnelHub, TunnelLimits, pump
+from .ports import WEB_PORTS, TunnelPolicy, contains, text
+from .tunnel import CLOSE_BLOCKED, CLOSE_BUSY, TunnelHub, TunnelLimits, pump
+from .tunnel_udp import pump_udp
 
 COOKIE_NAME = "__Host-relay"
 HTML_TYPES = ("text/html", "application/xhtml+xml")
@@ -82,6 +85,17 @@ def shim_script(token: str, base: str, origin: str, charset: str | None = None) 
     return SHIM_SOURCE.replace("__KM_RELAY_CONFIG__", config)
 
 log = logging.getLogger("relay")
+
+
+def public_ip_listed(networks: typing.Iterable[str]) -> bool:
+    """KM_RELAY_BLOCKED_IPS に公開の IP(VPS 自身の番地)が書いてあるか。無ければ通り道のポートを広げない。"""
+    for net in networks:
+        try:
+            if ipaddress.ip_network(net, strict=False).network_address.is_global:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 class RateLimiter:
@@ -124,7 +138,9 @@ class Relay:
                 per_user=settings.tunnel_per_user,
                 total=settings.tunnel_total,
                 per_minute=settings.tunnel_per_minute,
+                udp_total=settings.tunnel_udp_total,
             ),
+            server_ip_known=public_ip_listed(settings.blocked_ips),
         )
         self.slots = asyncio.Semaphore(settings.concurrency)
         self.parse_slots = asyncio.Semaphore(settings.parse_concurrency)
@@ -593,11 +609,16 @@ def create_app(settings: Settings | None = None, fetcher: Fetcher | None = None)
             return JSONResponse({"error": "too_large"}, status_code=413, headers={"Cache-Control": "no-store"})
         fields = dict(parse_qsl(raw.decode("ascii", errors="replace"), keep_blank_values=True))
         try:
-            token, ttl = r.tunnel.exchange(fields.get("t", ""), r.client_ip(request))
+            token, ttl, policy = r.tunnel.exchange_with_policy(fields.get("t", ""), r.client_ip(request))
         except RelayError as exc:
             log.info("tunnel-auth-refused %s", exc.code)
             return JSONResponse({"error": exc.code, "message": exc.message}, status_code=exc.status, headers={"Cache-Control": "no-store"})
-        return JSONResponse({"token": token, "expiresIn": ttl}, headers={"Cache-Control": "no-store"})
+        # 通すポートと上限(段 46-2)。アプリはこれに従って、通らない通信を送らない。守るのはこちら(札の中身)
+        rules = {
+            "tcp": text(policy.tcp), "udp": text(policy.udp), "held": policy.held,
+            "tcpMax": policy.per_user or r.settings.tunnel_per_user, "udpMax": policy.udp_per_user,
+        }
+        return JSONResponse({"token": token, "expiresIn": ttl, "ports": rules}, headers={"Cache-Control": "no-store"})
 
     @app.websocket("/tunnel")
     async def tunnel(ws: WebSocket):
@@ -610,19 +631,30 @@ def create_app(settings: Settings | None = None, fetcher: Fetcher | None = None)
         if session is None:
             await ws.close(code=1008)
             return
+        sub = session["sub"]
+        policy = TunnelPolicy.from_claim(session.get("p"))
+        if ws.query_params.get("mode", "") == "udp":
+            await ws.accept()
+            if not policy.udp or not r.tunnel.wide_allowed(sub) or not r.tunnel.acquire_udp(sub, policy):
+                await ws.close(code=CLOSE_BUSY if policy.udp else CLOSE_BLOCKED, reason="busy" if policy.udp else "udp_off")
+                return
+            try:
+                await pump_udp(ws, r.tunnel, sub, policy)
+            finally:
+                r.tunnel.release_udp(sub)
+            return
         host = ws.query_params.get("host", "")[:300]
         try:
             port = int(ws.query_params.get("port", "443"))
         except ValueError:
             port = -1
-        sub = session["sub"]
-        if not r.tunnel.acquire(sub):
+        if (not contains(WEB_PORTS, port) and contains(policy.tcp, port) and not r.tunnel.wide_allowed(sub)) or not r.tunnel.acquire(sub, per_user=policy.per_user):
             await ws.accept()
             await ws.close(code=CLOSE_BUSY, reason="busy")
             return
         try:
             await ws.accept()
-            await pump(ws, r.tunnel, sub, host, port)
+            await pump(ws, r.tunnel, sub, host, port, policy)
         finally:
             r.tunnel.release(sub)
 

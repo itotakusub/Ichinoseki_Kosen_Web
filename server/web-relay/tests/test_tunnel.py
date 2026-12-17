@@ -238,7 +238,7 @@ def test_tunnel_blocked_targets_close(client, settings, query):
 
 def test_tunnel_busy_closes(client, settings, monkeypatch):
     token = session_token(client, settings)
-    monkeypatch.setattr(TunnelHub, "acquire", lambda self, sub, now=None: False)
+    monkeypatch.setattr(TunnelHub, "acquire", lambda self, sub, now=None, per_user=None: False)
     with client.websocket_connect("/tunnel?host=example.com&port=443", headers={**HDR, "authorization": "Bearer " + token}) as ws:
         with pytest.raises(WebSocketDisconnect) as err:
             ws.receive_text()

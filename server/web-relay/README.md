@@ -29,6 +29,8 @@ HTML・CSS・画像・JS・フォントの URL を中継の URL へ書き換え�
 | `/x?t=&k=&u=` | ページの札(HMAC・2 時間・利用者と IP に結び付く) | ページの JS が実行時に作る URL(段 17-2)。`k=f` は fetch・XHR(書き換えずに流す・CORS `*`・GET / HEAD / POST / OPTIONS)、`k=e` はあとから入れた要素の読み込み(`/resource` と同じ扱い) |
 | `/post-unsupported` | Cookie | POST のフォームは中継しない、と出す(書き換えで GET にし、項目の名前を外してある) |
 | `/gate` | nginx の網からだけ | nginx の auth_request の答え(204 か 403) |
+| `POST /tunnel/auth` | 通り道の札(`tunnel.<ドメイン>` からだけ) | 30 分の札と、通すポート・上限(中継 VPN。段 40・46-2) |
+| `/tunnel?host=&port=`・`/tunnel?mode=udp` | `Authorization: Bearer` | WebSocket。TCP はバイトをそのまま(`app/tunnel.py`)・UDP は 1 個ずつ(`app/tunnel_udp.py`)。通すポートは管理画面で決める(`app/ports.py`・docs/22 §1-3) |
 | `/health` | コンテナの中だけ | `{"status":"ok"}` と中の数(外からは門番が切る) |
 
 通さない要求には、中継も中身の無い 403 しか返さない(門番を通らずに来ても中身を見せない)。
@@ -105,6 +107,6 @@ python -m venv $env:TEMP\relay-venv
 ## 直したら
 
 - `app/` だけ: `deploy-to-host.ps1 -Backup -Yes` のあと `-Action restart -Services web-relay`
-- `requirements.txt` や Dockerfile: `-Action up`(像を作り直す)
+- `requirements.txt` や Dockerfile: 配備のあと本番で `docker compose build web-relay` → `docker compose up -d web-relay`(**`-Action up` は像を作り直さない**)
 - 鍵は `.env` の `KM_RELAY_TICKET_KEY`(web と共有)と `KM_RELAY_SECRET`(ここだけ)。見本は `.env.example`。
   鍵が無い・短い・同じ値のときは、落ちずにどの入口も 503 を返す(`/health` は `{"status":"disabled"}`)。

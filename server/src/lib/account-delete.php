@@ -73,6 +73,8 @@ const KM_ACCOUNT_DELETE_TABLES = [
     'km_user_map_data',
     // Web 中継を使える人(lib/relay.php。段 17。2026-11-19)。退会した人の許可を残さない(記録はドメインと ID の頭だけで、表には無い)
     'km_relay_users',
+    // 中継 VPN の「ポートを広げる」の印(段 46-2。2026-12-16)
+    'km_relay_port_users',
 ];
 
 /**

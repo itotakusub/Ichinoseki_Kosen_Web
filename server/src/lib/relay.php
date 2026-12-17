@@ -11,9 +11,11 @@ declare(strict_types=1);
  *   2. IP が登録済みか(その人に「どこからでも」が付いていれば見ない)
  *   3. 60 秒で切れる 1 回限りの札を作る(HMAC。web-relay の app/security.py の verify と同じ形)
  *
- * 表は 2 つ(**新しい表だけ**。ALTER しない):
+ * 表は 4 つ(**新しい表だけ**。ALTER しない):
  *   km_relay_users … 許可した人(user_id・名前・どこからでも・誰が・いつ)
  *   km_relay_ips   … 中継を使える送り元(IP か CIDR・メモ・誰が・いつ)
+ *   km_relay_settings … 通り道の設定(通すポート・同時の数など。1 行だけ。段 46-2)
+ *   km_relay_port_users … 「ポートを広げる」の印を付けた人(段 46-2。印の無い人は TCP 80・443 だけ)
  * **表を作るのは管理画面だけ**(km_relay_ensure_tables)。公開の経路(relay.php)は読むだけで、無ければ「許可なし」。
  */
 
@@ -66,9 +68,10 @@ function km_relay_sign(string $key, string $purpose, array $payload): string
 /**
  * 札を作る。$ip は送り元の IP か `*`(どこからでも)。
  *
- * @param string|null $nonce 試験のときだけ渡す(ふつうは 16 バイトの乱数)
+ * @param string|null               $nonce  試験のときだけ渡す(ふつうは 16 バイトの乱数)
+ * @param array<string, mixed>|null $tunnel 通り道の設定(km_relay_tunnel_claim)。広げていない人は null = 今までと同じ形の札
  */
-function km_relay_ticket(string $key, string $sub, string $ip, int $now, ?string $nonce = null, string $purpose = KM_RELAY_TICKET_PURPOSE): string
+function km_relay_ticket(string $key, string $sub, string $ip, int $now, ?string $nonce = null, string $purpose = KM_RELAY_TICKET_PURPOSE, ?array $tunnel = null): string
 {
     if (preg_match('/^[A-Za-z0-9_-]{6,64}$/', $sub) !== 1) {
         throw new InvalidArgumentException('利用者 ID の形が不正です。');
@@ -77,13 +80,160 @@ function km_relay_ticket(string $key, string $sub, string $ip, int $now, ?string
         throw new InvalidArgumentException('札の用途が不正です。');
     }
 
-    return km_relay_sign($key, $purpose, [
+    $payload = [
         'v' => 1,
         'sub' => $sub,
         'ip' => $ip,
         'exp' => $now + KM_RELAY_TICKET_TTL,
         'n' => $nonce ?? bin2hex(random_bytes(16)),
-    ]);
+    ];
+    if ($tunnel !== null && $purpose === KM_RELAY_TUNNEL_TICKET_PURPOSE) {
+        $payload['t'] = $tunnel;
+    }
+
+    return km_relay_sign($key, $purpose, $payload);
+}
+
+// ---------------------------------------------------------------- 通り道の設定(段 46-2。2026-12-16)
+
+/** 通り道の設定の既定。**保存するまで、印を付けるまで、何も広がらない** */
+const KM_RELAY_TUNNEL_DEFAULTS = ['tcp' => '', 'udp' => '', 'quic' => false, 'perUser' => 32, 'udpPerUser' => 4, 'idleSeconds' => 120, 'udpKbps' => 256];
+/** 数の設定の範囲(web-relay の app/ports.py でも同じ範囲に収める) */
+const KM_RELAY_TUNNEL_RANGES = ['perUser' => [4, 64], 'udpPerUser' => [1, 8], 'idleSeconds' => [60, 300], 'udpKbps' => [64, 1024]];
+/** ポートの書き方の上限(文字・組の数。app/ports.py の MAX_SPEC・MAX_RANGES より小さく) */
+const KM_RELAY_PORTS_MAX_LENGTH = 200;
+const KM_RELAY_PORTS_MAX_RANGES = 40;
+
+/**
+ * 通すポートの書き方を揃える。`5222, 5228-5230` → `5222,5228-5230`(並べ直し・重なりと隣り合いは 1 つに)。だめなら null。
+ * 空は空、`*`(すべて)は `*` のまま。**純粋関数**(web-relay の app/ports.py・アプリの PortSet.kt と同じ決まり)。
+ */
+function km_relay_ports_normalize(string $value): ?string
+{
+    // 全角の数字・記号と、読点・空白・改行の区切りも受ける
+    $value = strtr(mb_convert_kana($value, 'as', 'UTF-8'), ['、' => ',', '〜' => '-', '～' => '-', '~' => '-', '−' => '-', '–' => '-']);
+    $value = trim((string) preg_replace(['/\s*-\s*/', '/[\s,]+/'], ['-', ','], trim($value)), ',');
+    if ($value === '' || $value === '*') {
+        return $value;
+    }
+    $items = explode(',', $value);
+    if (count($items) > KM_RELAY_PORTS_MAX_RANGES) {
+        return null;
+    }
+    $ranges = [];
+    foreach ($items as $item) {
+        if (preg_match('/^([0-9]{1,5})(?:-([0-9]{1,5}))?$/D', $item, $m) !== 1) {
+            return null;
+        }
+        $low = (int) $m[1];
+        $high = isset($m[2]) ? (int) $m[2] : $low;
+        if ($low < 1 || $high > 65535 || $low > $high) {
+            return null;
+        }
+        $ranges[] = [$low, $high];
+    }
+    sort($ranges);
+    $merged = [];
+    foreach ($ranges as [$low, $high]) {
+        $last = count($merged) - 1;
+        if ($last >= 0 && $low <= $merged[$last][1] + 1) {
+            $merged[$last][1] = max($merged[$last][1], $high);
+        } else {
+            $merged[] = [$low, $high];
+        }
+    }
+    $text = implode(',', array_map(static fn (array $r): string => $r[0] === $r[1] ? (string) $r[0] : $r[0] . '-' . $r[1], $merged));
+
+    return strlen($text) <= KM_RELAY_PORTS_MAX_LENGTH ? $text : null;
+}
+
+/**
+ * 画面で選んだ形(mode = none / list / all と欄の文字)から、保存するポートへ。
+ * 「指定」で欄が空・書き方が違うときは例外(黙って「通さない」にしない)。
+ */
+function km_relay_ports_from_form(string $mode, string $text, string $label): string
+{
+    if ($mode === 'none') {
+        return '';
+    }
+    if ($mode === 'all') {
+        return '*';
+    }
+    $ports = $mode === 'list' ? km_relay_ports_normalize($text) : null;
+    if ($ports === null || $ports === '' || $ports === '*') {
+        throw new InvalidArgumentException($label . ' のポートの書き方が正しくありません(1〜65535。例: 5222, 5228-5230。40 組まで)。');
+    }
+
+    return $ports;
+}
+
+/**
+ * 数の設定を範囲に収める。**純粋関数**。
+ *
+ * @param array<string, mixed> $values
+ * @return array{tcp:string, udp:string, quic:bool, perUser:int, udpPerUser:int, idleSeconds:int, udpKbps:int}
+ */
+function km_relay_tunnel_settings_clean(array $values): array
+{
+    $clean = KM_RELAY_TUNNEL_DEFAULTS;
+    foreach (['tcp', 'udp'] as $name) {
+        $clean[$name] = km_relay_ports_normalize((string) ($values[$name] ?? '')) ?? '';
+    }
+    $clean['quic'] = (bool) ($values['quic'] ?? false);
+    foreach (KM_RELAY_TUNNEL_RANGES as $name => [$low, $high]) {
+        $clean[$name] = max($low, min($high, (int) ($values[$name] ?? KM_RELAY_TUNNEL_DEFAULTS[$name])));
+    }
+
+    return $clean;
+}
+
+/**
+ * 札の `t`(web-relay の app/ports.py の policy_from_ticket が読む)。いつも断るポートを引くのは web-relay。
+ *
+ * @param array{tcp:string, udp:string, quic:bool, perUser:int, udpPerUser:int, idleSeconds:int, udpKbps:int} $settings
+ * @return array<string, int|string>
+ */
+function km_relay_tunnel_claim(array $settings): array
+{
+    return [
+        'tcp' => $settings['tcp'], 'udp' => $settings['udp'], 'q' => $settings['quic'] ? 1 : 0,
+        'c' => $settings['perUser'], 'uc' => $settings['udpPerUser'], 'idle' => $settings['idleSeconds'], 'ukb' => $settings['udpKbps'],
+    ];
+}
+
+/**
+ * VPS 自身の番地(公開の IP)が KM_RELAY_BLOCKED_IPS にあるか。無ければポートを広げない(web-relay も同じことを見る)。
+ * 広げると、VPS の中から自分の SSH や管理用のポートに届き、nginx の送り元の制限をすり抜けるおそれがある。
+ */
+function km_relay_server_ip_listed(): bool
+{
+    foreach (explode(',', (string) getenv('KM_RELAY_BLOCKED_IPS')) as $item) {
+        $address = explode('/', trim($item), 2)[0];
+        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * この人の札に入れる通り道の設定。印が無い・設定が無いなら null(TCP 80・443 だけ)。
+ * 公開の経路で読む(**表を作らない**)。表が無い・読めないときは例外 → 呼ぶ側が null に倒す。
+ *
+ * @return array<string, int|string>|null
+ */
+function km_relay_tunnel_for(PDO $pdo, string $sub): ?array
+{
+    $stmt = $pdo->prepare('SELECT 1 FROM km_relay_port_users WHERE user_id = ?');
+    $stmt->execute([$sub]);
+    if ($stmt->fetchColumn() === false) {
+        return null;
+    }
+    $row = $pdo->query('SELECT tcp_ports AS tcp, udp_ports AS udp, quic, per_user AS perUser, udp_per_user AS udpPerUser,
+        idle_seconds AS idleSeconds, udp_kbps AS udpKbps FROM km_relay_settings WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+
+    return is_array($row) ? km_relay_tunnel_claim(km_relay_tunnel_settings_clean($row)) : null;
 }
 
 /**
@@ -325,7 +475,73 @@ function km_relay_ensure_tables(PDO $pdo): void
             UNIQUE KEY km_relay_ips_cidr (cidr)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         SQL);
+    // 通り道の設定(段 46-2)。行は id = 1 の 1 つだけ。tcp_ports は 80・443 のほかに通す分、`*` はすべて
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE IF NOT EXISTS km_relay_settings (
+            id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+            tcp_ports VARCHAR(255) NOT NULL DEFAULT '',
+            udp_ports VARCHAR(255) NOT NULL DEFAULT '',
+            quic TINYINT(1) NOT NULL DEFAULT 0,
+            per_user SMALLINT UNSIGNED NOT NULL DEFAULT 32,
+            udp_per_user SMALLINT UNSIGNED NOT NULL DEFAULT 4,
+            idle_seconds SMALLINT UNSIGNED NOT NULL DEFAULT 120,
+            udp_kbps SMALLINT UNSIGNED NOT NULL DEFAULT 256,
+            updated_by VARCHAR(64) NOT NULL,
+            updated_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        SQL);
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE IF NOT EXISTS km_relay_port_users (
+            user_id VARCHAR(64) NOT NULL PRIMARY KEY,
+            added_by VARCHAR(64) NOT NULL,
+            created_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        SQL);
     $ready = true;
+}
+
+/** @return array{tcp:string, udp:string, quic:bool, perUser:int, udpPerUser:int, idleSeconds:int, udpKbps:int, saved:bool} */
+function km_relay_tunnel_settings(PDO $pdo): array
+{
+    km_relay_ensure_tables($pdo);
+    $row = $pdo->query('SELECT tcp_ports AS tcp, udp_ports AS udp, quic, per_user AS perUser, udp_per_user AS udpPerUser,
+        idle_seconds AS idleSeconds, udp_kbps AS udpKbps FROM km_relay_settings WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+
+    return km_relay_tunnel_settings_clean(is_array($row) ? $row : []) + ['saved' => is_array($row)];
+}
+
+/** @param array<string, mixed> $values */
+function km_relay_tunnel_settings_save(PDO $pdo, array $values, string $by): array
+{
+    km_relay_ensure_tables($pdo);
+    $s = km_relay_tunnel_settings_clean($values);
+    $stmt = $pdo->prepare('INSERT INTO km_relay_settings (id, tcp_ports, udp_ports, quic, per_user, udp_per_user, idle_seconds, udp_kbps, updated_by, updated_at)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE tcp_ports = VALUES(tcp_ports), udp_ports = VALUES(udp_ports), quic = VALUES(quic), per_user = VALUES(per_user),
+            udp_per_user = VALUES(udp_per_user), idle_seconds = VALUES(idle_seconds), udp_kbps = VALUES(udp_kbps), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)');
+    $stmt->execute([$s['tcp'], $s['udp'], $s['quic'] ? 1 : 0, $s['perUser'], $s['udpPerUser'], $s['idleSeconds'], $s['udpKbps'], mb_substr($by, 0, 64)]);
+
+    return $s;
+}
+
+/** 「ポートを広げる」の印を付ける・外す。付けられるのは、許可した人だけ */
+function km_relay_user_set_ports(PDO $pdo, string $userId, bool $wide, string $by): void
+{
+    km_relay_ensure_tables($pdo);
+    if (!$wide) {
+        $pdo->prepare('DELETE FROM km_relay_port_users WHERE user_id = ?')->execute([$userId]);
+        return;
+    }
+    $stmt = $pdo->prepare('INSERT IGNORE INTO km_relay_port_users (user_id, added_by, created_at) SELECT user_id, ?, NOW() FROM km_relay_users WHERE user_id = ?');
+    $stmt->execute([mb_substr($by, 0, 64), $userId]);
+}
+
+/** @return list<string> 印を付けた人の利用者 ID */
+function km_relay_port_users(PDO $pdo): array
+{
+    km_relay_ensure_tables($pdo);
+
+    return array_map('strval', $pdo->query('SELECT user_id FROM km_relay_port_users')->fetchAll(PDO::FETCH_COLUMN));
 }
 
 /** @return list<array{userId:string, name:string, anywhere:bool, addedBy:string, createdAtEpoch:int}> */
@@ -368,6 +584,7 @@ function km_relay_user_remove(PDO $pdo, string $userId): bool
     km_relay_ensure_tables($pdo);
     $stmt = $pdo->prepare('DELETE FROM km_relay_users WHERE user_id = ?');
     $stmt->execute([$userId]);
+    $pdo->prepare('DELETE FROM km_relay_port_users WHERE user_id = ?')->execute([$userId]);
 
     return $stmt->rowCount() > 0;
 }
