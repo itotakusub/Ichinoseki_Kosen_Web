@@ -86,6 +86,8 @@ check('道順の一覧の番号つき', '3. ↗ Bear right at 講義室1', t('3.
 check('帯の 2 行目「残り 約 ○ m・約 ○ 分」', 'Head to 講義室1 · Left: about 120 m · about 2 min · Leg 1/2',
     t('講義室1に向かう · 残り 約 120 m・約 2 分 · 区間 1/2'));
 check('残り 1 分以内', 'Left: about 60 m · within 1 min', t('残り 約 60 m・1 分以内'));
+check('近く(段 43)', ['Near: 講義室1', 'about 20 m in a straight line', 'From where I am (講義室1)', 'From here (講義室1)', 'Near where I am (講義室1)'],
+    [t('ここの近く: 講義室1'), t('直線で約 20 m'), t('今いる場所(講義室1)から'), t('ここ(講義室1)から'), t('今いる場所(講義室1)の近く')]);
 check('方面看板(上る・方面あり)', '▲ From 階段 A to 3F (toward 講義室1)', t('▲ 階段 Aから 3F へ(講義室1 方面)'));
 check('方面看板(外へ・方面なし)', '→ From Entrance to Outside', t('→ 出入口から 外 へ'));
 check('階段の札「▲ 2F へ上る」は今のまま', '▲ Up to 2F', t('▲ 2F へ上る'));

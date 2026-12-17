@@ -307,6 +307,11 @@
      * 引き出しが無ければ今までどおり左下に浮かせる
      */
     const sheet = window.KmSheet || null;
+    /** which があればその一覧を出す(地図のメニュー・最初の画面から。段 43)。開いているときは一覧だけ替える */
+    function openList(which) {
+        if (TABS.some(function (entry) { return entry[0] === which; })) tab = which;
+        if (panel) renderPanel(); else openPanel();
+    }
     function openPanel() {
         if (panel) { closePanel(); return; }
         if (sheet) {
@@ -572,6 +577,9 @@
     window.KmUserHistory = {
         enabled: true, normalize: normalize, merge: merge, isBookmarked: isBookmarked,
         /** 前に探した言葉(新しい順。段 36-3 の Beta「アプリと同じ画面」の検索の窓が、空のときに出す。アプリの NodeSearchDialog と同じ 8 件) */
+        open: openList,
+        /** ブックマーク('bookmarks')か開いた場所('places')の地点の id(新しい順。段 43 の最初の画面) */
+        placeIds: function (list) { return (doc[list === 'bookmarks' ? 'bookmarks' : 'places'] || []).map(function (p) { return p.uuid; }); },
         recentSearches: function (limit) { return (doc.searches || []).slice(0, limit || 8).map(function (s) { return s.q; }); },
     };
 })();

@@ -117,8 +117,27 @@ def test_names_cannot_break_the_log():
 
 def test_meter():
     meter = tunnel_udp.Meter(2, 100)
-    assert meter.allow(60, 1.0) and not meter.allow(60, 1.2) and meter.allow(40, 1.9) and not meter.allow(1, 1.95)
-    assert meter.allow(100, 2.0)
+    assert meter.allow(60, 1.0) and not meter.allow(61, 1.2) and meter.allow(60, 1.2) and not meter.allow(1, 1.2)
+    assert not meter.allow(101, 9.0) and meter.allow(100, 9.0)  # 貯まるのは 1 秒分まで
+    assert not meter.allow(1, 9.0) and not meter.allow(1, 8.0)  # 時計が戻っても増えない
+
+
+def test_login_burst_passes_but_a_long_flood_does_not():
+    """本番の記録(2026-12-17)の形: 入る時に約 1,400 個・1.4MB が一度に来る。続けて流せる量は 256KB のまま。"""
+    meter = tunnel_udp.Meter(512, 256 * 1024, tunnel_udp.BURST_PACKETS, tunnel_udp.BURST_BYTES)
+    assert all(meter.allow(1034, 5.0 + i / 10_000) for i in range(1400))
+    passed = sum(1034 for i in range(60_000) if meter.allow(1034, 6.0 + i / 1000))  # 1 秒 1MB を 60 秒
+    assert passed <= tunnel_udp.BURST_BYTES + 60 * 256 * 1024
+
+
+def test_burst_is_for_replies_only():
+    r = tunnel_udp.UdpRelay(tunnel_udp.UdpLimits(), 64 * 1024)
+    r.connection_made(FakeTransport())
+    sent = sum(r.send("8.8.4.4", 1, b"x" * 1000) for _ in range(500))
+    assert 60 <= sent <= 70 and r.drop_text() == f"{500 - sent}(up-rate={500 - sent})"
+    for _ in range(1000):
+        r.datagram_received(b"x" * 1000, ("8.8.4.4", 1))
+    assert r.down.packets == 1000
 
 
 class FakeTransport:
@@ -141,7 +160,7 @@ def test_only_replies_from_contacted_peers_come_back():
     assert r.send("8.8.4.4", 20501, b"hello")
     r.datagram_received(b"other port", ("8.8.4.4", 20502))
     r.datagram_received(b"stranger", ("9.9.9.9", 20501))
-    assert r.replies.empty() and r.dropped == 3
+    assert r.replies.empty() and r.dropped == 3 and r.drop_text() == "3(stranger=3)"
     r.datagram_received(b"hello", ("8.8.4.4", 20501))
     assert r.replies.get_nowait() == FRAME_V4
 
@@ -155,6 +174,7 @@ def test_too_large_replies_full_queue_and_too_many_peers_are_dropped():
     r.datagram_received(b"x" * tunnel_udp.MAX_REPLY, ("8.8.4.4", 1))
     r.datagram_received(b"y", ("8.8.4.4", 1))
     assert r.replies.qsize() == 1 and r.down.packets == 1 and r.dropped == 3
+    assert dict(r.drops) == {"peers": 1, "size": 1, "queue": 1}
 
 
 # ---------------------------------------------------------------- 数
@@ -263,7 +283,7 @@ def test_udp_round_trip(make_client, settings, udp_port, caplog):
             assert tunnel_udp.decode_frame(ws.receive_bytes()) == ("127.0.0.1", udp_port, b"echo:" + text_)
     time.sleep(0.3)
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("tunnel-udp ")]
-    assert lines and lines[-1].startswith(f"tunnel-udp abcdef game.example.com:{udp_port} 2/6 2/16 drop=1 closed")
+    assert lines and lines[-1].startswith(f"tunnel-udp abcdef game.example.com:{udp_port} 2/6 2/16 drop=1(form=1) closed")
     assert "echo" not in " ".join(r.getMessage() for r in caplog.records)
 
 
@@ -332,6 +352,10 @@ def test_wide_tcp_port_and_server_speaks_first(make_client, settings, tcp_port, 
     with client.websocket_connect(f"/tunnel?host=example.com&port={tcp_port}", headers=headers) as ws:
         assert ws.receive_text() == READY
         assert ws.receive_bytes() == b"hello-from-server"
+        started = time.monotonic()
+        with pytest.raises(WebSocketDisconnect):  # 相手が閉じたら、待たずに伝わる(前は 2 秒遅れた)
+            ws.receive_bytes()
+        assert time.monotonic() - started < 1
     time.sleep(0.3)
     assert any(r.getMessage().startswith(f"tunnel abcdef example.com:{tcp_port} ") for r in caplog.records)
     plain, _ = login(client, settings, None, nonce="fedcba9876543210")

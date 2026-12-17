@@ -2,8 +2,10 @@
 //
 // 最初の画面(2026-10-30、高専祭の振り返りのフェーズ 3 の 1。利用者の答え「最初の画面で選ばせる」)。
 //
-// 振り返り: 「地図を開いても、どこを押せばよいか分からない」「高齢の方には難しい」。地図を開くと、大きなボタンで探し方を聞く:
-//   🔢 ポスター・企画の番号 / 🔤 キーワード / 🚪 部屋の名前 / 🗂 ジャンル / 🗺 すぐ地図へ
+// 振り返り: 「地図を開いても、どこを押せばよいか分からない」「高齢の方には難しい」。地図を開くと、大きなボタンで探し方を聞く。
+// 段 43(2026-12-17、利用者の承認した形)から: 一番上に検索の窓、その下に 2 列のタイル
+//   部屋の名前 / ジャンル / 近く / 企画の番号(会期中は先頭) / 履歴 / ブックマーク / QR で今いる場所 と「すぐ地図へ」
+// 窓に打つとタイルの代わりに候補が並ぶ(それまでの「キーワードから」。1 画面進まなくてよくなった)。
 // 選ぶと 1 画面ずつ進む: 探す → 行き先を選ぶ → 「地図で見る」か「道順(出発地を選ぶ)」→ 経路。どの画面からでも地図へ出られる。
 //
 // - 探すのは地図の検索と同じ一致率・同じアイコン(app.js の window.kmEntryApi)。ジャンルは kmEntryApi.genres() の並び
@@ -12,7 +14,7 @@
 // - 「次から最初の画面を出さない」を端末に覚える(localStorage。サーバーへ送らない)。展示の PC(テスト用アカウント)では出さない
 // - 共有のリンク(部屋の QR・場所・経路)から来た人には出さない(開いた場所が隠れる)。地図が開けないとき(錠)も出さない
 // - チュートリアルは自動では始めない(tutorial.js が window.kmEntry を見る)。この画面の「使い方を見る」から呼ぶ
-// - 下の操作の帯の「🏠 はじめ」からいつでも開き直せる(data-km-entry-open)
+// - 下の操作の帯の「探す」からいつでも開き直せる(data-km-entry-open)。地図のメニュー(Main/map-menu.js)の「近く」は open('nearby')
 // - 「すぐ地図へ」で閉じたときだけ、広告を出す(Main/tutorial-end.js の kmShowAd。セッションで 1 回)。行き先を選んだ人には出さない
 
 (function () {
@@ -23,12 +25,15 @@
     const fromShare = document.querySelector('meta[name="km-from-share"]') !== null;
 
     // チュートリアルに「この画面がある」ことを知らせる(読み込みの順: entry.js → tutorial.js)
-    window.kmEntry = { open: function () { open(); } };
+    window.kmEntry = { open: function (step) { open(step); } };
 
     let layer = null;
     let panel = null;
     let lastFocus = null;
     let chosen = null;
+    // 行き先を選ぶ前の画面(「もどる」の先)と、「近く」のもとにした場所(出発地の候補に出す)
+    let chosenBack = null;
+    let nearBase = null;
 
     function skipped() {
         if (testMode) return false;
@@ -87,7 +92,7 @@
     }
 
     /** 画面を入れ替える。見出し・戻る・閉じるはどの画面にも付ける */
-    function show(title, body, backTo) {
+    function show(title, body, backTo, firstSelector) {
         // 画面を替えたらカメラは止める(下の startQrCamera。検証 #46)
         stopQrCamera();
         panel.replaceChildren();
@@ -103,12 +108,14 @@
         head.appendChild(close);
         panel.appendChild(head);
         panel.appendChild(body);
-        const first = panel.querySelector('input, .km-entry-choice, .km-entry-result, .km-entry-action');
+        // 最初の画面は窓ではなくタイルに(firstSelector)。窓に入れると、スマホでは開いたとたんにキーボードがタイルを隠す
+        const first = panel.querySelector(firstSelector || 'input, .km-entry-choice, .km-entry-result, .km-entry-action');
         if (first) first.focus();
     }
 
     function home() {
         chosen = null;
+        nearBase = null;
         const body = el('div', 'km-entry-body');
         // 現在地の QR から来た人には、どこにいることになっているかを見せる(道順の出発地になる)
         const here = typeof window.kmHere === 'function' ? window.kmHere() : null;
@@ -124,20 +131,31 @@
             }));
             body.appendChild(camera);
         }
-        body.appendChild(el('p', 'km-entry-lead', 'どうやって探しますか?'));
-        const grid = el('div', 'km-entry-choices');
+        const browse = el('div', 'km-entry-browse');
+        const search = searchBox(MODES.keyword, '行き先の名前を入れて探す', null, function (item) {
+            // 打った言葉は「検索した言葉」に残す(左下の「検索」の窓と同じ。候補を選んだときだけ)
+            window.dispatchEvent(new CustomEvent('km:search', { detail: { text: search.input.value.trim() } }));
+            picked(item, home);
+        }, function (empty) { browse.hidden = !empty; });
+        body.append(search.input, search.list, browse);
+        const grid = el('div', 'km-entry-choices km-entry-tiles');
         /*
-         * 会期の外は「ポスター・企画の番号から」を後ろに回し、先頭(最初にフォーカスが入る所)はキーワードにする
-         * (2026-11-22、検証 #21。使えない番号のボタンが一番目にあり、選ばれた状態で開いていた)
+         * 会期の外は「企画の番号」を後ろに回す(2026-11-22、検証 #21。使えない番号のボタンが一番目にあり、選ばれた状態で開いていた)
          */
-        const numberChoice = button('km-entry-choice', 'pin', 'ポスター・企画の番号から', function () { finder('number'); });
+        const numberChoice = button('km-entry-choice', 'pin', '企画の番号', function () { finder('number'); });
         if (inEvent()) grid.appendChild(numberChoice);
-        grid.appendChild(button('km-entry-choice', 'abc', 'キーワードから', function () { finder('keyword'); }));
-        grid.appendChild(button('km-entry-choice', 'meeting_room', '部屋の名前から', function () { finder('room'); }));
-        grid.appendChild(button('km-entry-choice', 'category', 'ジャンルから', genres));
+        grid.appendChild(button('km-entry-choice', 'meeting_room', '部屋の名前', function () { finder('room'); }));
+        grid.appendChild(button('km-entry-choice', 'category', 'ジャンル', genres));
+        grid.appendChild(button('km-entry-choice', 'place', '近く', function () { nearby(null); }));
         if (!inEvent()) grid.appendChild(numberChoice);
+        // 履歴とブックマーク(Main/user-history.js)は、展示の PC(テスト用アカウント)には無い
+        if (window.KmUserHistory && window.KmUserHistory.placeIds) {
+            grid.appendChild(button('km-entry-choice', 'history', '履歴', function () { saved('places'); }));
+            grid.appendChild(button('km-entry-choice', 'bookmark', 'ブックマーク', function () { saved('bookmarks'); }));
+        }
+        grid.appendChild(button('km-entry-choice km-entry-choice-wide', 'photo_camera', 'QR で今いる場所を決める', function () { qrHelp(null); }));
         grid.appendChild(button('km-entry-choice km-entry-choice-map', 'map', 'すぐ地図へ', function () { closeToMap(true); }));
-        body.appendChild(grid);
+        browse.appendChild(grid);
 
         const foot = el('div', 'km-entry-foot');
         // チュートリアルのスイッチが OFF なら、index.php が案内のボタンを置かない(ここにも出さない)
@@ -171,11 +189,11 @@
             box.type = 'checkbox';
             box.checked = skipped();
             box.addEventListener('change', function () { setSkipped(box.checked); });
-            label.append(box, document.createTextNode('次からこの画面を出さない(下の「はじめ」で開けます)'));
+            label.append(box, document.createTextNode('次からこの画面を出さない(下の「探す」で開けます)'));
             foot.appendChild(label);
         }
         body.appendChild(foot);
-        show('どこへ行きますか?', body, null);
+        show('どこへ行きますか?', body, null, '.km-entry-choice');
     }
 
     /** 文字で探したときに並べる上限(検証 #5) */
@@ -193,51 +211,140 @@
         room: { title: '部屋の名前', placeholder: '例: 2-1、物理実験室', inputmode: 'text', types: ['room'] },
     };
 
-    /** 文字で探す画面(番号・キーワード・部屋) */
-    function finder(mode, onPick, opts) {
+    /** 候補の一覧(押すと onPick)。extra(item) があれば、名前の下の行に足す言葉(「近く」の距離) */
+    function resultList(list, items, onPick, extra) {
         const api = window.kmEntryApi;
-        const conf = MODES[mode] || MODES.keyword;
-        const body = el('div', 'km-entry-body');
+        items.forEach(function (item) {
+            const li = el('li');
+            const b = el('button', 'km-entry-result');
+            b.type = 'button';
+            b.appendChild(api.icon(item));
+            const text = el('span', 'km-entry-result-text');
+            text.append(el('b', '', item.name), el('small', '', api.sub(item)));
+            const more = extra ? extra(item) : '';
+            if (more) text.appendChild(el('small', 'km-entry-result-more', more));
+            b.appendChild(text);
+            b.addEventListener('click', function () { onPick(item); });
+            li.appendChild(b);
+            list.appendChild(li);
+        });
+    }
+
+    /** 文字で探す窓と、その候補。onChange(empty) は打つたび(空かどうか) */
+    function searchBox(conf, label, opts, onPick, onChange) {
+        const api = window.kmEntryApi;
         const input = el('input', 'km-entry-input');
         input.type = 'search';
         input.placeholder = conf.eventPlaceholder && inEvent() ? conf.eventPlaceholder : conf.placeholder;
         input.setAttribute('inputmode', conf.inputmode);
-        input.setAttribute('aria-label', conf.title);
+        input.setAttribute('aria-label', label);
         input.autocomplete = 'off';
         input.spellcheck = false;
         const list = el('ul', 'km-entry-results');
         list.setAttribute('aria-live', 'polite');
-        const render = function () {
+        const onlyRoutable = !!(opts && opts.onlyRoutable);
+        input.addEventListener('input', function () {
             list.replaceChildren();
             const query = input.value.trim();
+            if (onChange) onChange(query === '');
             if (query === '' || !api) return;
             // 上限は広く取る(2026-11-22、検証 #5。12 件で切ると、1F と外のトイレだけで埋まり 2F より上が出なかった。一覧は送れる)
-            let items = api.search(query, { types: conf.types, onlyRoutable: !!(opts && opts.onlyRoutable), limit: KM_ENTRY_RESULT_LIMIT });
+            let items = api.search(query, { types: conf.types, onlyRoutable: onlyRoutable, limit: KM_ENTRY_RESULT_LIMIT });
             if (items.length === 0) {
                 // もしかして(2026-10-30、振り返りのフェーズ 4 の 2)。近いものが 1 件あれば、それを候補に出す
-                const guess = typeof api.suggest === 'function' ? api.suggest(query, { types: conf.types, onlyRoutable: !!(opts && opts.onlyRoutable) }) : null;
+                const guess = typeof api.suggest === 'function' ? api.suggest(query, { types: conf.types, onlyRoutable: onlyRoutable }) : null;
                 list.appendChild(el('li', 'km-entry-empty', guess
                     ? '見つかりませんでした。もしかして、こちらですか？'
                     : '見つかりませんでした。ほかの言葉か、もどって別の探し方を試してください。'));
                 if (!guess) return;
                 items = [guess];
             }
-            items.forEach(function (item) {
-                const li = el('li');
-                const b = el('button', 'km-entry-result');
-                b.type = 'button';
-                b.appendChild(api.icon(item));
-                const text = el('span', 'km-entry-result-text');
-                text.append(el('b', '', item.name), el('small', '', api.sub(item)));
-                b.appendChild(text);
-                b.addEventListener('click', function () { (onPick || picked)(item); });
-                li.appendChild(b);
-                list.appendChild(li);
-            });
-        };
-        input.addEventListener('input', render);
-        body.append(input, list);
+            resultList(list, items, onPick);
+        });
+        return { input: input, list: list };
+    }
+
+    /** 文字で探す画面(番号・部屋・出発地・近くのもとにする場所) */
+    function finder(mode, onPick, opts) {
+        const conf = MODES[mode] || MODES.keyword;
+        const body = el('div', 'km-entry-body');
+        const again = function () { finder(mode, onPick, opts); };
+        const search = searchBox(conf, conf.title, opts, onPick || function (item) { picked(item, again); });
+        body.append(search.input, search.list);
         show(opts && opts.title ? opts.title : conf.title + 'で探す', body, opts && opts.back ? opts.back : home);
+    }
+
+    /** 履歴(開いた場所)・ブックマークから行き先を選ぶ(段 43)。which は places か bookmarks */
+    function saved(which) {
+        const history = window.KmUserHistory;
+        const api = window.kmEntryApi;
+        const body = el('div', 'km-entry-body');
+        // 地図に無い地点(消えた・見てよくない地点)は出さない
+        const items = history.placeIds(which).map(function (id) { return api.item(id); }).filter(Boolean);
+        if (items.length === 0) {
+            body.appendChild(el('p', 'km-entry-empty', which === 'bookmarks' ? '地点の詳細の ☆ でブックマークできます。' : 'まだありません。'));
+        } else {
+            const list = el('ul', 'km-entry-results');
+            resultList(list, items, function (item) { picked(item, function () { saved(which); }); });
+            body.appendChild(list);
+        }
+        // 経路や検索した言葉・消すのは、いつもの一覧で
+        body.appendChild(button('km-entry-link', 'history', '履歴とブックマークをすべて見る', function () {
+            closeToMap(false);
+            history.open(which);
+        }));
+        show(which === 'bookmarks' ? 'ブックマーク' : '開いた場所', body, home);
+    }
+
+    /**
+     * 近く(段 43): もとにする場所から、同じ階の場所を近い順に。今いる場所(現在地の QR)が分かっていればそこから、無ければ場所を聞く。
+     * ジャンルで絞ると、同じ階に無いときのために、ほかの階も後ろに出す(app.js の kmEntryApi.nearby)
+     */
+    function nearby(base, genreKey) {
+        const api = window.kmEntryApi;
+        const from = base || (typeof window.kmHere === 'function' ? window.kmHere() : null);
+        if (!from) { nearbyBase(); return; }
+        nearBase = from;
+        const body = el('div', 'km-entry-body');
+        body.appendChild(window.kmIconText(el('p', 'km-entry-here'), 'place', 'ここの近く: ' + from.name));
+        body.appendChild(button('km-entry-link', 'explore', '別の場所の近くを見る', nearbyBase));
+        const chips = el('div', 'km-entry-chips');
+        chips.setAttribute('role', 'group');
+        chips.setAttribute('aria-label', 'ジャンルで絞る');
+        [{ key: '', label: 'すべて' }].concat(api.genres()).forEach(function (genre) {
+            const on = (genreKey || '') === genre.key;
+            const chip = el('button', 'km-entry-chip' + (on ? ' is-on' : ''));
+            chip.type = 'button';
+            chip.setAttribute('aria-pressed', String(on));
+            if (genre.icon) window.kmIconText(chip, genre.icon, genre.label); else chip.textContent = genre.label;
+            chip.addEventListener('click', function () { nearby(from, genre.key); });
+            chips.appendChild(chip);
+        });
+        body.appendChild(chips);
+        const found = api.nearby(from, genreKey || '');
+        const pick = function (item) { picked(item, function () { nearby(from, genreKey); }); };
+        const list = el('ul', 'km-entry-results');
+        const meters = new Map(found.same.map(function (row) { return [row.item, row.meters]; }));
+        resultList(list, found.same.map(function (row) { return row.item; }), pick, function (item) { return window.KmNearby.distanceText(meters.get(item)); });
+        if (found.same.length === 0) list.appendChild(el('li', 'km-entry-empty', 'この階にはありません。'));
+        if (found.other.length > 0) {
+            list.appendChild(el('li', 'km-entry-group', 'ほかの階'));
+            resultList(list, found.other, pick);
+        }
+        body.appendChild(list);
+        show('近くを探す', body, home, '.km-entry-chip.is-on');
+    }
+
+    /** 近くのもとにする場所を決める(QR か名前) */
+    function nearbyBase() {
+        finder('keyword', function (item) { nearby(item); }, { title: 'どこの近くを探しますか?' });
+        const body = panel.querySelector('.km-entry-body');
+        const quick = el('div', 'km-entry-actions km-entry-start-quick');
+        const here = typeof window.kmHere === 'function' ? window.kmHere() : null;
+        if (here) quick.appendChild(button('km-entry-action km-entry-action-route', 'place', '今いる場所(' + here.name + ')の近く', function () { nearby(here); }));
+        quick.appendChild(button('km-entry-action', 'photo_camera', '校内の QR を読む', function () { qrHelp(null, function () { nearby(null); }); }));
+        body.insertBefore(quick, body.firstChild);
+        body.insertBefore(el('p', 'km-entry-lead', 'または、近くにある場所の名前で探す:'), quick.nextSibling);
     }
 
     /** ジャンル: app.js の並び(当てはまる所の無いジャンルは来ない)。押すと地図の側で一覧を出す */
@@ -256,9 +363,10 @@
         show('ジャンルから探す', body, home);
     }
 
-    /** 行き先を選んだ: 地図で見るか、道順か */
-    function picked(item) {
+    /** 行き先を選んだ: 地図で見るか、道順か。backTo は「もどる」の先(選んだ一覧) */
+    function picked(item, backTo) {
         chosen = item;
+        if (backTo) chosenBack = backTo;
         const api = window.kmEntryApi;
         const body = el('div', 'km-entry-body');
         const card = el('div', 'km-entry-chosen');
@@ -278,7 +386,7 @@
             actions.appendChild(el('p', 'km-entry-note', 'この場所へは道順を出せません(地図で場所を見てください)。'));
         }
         body.appendChild(actions);
-        show('ここへ行きますか?', body, home);
+        show('ここへ行きますか?', body, chosenBack || home);
     }
 
     /**
@@ -303,6 +411,14 @@
             quick.appendChild(button('km-entry-action km-entry-action-route', 'place', '今いる場所(' + here.name + ')から', function () {
                 closeToMap(false);
                 window.kmEntryApi.route(target, here);
+            }));
+        }
+        // 「近く」で探したときは、そのもとにした場所も出発地の候補に
+        if (nearBase && nearBase.routable && nearBase.id !== target.id && !(here && here.id === nearBase.id)) {
+            const base = nearBase;
+            quick.appendChild(button('km-entry-action', 'explore', 'ここ(' + base.name + ')から', function () {
+                closeToMap(false);
+                window.kmEntryApi.route(target, base);
             }));
         }
         quick.appendChild(button('km-entry-action', 'photo_camera', '校内の QR を読む', function () { qrHelp(target); }));
@@ -352,7 +468,8 @@
         return typeof window.BarcodeDetector === 'function' && !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function';
     }
 
-    function startQrCamera(target, box) {
+    /** target は行き先(読めたらそこへの経路を出す)。null なら今いる場所を決めるだけで、決まったら onHere */
+    function startQrCamera(target, box, onHere) {
         stopQrCamera();
         box.replaceChildren();
         const video = el('video', 'km-qr-video');
@@ -361,7 +478,7 @@
         const status = el('p', 'km-entry-note km-qr-status', 'カメラを起こしています…');
         status.setAttribute('role', 'status');
         const retry = function () {
-            box.appendChild(button('km-entry-action', 'photo_camera', 'もう一度カメラで読む', function () { startQrCamera(target, box); }));
+            box.appendChild(button('km-entry-action', 'photo_camera', 'もう一度カメラで読む', function () { startQrCamera(target, box, onHere); }));
         };
         const stop = button('km-entry-link', 'stop', 'カメラを止める', function () {
             stopQrCamera();
@@ -411,6 +528,10 @@
                                 continue;
                             }
                             stopQrCamera();
+                            if (!target) {
+                                onHere();
+                                return;
+                            }
                             if (here.id === target.id) {
                                 fail('ここが行き先です(' + here.name + ')。');
                                 return;
@@ -437,34 +558,42 @@
      * QR の読み方。スマホのカメラで校内の「現在地の QR」を読むと、その場所を今いる場所にした地図が開く(index.php の ?here=)。
      * 読めるブラウザなら、この画面のカメラでも読める(上の startQrCamera)
      */
-    function qrHelp(target) {
+    function qrHelp(target, onHere) {
+        // 行き先を決めずに開いたとき(最初の画面・近く)は、今いる場所が決まったら元の画面へ
+        const done = onHere || home;
         const body = el('div', 'km-entry-body');
         if (canScanQr()) {
             const scan = el('div', 'km-qr-scan');
-            scan.appendChild(button('km-entry-action km-entry-action-route', 'photo_camera', 'この画面のカメラで読む', function () { startQrCamera(target, scan); }));
+            scan.appendChild(button('km-entry-action km-entry-action-route', 'photo_camera', 'この画面のカメラで読む', function () { startQrCamera(target, scan, done); }));
             body.appendChild(scan);
             body.appendChild(el('p', 'km-entry-lead', 'スマホのカメラで読むときは:'));
         }
         body.appendChild(el('p', 'km-entry-lead', '近くの壁や柱に貼ってある「現在地の QR」を、スマホのカメラで読んでください。'));
         const steps = el('ol', 'km-entry-steps');
-        ['スマホのカメラ(または QR を読むアプリ)を開く', 'QR に向けて、出てきたリンクを開く', '開いた地図で、もう一度行き先を選ぶ(出発地は「今いる場所」になります)'].forEach(function (text) {
+        ['スマホのカメラ(または QR を読むアプリ)を開く', 'QR に向けて、出てきたリンクを開く', target ? '開いた地図で、もう一度行き先を選ぶ(出発地は「今いる場所」になります)' : '開いた地図で、行き先を選ぶ(出発地は「今いる場所」になります)'].forEach(function (text) {
             steps.appendChild(el('li', '', text));
         });
         body.appendChild(steps);
-        body.appendChild(el('p', 'km-entry-note', 'QR が見つからないときは、もどって出発する場所の名前で探してください。'));
+        if (target) body.appendChild(el('p', 'km-entry-note', 'QR が見つからないときは、もどって出発する場所の名前で探してください。'));
         show('校内の QR を読む', body, function () {
+            if (!target) {
+                // カメラで読まずに戻る: 近くから来たなら、もとにする場所を選ぶ画面へ
+                if (onHere) nearbyBase(); else home();
+                return;
+            }
             chosen = target;
             startPicker();
         });
     }
 
-    function open() {
+    /** step が 'nearby' なら「近く」から(地図のメニュー)。ほかは最初の画面 */
+    function open(step) {
         if (!window.kmEntryApi || document.body.classList.contains('km-map-unavailable')) return;
         if (!layer) build();
         lastFocus = document.activeElement;
         layer.hidden = false;
         document.body.classList.add('km-entry-open');
-        home();
+        if (step === 'nearby') nearby(null); else home();
     }
 
     /** 閉じる。toMap は「すぐ地図へ」「✕」(行き先を選ばずに閉じた)。そのときだけ広告を出す */

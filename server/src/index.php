@@ -733,11 +733,12 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
          * 「表示調整」は Main/map-tuning.js が同じ形(.km-action-btn)でここへ足す。
          */
         ?>
+        <?php /* 見えるのは「探す・検索・メニュー」の 3 つ(段 43)。ほかのボタンはここに置いたまま隠し、Main/map-menu.js のタイルから押す */ ?>
         <div class="km-action-bar" id="km-action-bar">
             <?php /* 最初の画面を開き直す(2026-10-30。Main/entry.js) */ ?>
-            <button type="button" class="km-action-btn" data-km-entry-open title="最初の画面(探し方を選ぶ)" aria-label="最初の画面を開く(探し方を選ぶ)">
-                <span class="km-action-icon" aria-hidden="true"><?= km_icon('home') ?></span>
-                <span class="km-action-label">はじめ</span>
+            <button type="button" class="km-action-btn" data-km-entry-open title="行き先を探す(最初の画面)" aria-label="行き先を探す(最初の画面を開く)">
+                <span class="km-action-icon" aria-hidden="true"><?= km_icon('explore') ?></span>
+                <span class="km-action-label">探す</span>
             </button>
             <?php
             /*
@@ -1217,6 +1218,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <?php /* 左の引き出しと、検索の一致率(2026-10-23)。どちらも app.js・map-tuning.js より先に読む */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/km-sheet.js')) ?>"></script>
     <script defer src="<?= km_home_e(km_public_asset('Main/search-rank.js')) ?>"></script>
+    <?php /* 近くの場所の計算(段 43)。app.js の kmEntryApi.nearby と entry.js が使う */ ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/nearby.js')) ?>"></script>
     <?php /* 経路の見せ方(2026-10-24。線が地点や札に重なる所・経路が使う階)。app.js より先に読む */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/route-view.js')) ?>"></script>
     <script defer src="<?= km_home_e(km_public_asset('Main/map-style.js')) ?>"></script>
@@ -1271,6 +1274,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <script defer src="<?= km_home_e(km_public_asset('Main/welcome.js')) ?>"></script>
     <?php /* 最初の画面(2026-10-30、振り返りのフェーズ 3 の 1)。「はじめに」の後・**tutorial.js より先に**読む(tutorial.js は window.kmEntry があれば自動で始めない) */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/entry.js')) ?>"></script>
+    <?php /* 地図のメニュー(段 43)。帯のボタンをまとめる。**km-sheet.js・panel.js の後に**読む */ ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/map-menu.js')) ?>"></script>
     <?php /* 初回の操作案内(2026-10-15)。「はじめに」を閉じてから・地図が出てから始める。スイッチが OFF なら読まない(2026-10-24。lib/map-switches.php) */ ?>
     <?php if ($kmSwitches['tutorial']): ?>
         <script defer src="<?= km_home_e(km_public_asset('Main/tutorial.js')) ?>"></script>

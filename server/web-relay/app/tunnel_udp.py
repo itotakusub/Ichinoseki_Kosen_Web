@@ -7,12 +7,15 @@
   `DATLEN(2) HDRLEN(1) ATYP(1) 宛先 ポート(2) 中身`。HDRLEN は DATLEN からポートまでの長さ。
 - 通すポートは札に入っている(app/ports.py)。行き先の守りは TCP と同じ(公開の IP だけ・自分のドメインは断る)。
 - **返すのは、こちらから送った相手(IP とポート)から来たものだけ。** 1 本で送れる相手と量にも上限がある。
-- 記録は「利用者の頭 6 字・行き先・個数・量・捨てた数・秒」だけ(中身は書かない)。
+- 量の上限は「続けて流せる量」(管理画面)と「一度に流せる量」(BURST)の 2 つ。ゲームは入る時に 1MB ほどを一度に送り、
+  届かないとすぐ送り直す。1 秒ごとに切る上限だけだと 3 割を捨て、つなぎ直しになった(2026-12-17 の本番の記録)。
+- 記録は「利用者の頭 6 字・行き先・個数・量・捨てた数(と理由)・秒」だけ(中身は書かない)。
 """
 
 from __future__ import annotations
 
 import asyncio
+import collections
 import ipaddress
 import logging
 import socket
@@ -31,6 +34,9 @@ ATYP_V4, ATYP_NAME, ATYP_V6 = 1, 3, 4
 MAX_REPLY = 1500 - 7
 # 送る側(分割された大きい UDP は通さない)
 MAX_SEND = 1500
+# 返事を一度に流せる量(1 本につき。使った分は、続けて流せる量の速さで戻る)。上りは 1 秒分だけ
+BURST_BYTES = 4 * 1024 * 1024
+BURST_PACKETS = 8192
 
 
 @dataclass(frozen=True)
@@ -39,8 +45,10 @@ class UdpLimits:
     idle_seconds: float = 60
     max_seconds: float = 4 * 3600
     peers: int = 8
+    # 1 秒の個数の下限。量の上限が大きいときは、1 個 512 バイトとして量に合わせて増やす
     packets_per_second: int = 300
-    queue: int = 256
+    # 送り待ち。1 個は 1.5KB まで × 全体 16 本で 40MB に届かない(コンテナは 192MB)
+    queue: int = 1536
 
 
 def decode_frame(message: bytes) -> tuple[str, int, bytes] | None:
@@ -80,22 +88,23 @@ def encode_frame(address: str, port: int, data: bytes) -> bytes:
 
 
 class Meter:
-    """1 秒ごとの個数と量。超えた分は通さない(溜めない)。"""
+    """個数と量の上限。1 秒に packets 個・size バイトずつ貯まり、burst まで貯めておける。足りない分は通さない。"""
 
-    def __init__(self, packets: int, size: int) -> None:
-        self._packets = packets
-        self._size = size
-        self._second = -1
-        self._p = self._b = 0
+    def __init__(self, packets: int, size: int, burst_packets: int = 0, burst_size: int = 0) -> None:
+        self._rates = (packets, size)
+        self._caps = (max(packets, burst_packets), max(size, burst_size))
+        self._p, self._b = map(float, self._caps)
+        self._last: float | None = None
 
     def allow(self, size: int, now: float) -> bool:
-        second = int(now)
-        if second != self._second:
-            self._second, self._p, self._b = second, 0, 0
-        if self._p >= self._packets or self._b + size > self._size:
+        passed = 0.0 if self._last is None else max(0.0, now - self._last)
+        self._last = now
+        self._p = min(self._caps[0], self._p + passed * self._rates[0])
+        self._b = min(self._caps[1], self._b + passed * self._rates[1])
+        if self._p < 1 or self._b < size:
             return False
-        self._p += 1
-        self._b += size
+        self._p -= 1
+        self._b -= size
         return True
 
 
@@ -116,11 +125,21 @@ class UdpRelay(asyncio.DatagramProtocol):
         self.peers: set[tuple[str, int]] = set()
         self.replies: asyncio.Queue[bytes] = asyncio.Queue(limits.queue)
         self.up, self.down = _Side(), _Side()
-        self.dropped = 0
+        self.drops: collections.Counter[str] = collections.Counter()
         self.last = time.monotonic()
         self.transport: asyncio.DatagramTransport | None = None
-        self._up_meter = Meter(limits.packets_per_second, bytes_per_second)
-        self._down_meter = Meter(limits.packets_per_second, bytes_per_second)
+        packets = max(limits.packets_per_second, bytes_per_second // 512)
+        self._up_meter = Meter(packets, bytes_per_second)
+        self._down_meter = Meter(packets, bytes_per_second, BURST_PACKETS, BURST_BYTES)
+
+    @property
+    def dropped(self) -> int:
+        return self.drops.total()
+
+    def drop_text(self) -> str:
+        """記録用。`0` か `373(down-rate=370,size=3)`。"""
+        reasons = ",".join(f"{name}={count}" for name, count in self.drops.most_common())
+        return f"{self.dropped}({reasons})" if reasons else "0"
 
     def connection_made(self, transport) -> None:
         self.transport = transport
@@ -132,10 +151,10 @@ class UdpRelay(asyncio.DatagramProtocol):
         now = time.monotonic()
         peer = (address, port)
         if peer not in self.peers and len(self.peers) >= self.limits.peers:
-            self.dropped += 1
+            self.drops["peers"] += 1
             return False
-        if not self._up_meter.allow(len(data), now) or self.transport is None:
-            self.dropped += 1
+        if self.transport is None or not self._up_meter.allow(len(data), now):
+            self.drops["up-rate"] += 1
             return False
         self.peers.add(peer)
         self.transport.sendto(data, peer)
@@ -146,13 +165,19 @@ class UdpRelay(asyncio.DatagramProtocol):
     def datagram_received(self, data: bytes, addr) -> None:
         now = time.monotonic()
         peer = (str(addr[0]), int(addr[1]))
-        if peer not in self.peers or not 0 < len(data) <= MAX_REPLY or not self._down_meter.allow(len(data), now):
-            self.dropped += 1
+        if peer not in self.peers:
+            self.drops["stranger"] += 1
+            return
+        if not 0 < len(data) <= MAX_REPLY:
+            self.drops["size"] += 1
+            return
+        if not self._down_meter.allow(len(data), now):
+            self.drops["down-rate"] += 1
             return
         try:
             self.replies.put_nowait(encode_frame(peer[0], peer[1], data))
         except asyncio.QueueFull:  # 古いものを溜めて遅らせるより、捨てる(UDP なので相手が送り直す)
-            self.dropped += 1
+            self.drops["queue"] += 1
             return
         self.down.add(len(data))
         self.last = now
@@ -213,12 +238,12 @@ async def pump_udp(ws, hub: TunnelHub, sub: str, policy: port_rules.TunnelPolicy
                 return "closed"
             frame = decode_frame(message.get("bytes") or b"")
             if frame is None or not 0 < len(frame[2]) <= MAX_SEND:
-                relay.dropped += 1
+                relay.drops["form"] += 1
                 continue
             host, port, data = frame
             address = await destinations.address(host, port)
             if address is None:
-                relay.dropped += 1
+                relay.drops["blocked"] += 1
                 if not relay.peers:  # 最初の行き先から断るなら、つないだままにしない
                     first = f"{host[:100]}:{port}"
                     return "blocked"
@@ -252,8 +277,8 @@ async def pump_udp(ws, hub: TunnelHub, sub: str, policy: port_rules.TunnelPolicy
             task.cancel()
         transport.close()
         log.info(
-            "tunnel-udp %s %s %d/%d %d/%d drop=%d %s %ds", sub[:6], first,
-            relay.up.packets, relay.up.bytes, relay.down.packets, relay.down.bytes, relay.dropped, reason,
+            "tunnel-udp %s %s %d/%d %d/%d drop=%s %s %ds", sub[:6], first,
+            relay.up.packets, relay.up.bytes, relay.down.packets, relay.down.bytes, relay.drop_text(), reason,
             int(time.monotonic() - started),
         )
     if reason != "closed":  # 相手が先に閉じたときは、もう送れない

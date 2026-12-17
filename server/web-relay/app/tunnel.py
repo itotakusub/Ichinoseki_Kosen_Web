@@ -304,11 +304,9 @@ async def pump(ws, hub: TunnelHub, sub: str, host: str, port: int, policy: Tunne
         if dog in done:
             reason = "idle"
         else:
-            # 片方が終わったら、もう片方の残りを少しだけ待つ(相手が送り終えて閉じた直後の取りこぼしを避ける)
+            # 待たずに閉じる。届いた分はもう送ってある(send_bytes を待っている)ので取りこぼさない。
+            # 前はここで 2 秒待っていて、相手が閉じたことがアプリへ 2 秒遅れて伝わった(2026-12-17)
             reason = "closed"
-            rest = [t for t in tasks if not t.done()]
-            if rest:
-                await asyncio.wait(rest, timeout=2)
         for t in tasks | {dog}:
             t.cancel()
         try:

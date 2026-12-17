@@ -229,7 +229,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             } else {
                 notice.textContent = graphData.passwordRequested
-                    ? '地図を見るにはパスワードが必要です。左下の「アプリと案内」からパスワードを入力してください。'
+                    ? '地図を見るにはパスワードが必要です。左下の「メニュー」の「アプリと案内」からパスワードを入力してください。'
                     : '現在、地図は公開されていません。';
             }
             mapEl.prepend(notice);
@@ -6644,7 +6644,50 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.setAsLocation(to.id, 'end', Object.assign(to.kind === 'poi' ? { poiId: to.poiId } : {}, { noTestStart: !!from }));
             if (from) window.setAsLocation(from.id, 'start', from.kind === 'poi' ? { poiId: from.poiId } : undefined);
         },
+        /** 地点の id から、検索の候補と同じ形の 1 件(履歴・ブックマークから選ぶとき。段 43)。検索に出さない地点・地図に無い地点は null */
+        item(id) {
+            if (!searchItems) searchItems = buildSearchItems();
+            return searchItems.find(item => item.kind === 'node' && item.id === id) || null;
+        },
+        /**
+         * base(候補と同じ形の 1 件か kmHere の値)の近くの場所(段 43)。genreKey があればそのジャンルだけ。
+         * { same: [{ item, meters }] 同じ階を近い順, other: [item] ほかの階(ジャンルを選んだときだけ) }。計算は Main/nearby.js
+         */
+        nearby(base, genreKey) {
+            const at = itemPoint(base);
+            if (!at || !window.KmNearby) return { same: [], other: [] };
+            if (!searchItems) searchItems = buildSearchItems();
+            let wanted = null;
+            if (genreKey) {
+                wanted = new Set();
+                genreResults(genreKey).forEach(row => {
+                    if (row.poiId !== undefined) wanted.add('poi:' + row.poiId);
+                    else row.floors.forEach(f => wanted.add(f.id));
+                });
+            }
+            const keyOf = item => (item.kind === 'poi' ? 'poi:' + item.poiId : item.id);
+            const places = searchItems
+                .filter(item => keyOf(item) !== keyOf(base) && (!wanted || wanted.has(keyOf(item))))
+                .map(item => Object.assign({ item: item, name: item.name }, itemPoint(item)))
+                .filter(place => place.floor !== undefined);
+            const found = window.KmNearby.rank(places, at, {
+                floorOrder: rankApi && rankApi.floorOrder ? rankApi.floorOrder : undefined, otherLimit: wanted ? 10 : 0,
+            });
+            return {
+                same: found.same.map(row => ({ item: row.place.item, meters: row.meters })),
+                other: found.other.map(place => place.item),
+            };
+        },
     };
+
+    /** 候補の 1 件の、図の上の位置。臨時の地点は自分の位置、地点は地点の位置。無ければ null */
+    function itemPoint(item) {
+        if (!item) return null;
+        const spot = item.kind === 'poi'
+            ? (graphData.eventPois || []).find(poi => Number(poi.id) === Number(item.poiId))
+            : graphData.nodes[item.id];
+        return spot ? { floor: String(spot.floor), x: Number(spot.x), y: Number(spot.y) } : null;
+    }
 
     /** 候補のアイコン。ポスターがあればその画像、無ければ種類の色と形(地図の点と同じ) */
     function candidateIcon(item) {

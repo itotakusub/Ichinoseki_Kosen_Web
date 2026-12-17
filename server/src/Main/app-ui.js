@@ -5,7 +5,7 @@
  * 段 41(2026-12-14。正式化の段 2)で、隠していた通常の画面(上の検索の窓・ジャンルのチップ・経路の欄・案内の帯)は index.php・app.js・styles.css から消した。
  *
  * 写す元はアプリの MapScreen.kt・MapChrome.kt・NodeSearchDialog.kt・NodeInfoBottomSheet.kt。見た目は styles.css の [data-km-app-ui] の節。
- *   - 左下は丸いボタンの帯「はじめ / 表示調整 / 検索 / 履歴 / (予定) / 不具合」。検索はここで足す(NodeSearchDialog と同じ窓)
+ *   - 左下は丸いボタンの帯「探す / 検索 / メニュー」(段 43。ほかのボタンは Main/map-menu.js のメニューの中)。検索はここで足す(NodeSearchDialog と同じ窓)
  *   - 右の真ん中に縦の階の列(畳まない)。上の真ん中に「使う階」
  *   - 地点の詳細(左の引き出し)の下に、アプリと同じ「経路を解除」・経路の一行・経由地の一覧・道順。経路を描いたときに詳細が開いていなければ「経路」の引き出しを開く
  *
@@ -397,6 +397,17 @@
         window.KmSheet.open({ key: 'app-route', title: '経路', content: host, focus: false });
     }
 
+    /** 「経路の設定」を開いた形で「経路」の引き出しを出す(地図のメニューから。段 43) */
+    function openRouteOptions() {
+        openRouteSheet();
+        const options = routeOptionsElement();
+        if (!options) return;
+        options.open = true;
+        options.scrollIntoView({ block: 'nearest' });
+        const first = options.querySelector('select, input');
+        if (first) first.focus({ preventScroll: true });
+    }
+
     function onRouteRender(event) {
         if (!on()) return;
         const ui = api();
@@ -487,7 +498,7 @@
     /* ---------- 入口 ---------- */
 
     // ほかの部品(Main/user-history.js の「検索した言葉」)から検索の窓を開く口
-    window.KmAppUi = { openSearch: (text) => openSearch(typeof text === 'string' ? text : '') };
+    window.KmAppUi = { openSearch: (text) => openSearch(typeof text === 'string' ? text : ''), openRouteOptions: openRouteOptions };
 
     function boot() {
         ensureSearchButton();

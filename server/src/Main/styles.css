@@ -4106,6 +4106,33 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     color: var(--on-primary);
 }
 .km-entry-genres .km-entry-choice { justify-content: center; }
+/* 最初の画面のタイル(段 43)。スマホでも 2 列(1 列だと 8 つが画面に収まらない)。狭いと絵の下に名前 */
+.km-entry-browse { margin-top: 0.75rem; }
+.km-entry-browse[hidden] { display: none; }
+.km-entry-choice-wide { grid-column: 1 / -1; justify-content: center; min-height: 56px; }
+/* 近く: ジャンルの絞り込みと、ほかの階の見出し */
+.km-entry-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0.5rem 0 0; }
+.km-entry-chip {
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border-radius: 999px;
+    border: 2px solid var(--km-control-edge);
+    background: var(--glass-heavy);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.km-entry-chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.km-entry-chip:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+/* スマホでは 1 段にして横に送る(折り返すと 5 段になり、近い場所の一覧が画面の下へ押し出される) */
+@media (max-width: 768px) {
+    .km-entry-chips { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -16px; padding: 4px 16px; }
+    .km-entry-chip { flex: 0 0 auto; white-space: nowrap; }
+}
+.km-entry-group { margin-top: 0.75rem; font-weight: 700; color: var(--secondary); }
+.km-entry-result-text .km-entry-result-more { color: var(--primary); font-weight: 700; }
 .km-entry-foot {
     display: flex;
     flex-wrap: wrap;
@@ -4211,6 +4238,16 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
         padding: 1rem 16px calc(1rem + env(safe-area-inset-bottom));
     }
     .km-entry-choices { grid-template-columns: 1fr; }
+    .km-entry-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+    .km-entry-tiles .km-entry-choice:not(.km-entry-choice-wide):not(.km-entry-choice-map) {
+        flex-direction: column;
+        justify-content: center;
+        gap: 6px;
+        text-align: center;
+        font-size: 1.05rem;
+    }
 }
 /* ジャンル(2026-10-30。Main/app.js の KM_GENRES)。当てはまる所の無いチップは隠す。結果は小さい分類の見出しで区切る */
 .km-category-group {
@@ -4640,6 +4677,74 @@ body.km-pano-open { overflow: hidden; }
 [data-km-app-ui] .km-action-bar > .km-schedule-open { order: 5; }
 [data-km-app-ui] .km-action-bar > .km-bug-btn { order: 6; }
 [data-km-app-ui] .km-action-bar > .km-scroll-hint { order: 99; }
+/*
+ * 帯は「探す・検索・メニュー」の 3 つだけ(段 43。2026-12-17)。ほかのボタンは帯に置いたまま隠し、メニューのタイルから押す(Main/map-menu.js)。
+ * km-has-menu はその台本が付ける(読めなければ前の並びのまま)。3 つなら狭い幅でも名前まで入るので、絵だけの丸にしない。
+ * 横送りの「→」も出さない(矢印の幅で 3 つが入りきらなくなり、いちばん大事な「メニュー」が矢印の下に隠れた)
+ */
+[data-km-app-ui] .km-action-bar.km-has-menu > .km-scroll-hint { display: none; }
+[data-km-app-ui] .km-action-bar.km-has-menu { -webkit-mask-image: none; mask-image: none; }
+[data-km-app-ui] .km-action-bar > .km-menu-open { order: 5; }
+[data-km-app-ui] .km-action-bar.km-has-menu > .km-action-btn:not([data-km-entry-open]):not(.km-appui-search):not(.km-menu-open) { display: none; }
+@media (max-width: 560px) {
+    [data-km-app-ui] .km-action-bar.km-has-menu .km-action-btn:has(> .km-action-icon) { width: auto; padding: 0 10px; }
+    [data-km-app-ui] .km-action-bar.km-has-menu .km-action-btn:has(> .km-action-icon) > .km-action-label {
+        position: static;
+        width: auto;
+        height: auto;
+        overflow: visible;
+        clip-path: none;
+    }
+}
+/* 420px 以下は絵の下に名前(横に並べると 320〜375px の幅に 3 つが入りきらない。右にはズームがある) */
+@media (max-width: 420px) {
+    [data-km-app-ui] .km-action-bar.km-has-menu .km-action-btn:has(> .km-action-icon) {
+        flex: 0 1 auto;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        width: 76px;
+        min-width: 64px;
+        min-height: 56px;
+        padding: 4px;
+        border-radius: 18px;
+        font-size: 0.8rem;
+        line-height: 1.2;
+    }
+}
+/* メニューのタイル(左の引き出しの中)。押せる高さは 84px・名前は 2 行まで */
+.km-menu { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 16px; }
+.km-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.km-menu-more { padding-top: 14px; border-top: 1px solid var(--border-strong); }
+.km-menu-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 84px;
+    padding: 10px 8px;
+    border-radius: 16px;
+    border: 2px solid var(--km-control-edge);
+    background: var(--glass-heavy);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+.km-menu-tile:hover { border-color: var(--primary); }
+.km-menu-tile:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.km-menu-icon { font-size: 1.5rem; line-height: 1; color: var(--primary); }
+.km-menu-label { overflow-wrap: anywhere; }
+/* 下から出るシート(スマホ)では 3 列(4 列だと「ブックマーク」の最後の 1 字だけが次の行に落ちる) */
+@media (max-width: 768px) {
+    .km-menu-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .km-menu-tile { min-height: 76px; padding: 8px 4px; font-size: 0.85rem; }
+}
 [data-km-app-ui] .km-action-bar .km-action-btn {
     min-height: 48px;
     padding: 0 16px;

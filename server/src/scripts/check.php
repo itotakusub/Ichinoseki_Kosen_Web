@@ -180,7 +180,7 @@ function km_check_stage41(): void
     }
     check('公開の地図・公開ページに絵文字が残っていない', [], $iconEmoji);
     // 表で持つ名前(臨時の地点・ジャンル・天気・最初の画面のボタン・見出しの切り替え・案内のカード・共有リンク)
-    $iconTables = $iconRead('Main/app.js') . $iconRead('Main/entry.js') . $iconRead('Main/weather.js') . $iconRead('Main/top-bar.js') . $iconRead('Main/guide-chat.js') . $iconRead('Main/panel.js');
+    $iconTables = $iconRead('Main/app.js') . $iconRead('Main/entry.js') . $iconRead('Main/weather.js') . $iconRead('Main/top-bar.js') . $iconRead('Main/guide-chat.js') . $iconRead('Main/panel.js') . $iconRead('Main/map-menu.js');
     $iconUnused = array_values(array_filter($iconIds[1], static fn (string $name): bool => !in_array($name, $iconUsed, true) && !str_contains($iconTables, "'" . $name . "'")));
     check('使う絵はすべて icons.svg に在る', [], array_values(array_unique(array_diff($iconUsed, $iconIds[1]))));
     check('icons.svg に使っていない絵が無い・同じ名前が 2 つ無い', [[], count($iconIds[1])], [$iconUnused, count(array_unique($iconIds[1]))]);
@@ -189,7 +189,7 @@ function km_check_stage41(): void
     preg_match_all("/\\['\\w+', '[^']+', '[A-Z][^']+', '([a-z_]+)'\\]/", $iconRead('Main/app.js'), $iconGenres);
     check('臨時の地点 9 種類とジャンル 11 の絵が在る', [9, 11, []], [count($iconPoiNames[1]), count($iconGenres[1]), array_values(array_diff(array_merge($iconPoiNames[1], $iconGenres[1]), $iconIds[1]))]);
     preg_match_all("/button\\('km-entry-[^']*', '([a-z0-9_]+)', /", $iconRead('Main/entry.js'), $iconEntry);
-    check('最初の画面のボタンの絵が在る', [15, []], [count($iconEntry[1]), array_values(array_diff($iconEntry[1], $iconIds[1]))]);
+    check('最初の画面のボタンの絵が在る', [23, []], [count($iconEntry[1]), array_values(array_diff($iconEntry[1], $iconIds[1]))]);
     check_bool('icons.svg は形だけ(台本・外への参照・色の指定が無い)・出典とライセンスを書く', preg_match('/<(script|style|image|foreignObject|use)\b|\son\w+=|href=|fill=/', (string) preg_replace('/<!--.*?-->/s', '', $iconSvg)) === 0
         && str_contains($iconSvg, 'https://github.com/google/material-design-icons') && str_contains($iconSvg, 'Apache License 2.0'));
     require_once __DIR__ . '/../lib/assets.php';
@@ -209,6 +209,28 @@ function km_check_stage41(): void
     check_bool('ジャンルの記録は検索の言葉と混ざらない形', str_contains($iconRead('Main/app.js'), "testLog('category', { text: `ジャンル「\${chip[1]}」` });"));
     check_bool('言語の切り替えの絵は、書き換えても残る', str_contains($iconRead('Main/i18n.js'), "root.kmIconText(button, 'language', lang === 'en' ? '日本語' : 'English');"));
     check_bool('node の検査がある', is_file(__DIR__ . '/js/icons.test.js'));
+
+    km_check_heading('段 43: 検索の窓とタイルの最初の画面・地図のメニュー');
+    $menuJs = $iconRead('Main/map-menu.js');
+    $entry43 = $iconRead('Main/entry.js');
+    $css43 = $iconRead('Main/styles.css');
+    $index43 = $iconRead('index.php');
+    preg_match_all("/^            \\['([a-z0-9_]+)', '([^']+)', /m", $menuJs, $menuTiles);
+    check('メニューのいつもの 8 つ(並び)', ['行き先を探す', '近く', '経路の設定', 'ブックマーク', '履歴', 'お知らせ', 'アプリと案内', '表示調整'], $menuTiles[2]);
+    check('メニューの絵が在る', [], array_values(array_diff($menuTiles[1], $iconIds[1])));
+    check_bool('帯は 3 つ(探す・検索・メニュー)。ほかのボタンは消さずに隠し、台本が読めなければ隠さない', str_contains($css43, '[data-km-app-ui] .km-action-bar.km-has-menu > .km-action-btn:not([data-km-entry-open]):not(.km-appui-search):not(.km-menu-open) { display: none; }')
+        && str_contains($menuJs, "bar.classList.add('km-has-menu');") && str_contains($index43, '<span class="km-action-label">探す</span>'));
+    check_bool('帯に横送りの「→」を出さない(メニューが矢印の下に隠れた)・420px 以下は絵の下に名前', str_contains($css43, '[data-km-app-ui] .km-action-bar.km-has-menu > .km-scroll-hint { display: none; }')
+        && str_contains($css43, "@media (max-width: 420px) {\n    [data-km-app-ui] .km-action-bar.km-has-menu .km-action-btn:has(> .km-action-icon) {\n        flex: 0 1 auto;\n        flex-direction: column;"));
+    check_bool('帯に足されたほかのボタンは、名前を決め打ちせずメニューの後ろに並べる(予定・ポスター・案内・デバッグ・不具合)', str_contains($menuJs, "bar.querySelectorAll(':scope > .km-action-btn')")
+        && str_contains($menuJs, "if (source.tagName !== 'A') return tile("));
+    check_bool('地図編集ではメニューを出さない・読む順(引き出しと panel.js の後)', str_contains($menuJs, 'if (!bar || !sheet || window.isAdmin) return;')
+        && ($menuAt = strpos($index43, "km_public_asset('Main/map-menu.js')")) !== false && $menuAt > (int) strpos($index43, "km_public_asset('Main/panel.js')")
+        && $menuAt > (int) strpos($index43, "km_public_asset('Main/entry.js')") && strpos($index43, "km_public_asset('Main/nearby.js')") < strpos($index43, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js'))"));
+    check_bool('最初の画面を開いたときは窓ではなくタイルにフォーカス(スマホでキーボードがタイルを隠さない)', str_contains($entry43, "show('どこへ行きますか?', body, null, '.km-entry-choice');"));
+    check_bool('近く: 同じ階は直線の距離つき・ほかの階はジャンルを選んだときだけ・今いる場所が無ければ聞く', str_contains($iconRead('Main/app.js'), 'otherLimit: wanted ? 10 : 0,')
+        && str_contains($entry43, 'if (!from) { nearbyBase(); return; }') && str_contains($entry43, 'window.KmNearby.distanceText(meters.get(item))'));
+    check_bool('近くの node の検査がある', is_file(__DIR__ . '/js/nearby.test.js'));
 
     km_check_heading('段 41: 隠した通常の画面を消した(正式化の段 2)');
     $index = km_check_repo_file('src/index.php');
@@ -246,7 +268,7 @@ function km_check_stage41(): void
     check_bool('ジャンルは kmEntryApi.genres()・showGenre(チップを読まない)・イベントは会期中だけ', str_contains($app, 'window.kmEntryApi.genres = () => KM_GENRE_CHIPS')
         && str_contains($app, 'window.kmEntryApi.showGenre = (key) => {') && str_contains($entry, 'api.showGenre(genre.key);') && !str_contains($entry, '#km-category-chips [data-km-category]'));
     check_bool('履歴の「検索した言葉」は検索の窓に言葉を入れて開く', str_contains($history, 'window.KmAppUi.openSearch(item.q);')
-        && str_contains($appUi, "window.KmAppUi = { openSearch: (text) => openSearch(typeof text === 'string' ? text : '') };") && str_contains($appUi, "if (typeof initial === 'string') input.value = initial;"));
+        && str_contains($appUi, "window.KmAppUi = { openSearch: (text) => openSearch(typeof text === 'string' ? text : ''), openRouteOptions: openRouteOptions };") && str_contains($appUi, "if (typeof initial === 'string') input.value = initial;"));
     check_bool('チュートリアル・上の帯は消した部品を指さない', !str_contains($tutorial, 'km-place-input') && !str_contains($tutorial, 'start-input') && !str_contains($tutorial, 'km-category-chips')
         && !str_contains($tutorial, 'mobile-search-toggle') && !str_contains($topBar, '#km-searchbox') && !str_contains($topBar, '#km-category-chips'));
     check_bool('テスト用アカウントの記録(search)は出発地・目的地を決めたときに残す', str_contains($app, "testLog('search', { field: type === 'start' ? 'start' : 'goal', text: label, node: nodeId });"));
@@ -947,7 +969,7 @@ function km_check_map_review_5(): void
         && !str_contains($nginx, 'map $host $km_permissions_policy'));
     check_bool('#46: 画面の中で読むのは BarcodeDetector があるときだけ・押したときだけカメラを起こす', str_contains($entry, "return typeof window.BarcodeDetector === 'function' && !!navigator.mediaDevices")
         && str_contains($entry, "if (canScanQr()) {") && str_contains($entry, "new window.BarcodeDetector({ formats: ['qr_code'] })") && !str_contains($entry, 'jsQR'));
-    check_bool('#46: カメラは画面を替える・閉じる・隠すと必ず止める', (bool) preg_match('/function show\(title, body, backTo\) \{\s*\/\/[^\n]*\n\s*stopQrCamera\(\);/', $entry)
+    check_bool('#46: カメラは画面を替える・閉じる・隠すと必ず止める', (bool) preg_match('/function show\(title, body, backTo, firstSelector\) \{\s*\/\/[^\n]*\n\s*stopQrCamera\(\);/', $entry)
         && (bool) preg_match('/function closeToMap\(toMap\) \{\s*stopQrCamera\(\);/', $entry) && str_contains($entry, "document.addEventListener('visibilitychange', function () { if (document.hidden) stopQrCamera(); });")
         && str_contains($entry, "if (qrStream) qrStream.getTracks().forEach(function (track) { track.stop(); });"));
     check_bool('#46: 受けるのは同じサイトの ?here=<32 字の 16 進> だけ・今いる場所にして選んだ行き先への経路', str_contains($entry, 'if (url.origin !== window.location.origin) return null;')
@@ -1440,7 +1462,7 @@ function km_check_relay(): void
     check_bool('中継: いつも断るポートを引いてから使う・サーバーの番地が無ければ広げない', str_contains($portsPy, 'BLOCKED_TCP: Ranges = ((25, 25), (135, 139), (445, 445), (465, 465), (587, 587))')
         && str_contains($portsPy, 'udp = subtract(parse(setting.get("udp")), BLOCKED_UDP + ((QUIC_PORT, QUIC_PORT),))') && str_contains($portsPy, "    if not server_ip_known:\n        return TunnelPolicy(held=True)\n")
         && str_contains($mainTunnel, 'server_ip_known=public_ip_listed(settings.blocked_ips)'));
-    check_bool('中継(UDP): 送った相手からの返事だけ・公開の IP だけ・大きすぎる返事は捨てる・中身を記録しない', str_contains($udpPy, 'if peer not in self.peers or not 0 < len(data) <= MAX_REPLY')
+    check_bool('中継(UDP): 送った相手からの返事だけ・公開の IP だけ・大きすぎる返事は捨てる・中身を記録しない', preg_match('/if peer not in self\.peers:\n\s+self\.drops\["stranger"\] \+= 1\n\s+return\n\s+if not 0 < len\(data\) <= MAX_REPLY:\n\s+self\.drops\["size"\] \+= 1\n\s+return\n/', $udpPy) === 1
         && str_contains($udpPy, 'if not ip_allowed(address):') && str_contains($udpPy, 'MAX_REPLY = 1500 - 7') && preg_match('/log\.info\([^)]*\bdata\b/s', $udpPy) === 0
         && str_contains($mainTunnel, 'r.tunnel.release_udp(sub)'));
     $composeTunnel = $read('compose.yaml');
@@ -14431,8 +14453,10 @@ function km_check_layout(): void
     $homeForEntry = (string) file_get_contents(__DIR__ . '/../index.php');
     check_bool('最初の画面: はじめにの後・tutorial.js より先に読む', ($ep = strpos($homeForEntry, "km_public_asset('Main/entry.js')")) !== false
         && $ep > (int) strpos($homeForEntry, "km_public_asset('Main/welcome.js')") && $ep < (int) strpos($homeForEntry, "km_public_asset('Main/tutorial.js')"));
-    check_bool('最初の画面: 5 つの探し方(番号・キーワード・部屋・ジャンル・すぐ地図へ)', str_contains($entryJs, "'ポスター・企画の番号から'") && str_contains($entryJs, "'キーワードから'")
-        && str_contains($entryJs, "'部屋の名前から'") && str_contains($entryJs, "'ジャンルから'") && str_contains($entryJs, "'すぐ地図へ'"));
+    // 段 43(2026-12-17)から、一番上に検索の窓・その下に 2 列のタイル。くわしくは段 43 の節
+    check_bool('最初の画面: 検索の窓とタイル(番号・部屋・ジャンル・近く・履歴・ブックマーク・QR・すぐ地図へ)', array_filter(['企画の番号', '部屋の名前', 'ジャンル', '近く', '履歴', 'ブックマーク', 'QR で今いる場所を決める', 'すぐ地図へ'],
+        static fn (string $label): bool => preg_match("/grid\\.appendChild\\(button\\('km-entry-choice[^']*', '[a-z_]+', '" . $label . "', /", $entryJs) !== 1 && !str_contains($entryJs, "'pin', '" . $label . "'")) === []
+        && str_contains($entryJs, "const search = searchBox(MODES.keyword, '行き先の名前を入れて探す', null,"));
     check_bool('最初の画面: 共有から来た人・次から出さない人・地図が開けないときは出さない', str_contains($entryJs, 'if (window.isAdmin || fromShare || skipped()) return;')
         && str_contains($entryJs, "document.body.classList.contains('km-map-unavailable')"));
     check_bool('最初の画面: 展示の PC では「次から出さない」を覚えない', str_contains($entryJs, "if (testMode) return false;") && str_contains($entryJs, 'if (!testMode) {'));
@@ -14440,7 +14464,7 @@ function km_check_layout(): void
     check_bool('チュートリアルは最初の画面があれば自動で始めない・広告は「すぐ地図へ」のときだけ', str_contains((string) file_get_contents(__DIR__ . '/../Main/tutorial.js'), 'if (window.kmEntry) return;')
         && str_contains((string) file_get_contents(__DIR__ . '/../Main/welcome.js'), "!window.kmEntry && typeof window.kmShowAd === 'function'")
         && str_contains($entryJs, "if (toMap && typeof window.kmShowAd === 'function')"));
-    check_bool('操作の帯の「🏠 はじめ」から開き直せる', str_contains($homeForEntry, 'data-km-entry-open') && str_contains($entryJs, "document.querySelectorAll('[data-km-entry-open]')"));
+    check_bool('操作の帯の「探す」から開き直せる', str_contains($homeForEntry, 'data-km-entry-open') && str_contains($entryJs, "document.querySelectorAll('[data-km-entry-open]')"));
 
     km_check_heading('map: 現在地の QR(2026-10-30、振り返りのフェーズ 3 の 6。lib/here-qr.php)');
     require_once __DIR__ . '/../lib/here-qr.php';
