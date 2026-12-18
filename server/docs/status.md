@@ -132,6 +132,8 @@
 
 - 利用者の手順書(読むだけの調べと対策)の 1・2 章を、kmops で読むだけ流した(`composer audit` は本番では流さず、vendor の `installed.json` を読んだ)。
 - **4-1 Dirty Wrap(CVE-2026-145930)は手当てが要る**: カーネル 6.8.0-155・`CONFIG_TLS=m`・**tls が読み込まれている(使用数 1)**・`/etc/modprobe.d` に止める設定なし・更新履歴に直しなし・再起動待ちなし。kTLS の数え値(`/proc/net/tls_stat`)はすべて 0 で、nginx の設定にも ktls は無い(カーネルの TLS で暗号化しているものは無い)。使用数が 1 なので `modprobe -r tls` は「使用中」で落ちる見込み → 設定ファイルを置いて再起動になる。改ざんの見張り(host-integrity.sh)は `/opt/kosenmap` だけを見るので、`/etc/modprobe.d` のファイルでは ★ は出ない。
+- **4-1 の続き(同日 11 時台・利用者)**: `sudo modprobe -r tls` は「Module tls is in use」で外れず、`/etc/modprobe.d/dirtywrap.conf`(`install tls /bin/false`)は置かれた。HTTPS は 200。**残りは再起動**(コンテナはすべて `unless-stopped`・docker は enabled なので戻る)。再起動のあと `lsmod | grep -w tls` が空、`modprobe -n -v tls` に `install /bin/false` を確かめる。
+- **4-1 完了(同日 11:53 に利用者が再起動)**: kmops で読むだけ確かめた —— カーネル 6.8.0-155・`lsmod` に tls なし・`modprobe -n -v tls` は `install /bin/false`・コンテナ 11 個とも healthy・HTTPS 200。直したカーネルが出るまで `dirtywrap.conf` は残す。
 - **4-2 PHP は済み**: web・jinro・jinro-cpu とも 8.4.29(NTS)。opcache あり・soap なし(版で直る件)。ホストの `php:8.4-apache` の札は 8 週前の古いもの(像は digest で作るので関係ない)。
 - **4-4 phpMyAdmin は済み**: ホストに `d83e1d3f…` が 11 時間前に取り込まれ、compose も指している。札つきの古い像(527a161f…)が残っているだけ。
 - **4-3 composer の部品は手元で上げた**(利用者の承認のうえ Packagist から取得): guzzle 7.18.0→7.19.1・psr7 2.13.7→2.13.8・phpdotenv v5.6.4→v5.8.1・phpoption 1.9.5→1.10.0・result-type v1.1.4→v1.2.0・polyfill-mbstring v1.38.2→v1.44.1。`composer audit` は「No security vulnerability advisories found」。check.php は 4199 件すべて通過。前の lock は `Old/composer-2026-12-18/`。本番へは次のいつもの配備で入る(配備の台本が lock とホストの vendor の違いを見て入れ直し、vendor の控えも作り直す)。
@@ -142,6 +144,9 @@
 - 新しく **UDP 50004**(104.29.x の 4 か所に 8 バイトずつ 7 個)を捨てていた。ゲームは 50001〜50004 を測るらしい → 管理画面で `50001-50004` にするよう利用者へ。
 - 443 の「約 2 秒で閉じる」は globaldp(送り 300・受け 4903)と autopatchos(送り 236・受け 5232)で各 5 回、前と同じ形で出た。そのあとゲームの通信(prod-gf-jp・UDP 20501)は先へ進んでいるので、ゲームの側の短い確かめとみる(確かではない)。
 - Chrome リモートデスクトップは、最初の 2 回の接続では対象に入っていたが通信の記録が無く、後の接続では対象から外れていた(今回は試されていない)。853 番の REFUSE は Android の DNS over TLS の確かめ(プライベート DNS は OFF)で、害は無い。
+- **同日 11:32 の試し(利用者)**: ゲームは遊べた。リモートデスクトップだけを選んだ接続では、アプリの画面が「30 秒たっても通信が 1 本も来ていない」・断った(形)1(毎回の 853 番)。本番の中継の記録も 11:32 の `tunnel-auth` だけで、TCP・UDP の接続は 0(リモートデスクトップの通信は中継に渡っていない。開き直していないか、VPN の前に開いた接続を使い続けたとみる)。Google のヘルプが挙げる要るもの = 外向きの UDP とその返事・TCP 443・**TCP と UDP の 3478**。今は TCP 3478 を許していない(`ports.py` のいつも断る TCP には入っていないので、管理画面で足せる)。P2P は相手ごとに変わる 5 万番台の UDP なので、UDP は「すべて」が要る見込み。中継 VPN は `allowBypass()` を付けていて、WebRTC が Wi-Fi に直接結び付くと VPN を避けられる(09:08 の記録ではリモートデスクトップの UDP は中継に来ていたので、今は直さず、次の記録で見る)。
+- **11:49 の試し(TCP・UDP とも「ほぼすべて」)でも 0 本**。09:08 の記録を見直すと、リモートデスクトップの通信(`remotedesktop.google.com`・信号の `instantmessaging-pa.clients6.google.com`・UDP 3478 と 5 万番台)は**すべて `com.android.chrome` の名前**で、`com.google.chromeremotedesktop` の名前の通信は 1 本も無かった。アプリは中で Chrome を開いて接続しているとみる → **Chrome も選ぶ**よう利用者へ(今朝は Chrome を選んでいて信号まで通り、UDP を捨てたので失敗。今はポートを広げたので通る見込み)。allowBypass は無関係とみて直さない。
+- **11:51 の試し(Chrome も選んだ)でつながった**: 信号(`instantmessaging-pa`)のあと、Google の TURN(3478)へ TCP と UDP の両方。UDP は 68 秒で 1579 個・約 7.5MB を受けた(TURN の中継でつながった)。IPv6 の宛先(TURN の v6 と P2P の候補)は捨てたが、IPv4 で足りた。
 
 ### 2026-12-18 — 段 44: 地図編集の元に戻す・やり直す(Web)・管理アプリの道具を組に(Web は配備待ち・#181)
 
