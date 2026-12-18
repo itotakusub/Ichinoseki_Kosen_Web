@@ -66,7 +66,7 @@ services:
   postgres:
     # 2026-09-15 に動いていた中身。**タグも残す**(`名前:タグ@digest`)—— 動くのは digest で、
     # タグは scripts/check-updates.sh が「固定した digest より新しい修正版が出たか」を読むため
-    image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     container_name: km-postgres
     restart: unless-stopped
     security_opt:
@@ -286,7 +286,7 @@ services:
   # (docs/05-containers の §5-2。デスクトップの「トンネル開通SSH.cmd」がこれを行う)
   phpmyadmin:
     # 2026-09-15 に動いていた中身(タグを残す理由は postgres と同じ)
-    image: phpmyadmin:5.2.3-apache@sha256:fdc649bd0f1aeef696807e6fe26fb727ccb82aea8505cf2740719b0132ab4fcd
+    image: phpmyadmin:5.2.3-apache@sha256:d83e1d3f616cee67a335bcf51010e3c2f62ada3d0afc9a9f6b765873c75e126a
     container_name: km-phpmyadmin
     restart: unless-stopped
     security_opt:

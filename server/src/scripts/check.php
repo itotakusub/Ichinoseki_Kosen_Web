@@ -210,6 +210,113 @@ function km_check_stage41(): void
     check_bool('言語の切り替えの絵は、書き換えても残る', str_contains($iconRead('Main/i18n.js'), "root.kmIconText(button, 'language', lang === 'en' ? '日本語' : 'English');"));
     check_bool('node の検査がある', is_file(__DIR__ . '/js/icons.test.js'));
 
+    km_check_heading('段 44: 地図編集の元に戻す・やり直す(管理者ごと・直前 20 手・7 日)');
+    require_once __DIR__ . '/../lib/map-edit-history.php';
+    if (extension_loaded('pdo_sqlite')) {
+        $h = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $h->exec('CREATE TABLE km_map_nodes (id TEXT PRIMARY KEY, floor_id TEXT, name TEXT, occupant_name TEXT, type TEXT, x REAL, y REAL, uuid TEXT, title TEXT, subtitle TEXT)');
+        $h->exec('CREATE TABLE km_map_edges (from_node_id TEXT, to_node_id TEXT, distance INTEGER)');
+        $h->exec("INSERT INTO km_map_nodes VALUES ('a', '1', '講義室', NULL, 'room', 10, 10, 'ua', '講義室', ''), ('b', '1', '研究室', '試験の氏名', 'room', 40, 10, 'ub', '研究室', '')");
+        $h->exec("INSERT INTO km_map_edges VALUES ('a', 'b', 30)");
+        $hx = static fn (string $id): ?string => ($v = $h->query("SELECT x FROM km_map_nodes WHERE id = " . $h->quote($id))->fetchColumn()) === false ? null : (string) $v;
+        $hEdges = static fn (): int => (int) $h->query('SELECT COUNT(*) FROM km_map_edges')->fetchColumn();
+        $move = static function (string $id, float $x, string $actor = 'u1') use ($h): void {
+            $spec = km_map_history_spec([$id]);
+            $before = km_map_history_capture($h, $spec);
+            $h->prepare('UPDATE km_map_nodes SET x = ? WHERE id = ?')->execute([$x, $id]);
+            km_map_history_record($h, 'node.move', $id, $spec, $before, $actor);
+        };
+
+        $move('a', 99);
+        check('移動を記録した(戻せる手 1・名前)', ['count' => 1, 'action' => 'node.move', 'subject' => 'a'], km_map_history_state($h, 'u1')['undo']);
+        km_map_history_step($h, 'undo', 'u1');
+        check('元に戻すと前の座標', '10', $hx('a'));
+        check('戻したらやり直せる・戻せる手は無い', [null, 1], [km_map_history_state($h, 'u1')['undo'], km_map_history_state($h, 'u1')['redo']['count'] ?? null]);
+        km_map_history_step($h, 'redo', 'u1');
+        check('やり直すと後の座標', '99', $hx('a'));
+        check('ほかの管理者の履歴は混ざらない', null, km_map_history_state($h, 'u2')['undo']);
+
+        // 削除: 地点とつながる経路を持ち、取り消すと戻る。教職員の氏名は持たない
+        $delSpec = km_map_history_spec(['b'], [], true);
+        $delBefore = km_map_history_capture($h, $delSpec);
+        $h->exec("DELETE FROM km_map_edges WHERE from_node_id = 'b' OR to_node_id = 'b'");
+        $h->exec("DELETE FROM km_map_nodes WHERE id = 'b'");
+        km_map_history_record($h, 'node.delete', '研究室', $delSpec, $delBefore, 'u1');
+        $stored = (string) $h->query("SELECT before_json FROM km_map_edit_history WHERE action = 'node.delete'")->fetchColumn();
+        check_bool('履歴の表に教職員の氏名を入れない', $stored !== '' && !str_contains($stored, '試験の氏名') && !str_contains($stored, 'occupant_name'));
+        $undoDelete = km_map_history_step($h, 'undo', 'u1');
+        check('削除を取り消すと地点と経路が戻り、氏名は空(知らせる)', ['40', 1, null, true], [$hx('b'), $hEdges(), $h->query("SELECT occupant_name FROM km_map_nodes WHERE id = 'b'")->fetchColumn() ?: null, $undoDelete['restoredWithoutOccupant']]);
+
+        // 新しい手を記録したら、やり直しの手は捨てる
+        $move('a', 55);
+        check('新しい手のあとはやり直せない', null, km_map_history_state($h, 'u1')['redo']);
+
+        // 追加 → つなぐ → 戻す ×2 で、足した地点も線も無くなる
+        $createSpec = km_map_history_spec(['c'], [], true);
+        $h->exec("INSERT INTO km_map_nodes VALUES ('c', '1', '通過点', NULL, 'road', 20, 20, 'uc', '通過点', '')");
+        km_map_history_record($h, 'node.create', '通過点', $createSpec, km_map_history_blank($createSpec), 'u1');
+        $edgeSpec = km_map_history_spec([], [['c', 'a']]);
+        $edgeBefore = km_map_history_capture($h, $edgeSpec);
+        $h->exec("INSERT INTO km_map_edges VALUES ('c', 'a', 14)");
+        km_map_history_record($h, 'edge.create', '通過点 ↔ 講義室', $edgeSpec, $edgeBefore, 'u1');
+        km_map_history_step($h, 'undo', 'u1');
+        km_map_history_step($h, 'undo', 'u1');
+        check('追加とつなぐを戻すと地点も線も無い', [null, 1], [$hx('c'), $hEdges()]);
+        km_map_history_step($h, 'redo', 'u1');
+        km_map_history_step($h, 'redo', 'u1');
+        check('やり直すと地点も線も戻る(向きも同じ)', ['20', 2, 'c'], [$hx('c'), $hEdges(), $h->query("SELECT from_node_id FROM km_map_edges WHERE to_node_id = 'a' AND from_node_id = 'c'")->fetchColumn()]);
+
+        // 食い違い: ほかの人が同じ地点を変えていたら戻さず、その手より前を外す
+        $move('a', 77);
+        $h->exec("UPDATE km_map_nodes SET x = 1234 WHERE id = 'a'");
+        $conflict = null;
+        try {
+            km_map_history_step($h, 'undo', 'u1');
+        } catch (KmMapHistoryConflict $exception) {
+            $conflict = $exception->getMessage();
+        }
+        check('食い違ったら戻さない・履歴を外す', [true, '1234', null], [$conflict !== null, $hx('a'), km_map_history_state($h, 'u1')['undo']]);
+        // 地点の追加を戻すとき、ほかの人がその地点に線を足していたら戻さない(線ごと消さない)
+        $createSpec = km_map_history_spec(['d'], [], true);
+        $h->exec("INSERT INTO km_map_nodes VALUES ('d', '1', '通過点', NULL, 'road', 30, 30, 'ud', '通過点', '')");
+        km_map_history_record($h, 'node.create', '通過点', $createSpec, km_map_history_blank($createSpec), 'u1');
+        $h->exec("INSERT INTO km_map_edges VALUES ('d', 'a', 5)");
+        $conflict = null;
+        try {
+            km_map_history_step($h, 'undo', 'u1');
+        } catch (KmMapHistoryConflict $exception) {
+            $conflict = $exception->getMessage();
+        }
+        check('ほかの人の線がある地点は消さない', [true, '30'], [$conflict !== null, $hx('d')]);
+
+        for ($i = 0; $i < 25; $i++) {
+            $move('a', 100 + $i);
+        }
+        check('直前 20 手まで', 20, (int) $h->query("SELECT COUNT(*) FROM km_map_edit_history WHERE actor = 'u1'")->fetchColumn());
+        $h->exec("UPDATE km_map_edit_history SET created_at = '2000-01-01 00:00:00' WHERE actor = 'u1'");
+        check('7 日より前は消える', null, km_map_history_state($h, 'u1')['undo']);
+        $noActor = null;
+        try {
+            km_map_history_step($h, 'undo', 'u1');
+        } catch (InvalidArgumentException $exception) {
+            $noActor = $exception->getMessage();
+        }
+        check('戻せる手が無いときは知らせる', '戻せる操作がありません。', $noActor);
+    } else {
+        check_skip('段 44: 元に戻す・やり直す', 'pdo_sqlite が無い');
+    }
+    $editApi = $iconRead('admin/api/map-edit.php');
+    check_bool('戻す・やり直すは同じ API(CSRF と guard.php の後)・食い違いは 409', strpos($editApi, "case 'history.undo':") > strpos($editApi, 'km_csrf_verify()')
+        && str_contains($editApi, "km_map_edit_respond(['error' => \$conflict->getMessage(), 'history' => km_map_history_state(\$pdo)], 409);"));
+    preg_match_all("/km_map_history_record\\(\\\$pdo, '([a-z.]+)'/", $editApi, $recorded);
+    check('記録するのは恒久データの 7 つだけ(氏名・見せ方・イベントは戻さない)', KM_MAP_HISTORY_ACTIONS, $recorded[1]);
+    $editorPage = $iconRead('admin/map-editor.php');
+    $editorJs = $iconRead('admin/assets/js/map-editor.js');
+    check_bool('イベント編集ではボタンを出さない', str_contains($editorPage, "<?php if (\$kmEditEvent === null): ?>\n                      <?php /* 元に戻す / やり直す(段 44)"));
+    check_bool('Ctrl+Z / Ctrl+Y・文字を打っている所と窓が開いているときは効かせない', str_contains($editorJs, "if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select'))) return;")
+        && str_contains($editorJs, "if (document.querySelector('.modal.show')) return;") && str_contains($editorJs, "} else if (key === 'y' || (key === 'z' && event.shiftKey)) {"));
+    check_bool('説明の文から「元に戻す機能はありません」を外した', !str_contains($editorPage, '元に戻す機能はありません') && !str_contains($iconRead('admin/assets/i18n/en.js'), 'there is no undo'));
+
     km_check_heading('段 43: 検索の窓とタイルの最初の画面・地図のメニュー');
     $menuJs = $iconRead('Main/map-menu.js');
     $entry43 = $iconRead('Main/entry.js');

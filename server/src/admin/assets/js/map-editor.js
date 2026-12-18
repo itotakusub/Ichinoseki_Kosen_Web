@@ -8,9 +8,9 @@
  *    書き戻していた。今のスキーマには occupant_name(教職員氏名)があり、ブラウザ側の
  *    ノードはその列を持たないため、丸ごと保存すると氏名が全件消える
  *  - **移動・編集・削除を追加**。旧実装は追加と整列しかできなかった
- *  - **undo/redo は持たない**。旧実装のものは in-memory でリロードすると消え、整列は対象外で、
- *    しかも「戻す」たびに全体を再保存していた。サーバーへ即時反映する設計でクライアント側だけの
- *    履歴を持つと実際の状態と食い違うため、削除の確認と監査ログ(タイムライン)で追う形にした
+ *  - **元に戻す / やり直すはサーバーが持つ**(2026-12-18、段 44。lib/map-edit-history.php)。旧実装のものは
+ *    in-memory でリロードすると消え、整列は対象外で、「戻す」たびに全体を再保存していた。今は管理者ごとに
+ *    直前 20 手(7 日)をサーバーの表に置き、今の DB が「後」と同じときだけ戻す。ここはボタンと Ctrl+Z / Ctrl+Y だけ
  */
 (() => {
   'use strict';
@@ -125,6 +125,10 @@
       }
       throw error;
     }
+    // 戻した・食い違ったときも、ボタンの状態は新しくする(段 44)
+    if (body && body.history) {
+      updateHistory(body.history);
+    }
     if (res.status === 429) {
       throw new Error(t('page.mapEditor.busy', '操作が多すぎます。少し待ってから試してください。'));
     }
@@ -143,6 +147,106 @@
       nodeCountEl.textContent = String(Object.keys(window.graphData.nodes).length);
     }
   };
+
+  /*
+   * ---- 元に戻す / やり直す(2026-12-18、段 44)----
+   *
+   * 状態はサーバーの history(map-editor.php が最初の値を埋め、操作のたびに応答で入れ替える)。
+   * イベント編集ではボタンが無い(重ね合わせは戻せない)。教職員の氏名は戻す対象にも札にも入らない
+   */
+  const undoButton = document.getElementById('km-history-undo');
+  const redoButton = document.getElementById('km-history-redo');
+  const HISTORY_LABELS = {
+    'node.create': ['page.mapEditor.histNodeCreate', '地点を追加'],
+    'node.update': ['page.mapEditor.histNodeUpdate', '名前・種類を変更'],
+    'node.move': ['page.mapEditor.histNodeMove', '移動'],
+    'node.delete': ['page.mapEditor.histNodeDelete', '削除'],
+    'edge.create': ['page.mapEditor.histEdgeCreate', '経路をつなぐ'],
+    'edge.delete': ['page.mapEditor.histEdgeDelete', '経路を外す'],
+    'nodes.align': ['page.mapEditor.histAlign', '整列'],
+  };
+  const historyLabel = (step) => {
+    const [key, fallback] = HISTORY_LABELS[step.action] ?? [null, step.action];
+    const name = key ? t(key, fallback) : fallback;
+    return step.subject ? `${name}: ${step.subject}` : name;
+  };
+  let historyBusy = false;
+  function updateHistory(state) {
+    if (!undoButton || !redoButton) return;
+    window.KM_EDIT_HISTORY = state;
+    const ready = !!state?.available;
+    [[undoButton, state?.undo, 'page.mapEditor.undo', '元に戻す', 'Ctrl+Z'], [redoButton, state?.redo, 'page.mapEditor.redo', 'やり直す', 'Ctrl+Y']]
+      .forEach(([button, step, key, fallback, keys]) => {
+        button.disabled = !ready || !step || historyBusy;
+        const label = t(key, fallback);
+        button.title = step
+          ? `${label}: ${historyLabel(step)}(${keys}・${t('page.mapEditor.historyLeft', 'あと')} ${step.count})`
+          : `${label}(${keys})`;
+      });
+  }
+
+  /** 戻した結果を手元の graphData に写す(地点は付けていた見せ方などを持ち越す) */
+  const applyHistoryStep = (body) => {
+    const data = window.graphData;
+    Object.entries(body.nodes || {}).forEach(([id, node]) => {
+      if (node) {
+        data.nodes[id] = Object.assign({}, data.nodes[id] || {}, node);
+        return;
+      }
+      delete data.nodes[id];
+      data.edges = data.edges.filter((e) => e.source !== id && e.target !== id);
+    });
+    const removed = new Set((body.edgesRemoved || []).map(([a, b]) => [a, b].sort().join('|')));
+    if (removed.size > 0) {
+      data.edges = data.edges.filter((e) => !removed.has([e.source, e.target].sort().join('|')));
+    }
+    (body.edgesAdded || []).forEach(([source, target, distance]) => {
+      data.edges.push({ source, target, distance });
+    });
+  };
+
+  const runHistory = async (direction) => {
+    const step = window.KM_EDIT_HISTORY?.[direction];
+    if (historyBusy || !step || !undoButton) return;
+    historyBusy = true;
+    updateHistory(window.KM_EDIT_HISTORY);
+    // 途中の選択(2 点目待ちなど)は捨てる。戻した地点を掴んだままにしない
+    selectedForEdge = [];
+    selectedForAlign = [];
+    movingNodeId = null;
+    try {
+      const body = await send({ action: `history.${direction}` });
+      applyHistoryStep(body);
+      redraw();
+      const done = direction === 'undo' ? t('page.mapEditor.undone', '元に戻しました') : t('page.mapEditor.redone', 'やり直しました');
+      const note = body.restoredWithoutOccupant
+        ? t('page.mapEditor.undoNoOccupant', '(教職員の氏名は戻りません。必要なら「編集」で入れ直してください)')
+        : '';
+      setStatus(`${done}: ${historyLabel(body)}${note}`);
+    } catch (error) {
+      setStatus(error.message, true);
+    } finally {
+      historyBusy = false;
+      updateHistory(window.KM_EDIT_HISTORY);
+    }
+  };
+  undoButton?.addEventListener('click', () => runHistory('undo'));
+  redoButton?.addEventListener('click', () => runHistory('redo'));
+  // Ctrl+Z / Ctrl+Y(Ctrl+Shift+Z も)。文字を打っている所と、窓が開いているときは効かせない
+  document.addEventListener('keydown', (event) => {
+    if (!undoButton || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select'))) return;
+    if (document.querySelector('.modal.show')) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z' && !event.shiftKey) {
+      event.preventDefault();
+      runHistory('undo');
+    } else if (key === 'y' || (key === 'z' && event.shiftKey)) {
+      event.preventDefault();
+      runHistory('redo');
+    }
+  });
 
   /*
    * ---- イベント編集モード ----
@@ -726,4 +830,5 @@
   };
   window.addEventListener('km:map-ready', attach, { once: true });
   attach();
+  updateHistory(window.KM_EDIT_HISTORY || null);
 })();

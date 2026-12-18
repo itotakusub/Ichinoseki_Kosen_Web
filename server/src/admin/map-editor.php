@@ -25,6 +25,8 @@ require_once dirname(__DIR__) . '/lib/map-events.php';
 require_once dirname(__DIR__) . '/lib/map-data.php';
 // 氏名を伏せている間は編集させない、の判定に使う
 require_once dirname(__DIR__) . '/lib/map-access.php';
+// 元に戻す / やり直す(段 44)。ボタンの最初の状態をページに埋める
+require_once dirname(__DIR__) . '/lib/map-edit-history.php';
 
 $floors = [];
 $nodeCount = 0;
@@ -43,6 +45,7 @@ $dbError = null;
  */
 $kmEditEvent = null;
 $inlineMapData = null;
+$kmEditHistory = ['available' => false, 'undo' => null, 'redo' => null];
 
 try {
     $pdo = km_db();
@@ -51,6 +54,10 @@ try {
 
     if (isset($_GET['event']) && $_GET['event'] !== '') {
         $kmEditEvent = km_map_event_find($pdo, (int) $_GET['event']);
+    }
+    // イベントの重ね合わせは戻せないので、イベント編集では使わない
+    if ($kmEditEvent === null) {
+        $kmEditHistory = km_map_history_state($pdo);
     }
 
     $inlineMapData = json_encode(
@@ -132,8 +139,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div data-i18n="page.mapEditor.notice">
-                変更は操作するたびにすぐ保存されます(元に戻す機能はありません)。
-                削除は確認を挟みます。すべての操作は「タイムライン」に記録されます。
+                変更は操作するたびにすぐ保存されます。地点の追加・移動・名前と種類・削除、経路、整列は、
+                自分の直前の 20 手まで(7 日以内)「元に戻す」(Ctrl+Z)・「やり直す」(Ctrl+Y)で戻せます。
+                教職員の氏名・地図での見せ方・イベントの重ね合わせは戻せません。すべての操作は「タイムライン」に記録されます。
                 道ノード・Wi-Fi の測定・ストリートビューの写真は管理アプリで行います。
               </div>
             </div>
@@ -270,6 +278,17 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <div class="card">
                   <div class="card-header d-flex flex-wrap align-items-center gap-2">
                     <h3 class="card-title mb-0" data-i18n="page.mapEditor.mapTitle">地図</h3>
+                    <?php if ($kmEditEvent === null): ?>
+                      <?php /* 元に戻す / やり直す(段 44)。押せるか・何を戻すかは map-editor.js が history の状態で入れる */ ?>
+                      <div class="btn-group btn-group-sm" role="group" aria-label="元に戻す・やり直す" data-i18n-attr="aria-label:page.mapEditor.historyGroup">
+                        <button type="button" class="btn btn-outline-secondary" id="km-history-undo" disabled>
+                          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i><span data-i18n="page.mapEditor.undo">元に戻す</span>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" id="km-history-redo" disabled>
+                          <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i><span data-i18n="page.mapEditor.redo">やり直す</span>
+                        </button>
+                      </div>
+                    <?php endif; ?>
                     <?php
                     /*
                      * 階のボタン。**折り返す**(2026-10-23、利用者の指摘「見切れている」)。
@@ -449,6 +468,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
           // 決める**(admin/api/map-edit.php は guard.php の内側にある)。
           window.isAdmin = true;
           // イベント編集モードのときだけ入る。map-editor.js がこれを見て操作を切り替える
+          // 元に戻す / やり直すの最初の状態(段 44)。押した後はサーバーの応答の history で入れ替える
+          window.KM_EDIT_HISTORY = <?= json_encode($kmEditHistory, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
           window.KM_EDIT_EVENT = <?= $kmEditEvent === null
               ? 'null'
               : json_encode(['id' => (int) $kmEditEvent['id'], 'name' => $kmEditEvent['name']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;

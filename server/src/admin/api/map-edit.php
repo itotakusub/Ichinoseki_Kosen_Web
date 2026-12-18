@@ -8,6 +8,8 @@ require_once dirname(__DIR__, 2) . '/lib/db.php';
 require_once dirname(__DIR__, 2) . '/lib/map-edit.php';
 require_once dirname(__DIR__, 2) . '/lib/map-events.php';
 require_once dirname(__DIR__, 2) . '/lib/admin-log.php';
+// 元に戻す / やり直す(段 44)。恒久データの 7 つの操作だけを記録する
+require_once dirname(__DIR__, 2) . '/lib/map-edit-history.php';
 
 /**
  * 地図編集(admin/map-editor.php)の保存先。
@@ -71,8 +73,46 @@ $coord = static function (string $key) use ($input): float {
 
 try {
     $pdo = km_db();
+    /*
+     * 戻せる操作の応答には、ボタンの状態(history)を添える。
+     * 記録は編集のあと(km_map_history_record)。前の状態は編集の前に取る
+     */
+    $withHistory = static fn (array $body): array => $body + ['history' => km_map_history_state($pdo)];
+    $nodeLabel = static function (string $id) use ($pdo): string {
+        $node = km_map_node_find($pdo, $id);
+        return $node === null ? $id : (string) (($node['title'] ?? '') !== '' ? $node['title'] : $node['name']);
+    };
 
     switch ($action) {
+        case 'history.undo':
+        case 'history.redo': {
+            $direction = $action === 'history.undo' ? 'undo' : 'redo';
+            try {
+                $step = km_map_history_step($pdo, $direction);
+            } catch (KmMapHistoryConflict $conflict) {
+                km_admin_log_record('content', 'map.history_conflict', $direction);
+                km_map_edit_respond(['error' => $conflict->getMessage(), 'history' => km_map_history_state($pdo)], 409);
+            }
+            km_admin_log_record('content', $direction === 'undo' ? 'map.history_undo' : 'map.history_redo', $step['action'] . ' ' . $step['subject']);
+            $nodes = [];
+            foreach ($step['nodeIds'] as $stepNodeId) {
+                $nodes[$stepNodeId] = km_map_node_find($pdo, $stepNodeId);
+            }
+            km_map_edit_respond($withHistory([
+                'success' => true,
+                'direction' => $direction,
+                'action' => $step['action'],
+                'subject' => $step['subject'],
+                'nodes' => $nodes,
+                'edgesAdded' => $step['edgesAdded'],
+                'edgesRemoved' => $step['edgesRemoved'],
+                'restoredWithoutOccupant' => $step['restoredWithoutOccupant'],
+            ]));
+        }
+
+        case 'history.state':
+            km_map_edit_respond(['success' => true, 'history' => km_map_history_state($pdo)]);
+
         case 'node.create':
             $id = km_map_node_create(
                 $pdo,
@@ -84,7 +124,9 @@ try {
                 $coord('y')
             );
             km_admin_log_record('content', 'map.node_create', $str('title') . ' (' . $str('floor') . ')');
-            km_map_edit_respond(['success' => true, 'node' => km_map_node_find($pdo, $id)]);
+            $createSpec = km_map_history_spec([$id], [], true);
+            km_map_history_record($pdo, 'node.create', $str('title'), $createSpec, km_map_history_blank($createSpec));
+            km_map_edit_respond($withHistory(['success' => true, 'node' => km_map_node_find($pdo, $id)]));
 
             // km_map_edit_respond() は exit するので、ここから下へは落ちない
         case 'node.update':
@@ -93,9 +135,12 @@ try {
              * 画面が読み込んだ null をそのまま送り返して氏名を空にした事故がある。
              * Website が正本へ戻った(2026-09-03)いまも、書くのは `node.occupant` だけ。
              */
+            $updateSpec = km_map_history_spec([$str('id')]);
+            $updateBefore = km_map_history_capture($pdo, $updateSpec);
             km_map_node_update($pdo, $str('id'), $str('title'), $str('subtitle'), $str('type'));
             km_admin_log_record('content', 'map.node_update', $str('title'));
-            km_map_edit_respond(['success' => true, 'node' => km_map_node_find($pdo, $str('id'))]);
+            km_map_history_record($pdo, 'node.update', $str('title'), $updateSpec, $updateBefore);
+            km_map_edit_respond($withHistory(['success' => true, 'node' => km_map_node_find($pdo, $str('id'))]));
 
         case 'node.occupant':
             /*
@@ -151,32 +196,49 @@ try {
             $moveId = $str('id');
             $moveX = $coord('x');
             $moveY = $coord('y');
+            $moveSpec = km_map_history_spec([$moveId]);
+            $moveBefore = km_map_history_capture($pdo, $moveSpec);
             km_map_node_move($pdo, $moveId, $moveX, $moveY);
             km_admin_log_record('content', 'map.node_move', "{$moveId} ({$moveX}, {$moveY})");
-            km_map_edit_respond(['success' => true, 'node' => km_map_node_find($pdo, $moveId)]);
+            km_map_history_record($pdo, 'node.move', $nodeLabel($moveId), $moveSpec, $moveBefore);
+            km_map_edit_respond($withHistory(['success' => true, 'node' => km_map_node_find($pdo, $moveId)]));
 
         case 'node.delete':
+            // 地点につながる経路も一緒に持つ(取り消すと線も戻る)。教職員の氏名は持たない
+            $deleteSpec = km_map_history_spec([$str('id')], [], true);
+            $deleteBefore = km_map_history_capture($pdo, $deleteSpec);
+            $deleteLabel = $nodeLabel($str('id'));
             $removedEdges = km_map_node_delete($pdo, $str('id'));
             km_admin_log_record('content', 'map.node_delete', $str('id'));
-            km_map_edit_respond(['success' => true, 'removedEdges' => $removedEdges]);
+            km_map_history_record($pdo, 'node.delete', $deleteLabel, $deleteSpec, $deleteBefore);
+            km_map_edit_respond($withHistory(['success' => true, 'removedEdges' => $removedEdges]));
 
         case 'edge.create':
+            $edgeSpec = km_map_history_spec([], [[$str('from'), $str('to')]]);
+            $edgeBefore = km_map_history_capture($pdo, $edgeSpec);
             $distance = km_map_edge_create($pdo, $str('from'), $str('to'));
             km_admin_log_record('content', 'map.edge_create', $str('from') . ' ↔ ' . $str('to'));
-            km_map_edit_respond(['success' => true, 'distance' => $distance]);
+            km_map_history_record($pdo, 'edge.create', $nodeLabel($str('from')) . ' ↔ ' . $nodeLabel($str('to')), $edgeSpec, $edgeBefore);
+            km_map_edit_respond($withHistory(['success' => true, 'distance' => $distance]));
 
         case 'edge.delete':
+            $edgeSpec = km_map_history_spec([], [[$str('from'), $str('to')]]);
+            $edgeBefore = km_map_history_capture($pdo, $edgeSpec);
             km_map_edge_delete($pdo, $str('from'), $str('to'));
             km_admin_log_record('content', 'map.edge_delete', $str('from') . ' ↔ ' . $str('to'));
-            km_map_edit_respond(['success' => true]);
+            km_map_history_record($pdo, 'edge.delete', $nodeLabel($str('from')) . ' ↔ ' . $nodeLabel($str('to')), $edgeSpec, $edgeBefore);
+            km_map_edit_respond($withHistory(['success' => true]));
 
         case 'nodes.align':
             $ids = is_array($input['ids'] ?? null) ? $input['ids'] : [];
             $axis = $str('axis');
             $alignValue = $coord('value');
+            $alignSpec = km_map_history_spec($ids);
+            $alignBefore = km_map_history_capture($pdo, $alignSpec);
             $count = km_map_nodes_align($pdo, $ids, $axis, $alignValue);
             km_admin_log_record('content', 'map.nodes_align', "{$axis} = {$alignValue} ({$count}件)");
-            km_map_edit_respond(['success' => true, 'count' => $count]);
+            km_map_history_record($pdo, 'nodes.align', strtoupper($axis) . " = {$alignValue}・{$count}", $alignSpec, $alignBefore);
+            km_map_edit_respond($withHistory(['success' => true, 'count' => $count]));
 
         /*
          * ---- ここからイベントモードの重ね合わせ ----

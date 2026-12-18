@@ -260,6 +260,10 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'map.nodes_align' => 'が地図の地点を整列しました',
     // 氏名は専用の操作でだけ書く(名前や種類と一緒に送れる形にしない)
     'map.node_occupant' => 'が地図の地点の教職員氏名を変えました',
+    // 元に戻す / やり直す(段 44。lib/map-edit-history.php)
+    'map.history_undo' => 'が地図編集を 1 手元に戻しました',
+    'map.history_redo' => 'が地図編集を 1 手やり直しました',
+    'map.history_conflict' => 'が地図編集を戻そうとしましたが、ほかの変更と食い違ったため戻しませんでした',
     'map.node_display' => 'が地図の地点の見せ方(非表示・優先度など)を変えました',
     'map.node_display_import' => 'が地図の地点の見せ方を CSV で取り込みました',
     'map.outdoor_rooms' => 'が外の図の中の階が無い建物を部屋にしました',

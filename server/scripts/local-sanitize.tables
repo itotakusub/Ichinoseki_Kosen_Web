@@ -22,6 +22,7 @@ km_map_floor_bounds          keep
 km_map_floor_custom          keep
 km_map_node_stairs           keep
 km_map_node_display          keep   # 地点ごとの表示の設定(非表示・優先度・点検を外す理由。2026-11-23 段 7)
+km_map_edit_history          wipe   # 地図編集の元に戻す・やり直す(管理者の sub と直前 20 手。2026-12-18 段 44)
 km_map_node_area             keep
 km_map_area_centers          keep   # 部屋の真ん中(地点の id と座標だけ。2026-11-26 段 24)
 km_map_auto_paths            keep   # 見取り図から作った通路の網(点と線と地点の id だけ。2026-11-27 段 25-1)
