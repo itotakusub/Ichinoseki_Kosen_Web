@@ -513,6 +513,7 @@
         'この画面を閉じるまで覚えています(この端末には保存できませんでした)。': 'Kept until you close this page (could not save on this device).',
         '通路の点と線': 'Path points and lines',
         '壁の線': 'Wall lines',
+        '階段の上り・下り(拡大したとき)': 'Stairs up/down (when zoomed in)',
         '経路の長さ': 'Route length',
         '種類ごと': 'By type',
         '出す': 'Show',

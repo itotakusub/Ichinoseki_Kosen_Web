@@ -1066,6 +1066,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderDoorLines();
         renderBuildingSwitcher();
         renderBuildingOverlays();
+        // 階段の行ける階の札(2026-12-18)。「階段の上り・下り」と「種類ごと」の階段の切り替えを、その場で効かせる
+        renderStairGuides();
         // 文字の大きさが変わるとラベルの箱も変わる。重なりを取り直す
         if (window.kmDeclutterLabels) window.kmDeclutterLabels();
         // Beta を切り替えたら(段 20)、経路を描き直し(矢印・ハイコントラストの線)、ほかのファイルに知らせる
@@ -5378,6 +5380,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         stairGuideMarkers = [];
         const view = window.KmRouteView;
         if (window.isAdmin || !view || !view.stairReach || mapStyle.scaleForZoom(window.map.getZoom()) < KM_STAIR_GUIDE_MIN_SCALE) return;
+        /*
+         * 表示調整で消せる(2026-12-18、利用者「階段の上り下りの表示を非表示にできない」)。それまでは「出すもの」に項目が無く、
+         * 「種類ごと」で階段を消しても、この札だけ残っていた。どちらかを OFF にすれば出さない。
+         * 経路が通る階段の「▲ 2F へ上る」(drawRouteGuides)は案内そのものなので、ここでは消さない
+         */
+        if (tuning.stairGuides === false || !mapStyle.typeSetting(tuning, 'stairs').visible) return;
         /*
          * 案内中で、経路が階を変えないときは、ほかの階段の「行ける階」の札を出さない(2026-11-22、検証 #9。
          * 同じ階の中の案内なのに、階段の札が経路の札と並んで、どれを見ればよいか迷った)

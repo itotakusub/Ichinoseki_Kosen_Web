@@ -15302,6 +15302,16 @@ function km_check_route(): void
     check_bool('既定は出す(今の見た目を変えない)', str_contains($styleJs, 'wallLines: true'));
     check_bool('描画側が見ている', str_contains($appJs, 'if (wall && !tuning.wallLines) return;'));
     check_bool('経路は壁を載せない', str_contains($dijkstra, 'if (edge.wall) {'));
+
+    km_check_heading('表示調整: 階段の上り・下りの札を消せる');
+    /*
+     * 2026-12-18、利用者「階段の上り下りの表示を非表示にできない」。拡大したときの「▲上行き・▼下行き」(renderStairGuides)には
+     * 消す項目が無く、「種類ごと」で階段を消しても札だけ残っていた。項目を足し、どちらを OFF にしても出さない。その場で描き直す
+     */
+    check_bool('「出すもの」に切り替えがあり、既定は出す・英語もある', str_contains($tuningJs, "toggle('階段の上り・下り(拡大したとき)', 'stairGuides');")
+        && str_contains($styleJs, 'stairGuides: true,') && str_contains((string) file_get_contents(__DIR__ . '/../Main/i18n.js'), "'階段の上り・下り(拡大したとき)': 'Stairs up/down (when zoomed in)',"));
+    check_bool('札は切り替えと「種類ごと」の階段の両方を見て、表示調整を変えたら描き直す', str_contains($appJs, "if (tuning.stairGuides === false || !mapStyle.typeSetting(tuning, 'stairs').visible) return;")
+        && preg_match('/function applyTuning\(\) \{.*?renderStairGuides\(\);.*?\n    \}\n/s', $appJs) === 1);
 }
 
 // ==================================================================== admin-log
