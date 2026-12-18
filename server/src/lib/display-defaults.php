@@ -133,7 +133,7 @@ function km_display_defaults_reset(PDO $pdo, ?string $updatedBy): void
  * 利用者の指示「表示調整が Website に配られているか、それが既定になっているか」)。**純粋関数**。
  *
  * それまで配った既定はアプリだけが読み、Web の地図は自分の既定のままだった。Web と対応の付く項目だけを移す:
- *   文字と地点の大きさ・名前の出し方・部屋名の層・距離・種類ごとの形/大きさ/文字/出始める倍率/出す種類。
+ *   文字と地点の大きさ・名前の出し方・部屋名の層・距離・階段の上り下り(2026-12-18)・種類ごとの形/大きさ/文字/出始める倍率/出す種類。
  *   Wi-Fi の層と道の網は点検用なので移さない(2026-11-23、段 8-6。下の注記)。
  *   色・色分け・初めの倍率・詳細の出し方は Web に同じ設定が無いので移さない。
  * Web は閲覧者が自分で変えた値を優先し、変えていない項目にこの既定が効く(「既定に戻す」もこの既定に戻す)。
@@ -166,6 +166,14 @@ function km_display_defaults_for_web(array $values): array
     }
     if (is_bool($values['map_show_distance_labels'] ?? null)) {
         $web['distances'] = $values['map_show_distance_labels'];
+    }
+    /*
+     * 「階段の上り下りを出す」(アプリの map_show_stair_guides。2026-12-18)→ Web の「階段の上り・下り(拡大したとき)」(stairGuides)。
+     * アプリは配る項目に入れていたが、Web に同じ設定が無く移していなかった。
+     * 違い: アプリは OFF で経路の「2F へ上る」もまとめて消す。Web は拡大したときの行ける階の札だけ(経路の案内は残す)
+     */
+    if (is_bool($values['map_show_stair_guides'] ?? null)) {
+        $web['stairGuides'] = $values['map_show_stair_guides'];
     }
     $types = [];
     $shapes = ['circle', 'square', 'triangle', 'diamond', 'hexagon', 'star', 'pin'];

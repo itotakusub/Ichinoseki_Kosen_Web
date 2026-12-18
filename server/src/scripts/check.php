@@ -12426,6 +12426,12 @@ function km_check_layout(): void
         'map_show_road_graph' => true, 'map_node_shape_room' => 'star', 'map_node_size_room' => 90, 'map_node_label_room' => false, 'map_node_zoom_room' => '1.5',
         'map_visible_node_types' => ['room', 'stairs'], 'map_color_areas' => true, 'map_node_color_room' => '#FF0000',
     ]));
+    // 「階段の上り下りを出す」も移す(2026-12-18。アプリは配っていたのに Web は読んでいなかった)。真偽でないものは移さない
+    check('表示調整の既定: アプリの「階段の上り下り」を Web の stairGuides へ', [['stairGuides' => false], ['stairGuides' => true], []], [
+        km_display_defaults_for_web(['map_show_stair_guides' => false]),
+        km_display_defaults_for_web(['map_show_stair_guides' => true]),
+        km_display_defaults_for_web(['map_show_stair_guides' => 'false']),
+    ]);
     check_bool('公開ページ: 配った表示調整の既定を置き、map-style.js がそれを既定にする(「既定に戻す」も)', str_contains((string) file_get_contents(__DIR__ . '/../index.php'), '<script type="application/json" id="km-display-defaults"<?= km_csp_nonce_attr() ?>>')
         && str_contains((string) file_get_contents(__DIR__ . '/../Main/map-style.js'), "document.getElementById('km-display-defaults')")
         && str_contains((string) file_get_contents(__DIR__ . '/../Main/map-tuning.js'), 'style.defaultTypes()'));
