@@ -14,6 +14,9 @@ require_once dirname(__DIR__) . '/lib/user-error.php';
  * **開いただけでは公開しない**(Gmail などがリンクを先に読みに行くので。利用者の決定)。
  * 公開・取り消し・前の版に戻すは、管理者のサインインと CSRF つきの POST だけ。
  * 印は URL に載るので、nginx はこのページのクエリをログに残さない(km_no_query)。
+ *
+ * 2026-12-18(段 45): 「アプリの配布」(downloads.php)と同じタブ・流れの 1 行を頭に出し、英語の辞書を付けた
+ * (page.apkInbox.*)。ページの URL と POST は変えていない(メールの URL がそのまま使える)。
  */
 
 $KM_PAGE = [
@@ -89,24 +92,34 @@ try {
 }
 
 $done = (string) ($_GET['done'] ?? '');
-$notice = [
+// 知らせの文(鍵は page.apkInbox.notice.<done>。知らない done は出さない)
+$notices = [
     'publish' => '公開しました。アプリの自動更新が次に確かめたときから届きます。',
     'cancel' => '取り消しました(受け箱から消しました)。',
     'rollback' => '前の版に戻しました。',
     'auto_on' => '検めに通った届けを、届いたときに自動で公開します。',
     'auto_off' => '自動で公開しません。届いたらメールの URL から「公開する」を押してください。',
-][$done] ?? null;
+];
+$notice = $notices[$done] ?? null;
 $autoPublish = $pdo !== null && km_apk_inbox_auto_publish_enabled($pdo);
 
+/** @return array{0:string, 1:string, 2:string} 文・色・辞書の鍵 */
 $statusLabel = static fn (string $s): array => [
-    'waiting' => ['公開を待っています', 'text-bg-warning'],
-    'published' => ['公開しました', 'text-bg-success'],
-    'cancelled' => ['取り消しました', 'text-bg-secondary'],
-    'expired' => ['期限切れ', 'text-bg-secondary'],
-    'rolledback' => ['前の版に戻しました', 'text-bg-info'],
-    'rejected' => ['検めに通りません(公開できません)', 'text-bg-danger'],
-][$s] ?? [$s, 'text-bg-secondary'];
-$slugLabel = static fn (string $slug): string => $slug === 'apk' ? '一般用' : '管理用';
+    'waiting' => ['公開を待っています', 'text-bg-warning', 'page.apkInbox.status.waiting'],
+    'published' => ['公開しました', 'text-bg-success', 'page.apkInbox.status.published'],
+    'cancelled' => ['取り消しました', 'text-bg-secondary', 'page.apkInbox.status.cancelled'],
+    'expired' => ['期限切れ', 'text-bg-secondary', 'page.apkInbox.status.expired'],
+    'rolledback' => ['前の版に戻しました', 'text-bg-info', 'page.apkInbox.status.rolledback'],
+    'rejected' => ['検めに通りません(公開できません)', 'text-bg-danger', 'page.apkInbox.status.rejected'],
+][$s] ?? [$s, 'text-bg-secondary', ''];
+/** @return array{0:string, 1:string} 文・辞書の鍵 */
+$slugLabel = static fn (string $slug): array => $slug === 'apk' ? ['一般用', 'page.apkInbox.slugVisitor'] : ['管理用', 'page.apkInbox.slugAdmin'];
+/** 状態のバッジ(知らない状態は鍵を付けない) */
+$statusBadge = static function (string $status) use ($statusLabel): string {
+    [$text, $badge, $key] = $statusLabel($status);
+    $i18n = $key === '' ? '' : ' data-i18n="' . km_e($key) . '"';
+    return '<span class="badge ' . km_e($badge) . '"' . $i18n . '>' . km_e($text) . '</span>';
+};
 
 require __DIR__ . '/_inc/partials/head.php';
 require __DIR__ . '/_inc/partials/header.php';
@@ -116,22 +129,28 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <!--begin::App Content-->
         <div class="app-content">
           <div class="container-fluid">
+            <?php
+              // タブ(配布中のアプリ / 受け箱)と、地図とアプリの流れの 1 行(2026-12-18、段 45)
+              $kmAppTab = 'inbox';
+              require __DIR__ . '/_inc/partials/app-tabs.php';
+            ?>
             <?php foreach ($errors as $message): ?>
               <div class="alert alert-danger" role="alert"><?= km_e($message) ?></div>
             <?php endforeach; ?>
             <?php if ($notice !== null): ?>
-              <div class="alert alert-success" role="alert"><?= km_e($notice) ?></div>
+              <div class="alert alert-success" role="alert" data-i18n="page.apkInbox.notice.<?= km_e($done) ?>"><?= km_e($notice) ?></div>
             <?php endif; ?>
 
             <div class="alert alert-info d-flex align-items-start fs-7" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div>
-                PC が GitHub の非公開リポジトリに置いた APK を、サーバーが 5 分ごとに取りに行き、ここへ入れます(サーバーに外から APK を受け取る口はありません)。
+                <span data-i18n="page.apkInbox.howItWorks">PC が GitHub の非公開リポジトリに置いた APK を、サーバーが 5 分ごとに取りに行き、ここへ入れます(サーバーに外から APK を受け取る口はありません)。</span>
                 <?php if ($autoPublish): ?>
-                  <strong>検め(署名が今と同じ鍵・版が上がる・パッケージ名)にすべて通った届けは、届いたときに自動で公開します。</strong>
-                  問題のある版は、公開から <?= (int) KM_APK_INBOX_KEEP_DAYS ?> 日まで「前の版に戻す」で戻せます。
+                  <strong data-i18n="page.apkInbox.autoOnStrong">検め(署名が今と同じ鍵・版が上がる・パッケージ名)にすべて通った届けは、届いたときに自動で公開します。</strong>
+                  <span data-i18n="page.apkInbox.rollbackDaysBefore">問題のある版は、公開から</span> <?= (int) KM_APK_INBOX_KEEP_DAYS ?> <span data-i18n="page.apkInbox.rollbackDaysAfter">日まで「前の版に戻す」で戻せます。</span>
                 <?php else: ?>
-                  <strong>開いただけでは公開しません。</strong>版・署名の検めを見て「公開する」を押してください。覚えのない届けは「取り消す」。
+                  <strong data-i18n="page.apkInbox.autoOffStrong">開いただけでは公開しません。</strong>
+                  <span data-i18n="page.apkInbox.autoOffHint">版・署名の検めを見て「公開する」を押してください。覚えのない届けは「取り消す」。</span>
                 <?php endif; ?>
               </div>
             </div>
@@ -143,14 +162,14 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?= km_csrf_field() ?>
                   <input type="hidden" name="action" value="auto_publish" />
                   <span>
-                    自動で公開:
+                    <span data-i18n="page.apkInbox.autoLabel">自動で公開:</span>
                     <?php if ($autoPublish): ?>
-                      <span class="badge text-bg-success">する</span>
+                      <span class="badge text-bg-success" data-i18n="page.apkInbox.autoYes">する</span>
                     <?php else: ?>
-                      <span class="badge text-bg-secondary">しない(押して公開)</span>
+                      <span class="badge text-bg-secondary" data-i18n="page.apkInbox.autoNo">しない(押して公開)</span>
                     <?php endif; ?>
                   </span>
-                  <button type="submit" name="enabled" value="<?= $autoPublish ? '0' : '1' ?>" class="btn btn-sm btn-outline-secondary ms-auto" data-km-confirm="<?= $autoPublish ? '自動で公開をやめますか?(届いた版は、この画面で「公開する」を押すまで配られません)' : '自動で公開しますか?(検めに通った版は、届いたらすぐ全員に配られます)' ?>">
+                  <button type="submit" name="enabled" value="<?= $autoPublish ? '0' : '1' ?>" class="btn btn-sm btn-outline-secondary ms-auto" data-km-confirm="<?= $autoPublish ? '自動で公開をやめますか?(届いた版は、この画面で「公開する」を押すまで配られません)' : '自動で公開しますか?(検めに通った版は、届いたらすぐ全員に配られます)' ?>" data-km-confirm-i18n="<?= $autoPublish ? 'page.apkInbox.confirmAutoOff' : 'page.apkInbox.confirmAutoOn' ?>" data-i18n="<?= $autoPublish ? 'page.apkInbox.autoTurnOff' : 'page.apkInbox.autoTurnOn' ?>">
                     <?= $autoPublish ? '自動で公開しない(押して公開する)' : '自動で公開する' ?>
                   </button>
                 </div>
@@ -158,15 +177,16 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php endif; ?>
 
             <?php if ($selected !== null): ?>
-              <?php [$label, $badge] = $statusLabel((string) $selected['status']); ?>
               <div class="card mb-4">
                 <div class="card-header d-flex flex-wrap align-items-center gap-2">
-                  <h3 class="card-title mb-0">届け #<?= (int) $selected['id'] ?>(版 <?= km_e((string) ($selected['version_label'] ?? '?')) ?>)</h3>
-                  <span class="badge <?= km_e($badge) ?>"><?= km_e($label) ?></span>
+                  <h3 class="card-title mb-0">
+                    <span data-i18n="page.apkInbox.item">届け</span> #<?= (int) $selected['id'] ?>(<span data-i18n="page.appFlow.ver">版</span> <?= km_e((string) ($selected['version_label'] ?? '?')) ?>)
+                  </h3>
+                  <?= $statusBadge((string) $selected['status']) ?>
                   <span class="text-body-secondary fs-7 ms-auto">
-                    届いた <?= km_e(date('Y-m-d H:i', (int) strtotime((string) $selected['created_at']))) ?>
+                    <span data-i18n="page.apkInbox.arrived">届いた</span> <?= km_e(date('Y-m-d H:i', (int) strtotime((string) $selected['created_at']))) ?>
                     <?php if ($selected['status'] === 'waiting'): ?>
-                      ・<?= km_e(date('Y-m-d H:i', (int) strtotime((string) $selected['expires_at']))) ?> まで
+                      ・<?= km_e(date('Y-m-d H:i', (int) strtotime((string) $selected['expires_at']))) ?> <span data-i18n="page.apkInbox.until">まで</span>
                     <?php endif; ?>
                     <?php if ($selected['decided_by'] !== null): ?>
                       ・<?= km_e((string) $selected['decided_by']) ?>(<?= km_e(date('Y-m-d H:i', (int) strtotime((string) $selected['decided_at']))) ?>)
@@ -176,31 +196,54 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <div class="card-body p-0 table-responsive">
                   <table class="table table-sm mb-0 text-nowrap">
                     <thead>
-                      <tr><th>枠</th><th>版番号(今 → 届いた)</th><th>大きさ</th><th>SHA-256</th><th>パッケージ</th><th>署名</th><th>検め</th></tr>
+                      <tr>
+                        <th data-i18n="page.apkInbox.colSlot">枠</th>
+                        <th data-i18n="page.apkInbox.colVersion">版番号(今 → 届いた)</th>
+                        <th data-i18n="page.apkInbox.colSize">大きさ</th>
+                        <th>SHA-256</th>
+                        <th data-i18n="page.apkInbox.colPackage">パッケージ</th>
+                        <th data-i18n="page.apkInbox.colSigner">署名</th>
+                        <th data-i18n="page.apkInbox.colCheck">検め</th>
+                      </tr>
                     </thead>
                     <tbody>
                       <?php foreach ($selected['files'] as $f): ?>
+                        <?php [$slotText, $slotKey] = $slugLabel((string) $f['slug']); ?>
                         <tr>
-                          <td><?= km_e($slugLabel((string) $f['slug'])) ?></td>
-                          <td><?= km_e((string) ($f['currentVersionCode'] ?? 'なし')) ?> → <strong><?= km_e((string) ($f['versionCode'] ?? '?')) ?></strong></td>
+                          <td data-i18n="<?= km_e($slotKey) ?>"><?= km_e($slotText) ?></td>
+                          <td>
+                            <?php if (($f['currentVersionCode'] ?? null) === null): ?>
+                              <span data-i18n="page.apkInbox.none">なし</span>
+                            <?php else: ?>
+                              <?= km_e((string) $f['currentVersionCode']) ?>
+                            <?php endif; ?>
+                            → <strong><?= km_e((string) ($f['versionCode'] ?? '?')) ?></strong>
+                          </td>
                           <td><?= km_e(km_upload_format_size((int) $f['size'])) ?></td>
                           <td><code><?= km_e(substr((string) $f['sha256'], 0, 16)) ?>…</code></td>
-                          <td><code><?= km_e((string) ($f['package'] ?? '読めない')) ?></code></td>
+                          <td>
+                            <?php if (($f['package'] ?? null) === null): ?>
+                              <span data-i18n="page.apkInbox.unreadable">読めない</span>
+                            <?php else: ?>
+                              <code><?= km_e((string) $f['package']) ?></code>
+                            <?php endif; ?>
+                          </td>
                           <td>
                             <?php if ($f['signer'] === null): ?>
-                              <span class="text-danger">読めない</span>
+                              <span class="text-danger" data-i18n="page.apkInbox.unreadable">読めない</span>
                             <?php elseif ($f['currentSigner'] === null): ?>
-                              <code><?= km_e(substr((string) $f['signer'], 0, 12)) ?>…</code>(比べる相手なし)
+                              <code><?= km_e(substr((string) $f['signer'], 0, 12)) ?>…</code><span data-i18n="page.apkInbox.noCompare">(比べる相手なし)</span>
                             <?php elseif ($f['signer'] === $f['currentSigner']): ?>
-                              <span class="text-success"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> 今と同じ鍵</span>
+                              <span class="text-success"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> <span data-i18n="page.apkInbox.sameKey">今と同じ鍵</span></span>
                             <?php else: ?>
-                              <span class="text-danger"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i> 今と違う鍵</span>
+                              <span class="text-danger"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i> <span data-i18n="page.apkInbox.otherKey">今と違う鍵</span></span>
                             <?php endif; ?>
                           </td>
                           <td class="text-wrap">
                             <?php if ($f['problems'] === []): ?>
-                              <span class="text-success">通過</span>
+                              <span class="text-success" data-i18n="page.apkInbox.passed">通過</span>
                             <?php else: ?>
+                              <?php // 検めの理由はサーバーの日本語の文(届けごとに違うので辞書に載せない) ?>
                               <?php foreach ($f['problems'] as $p): ?>
                                 <div class="text-danger fs-7">✕ <?= km_e((string) $p) ?></div>
                               <?php endforeach; ?>
@@ -220,25 +263,26 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <form method="post" class="d-inline">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="id" value="<?= (int) $selected['id'] ?>" />
-                        <button type="submit" name="action" value="publish" class="btn btn-primary" data-km-confirm="この版を公開しますか?(これからアプリを入れる人・更新する人に配られます)">
-                          <i class="bi bi-cloud-upload me-1" aria-hidden="true"></i>公開する
+                        <button type="submit" name="action" value="publish" class="btn btn-primary" data-km-confirm="この版を公開しますか?(これからアプリを入れる人・更新する人に配られます)" data-km-confirm-i18n="page.apkInbox.confirmPublish">
+                          <i class="bi bi-cloud-upload me-1" aria-hidden="true"></i><span data-i18n="page.apkInbox.publish">公開する</span>
                         </button>
                       </form>
                       <form method="post" class="d-inline ms-auto">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="id" value="<?= (int) $selected['id'] ?>" />
-                        <button type="submit" name="action" value="cancel" class="btn btn-outline-secondary" data-km-confirm="この届けを取り消しますか?(公開せずに捨てます。元に戻せません)">取り消す</button>
+                        <button type="submit" name="action" value="cancel" class="btn btn-outline-secondary" data-km-confirm="この届けを取り消しますか?(公開せずに捨てます。元に戻せません)" data-km-confirm-i18n="page.apkInbox.confirmCancel" data-i18n="page.apkInbox.cancel">取り消す</button>
                       </form>
                     <?php elseif ($pdo !== null && km_apk_inbox_can_rollback($pdo, $selected)): ?>
                       <form method="post" class="d-inline">
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="id" value="<?= (int) $selected['id'] ?>" />
-                        <button type="submit" name="action" value="rollback" class="btn btn-outline-warning" data-km-confirm="前の版に戻しますか?(これから入れる人に前の版を配ります。新しい版を入れた端末は下がりません)">
-                          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>前の版に戻す
+                        <button type="submit" name="action" value="rollback" class="btn btn-outline-warning" data-km-confirm="前の版に戻しますか?(これから入れる人に前の版を配ります。新しい版を入れた端末は下がりません)" data-km-confirm-i18n="page.apkInbox.confirmRollback">
+                          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i><span data-i18n="page.apkInbox.rollback">前の版に戻す</span>
                         </button>
                       </form>
                       <span class="text-body-secondary fs-7 align-self-center">
-                        公開から <?= (int) KM_APK_INBOX_KEEP_DAYS ?> 日まで。新しい版を入れた端末は下がりません(Android は版を下げて上書きしない)。これから入れる人に前の版を配ります。
+                        <span data-i18n="page.apkInbox.rollbackDaysBefore">問題のある版は、公開から</span> <?= (int) KM_APK_INBOX_KEEP_DAYS ?> <span data-i18n="page.apkInbox.rollbackHintDays">日まで。</span>
+                        <span data-i18n="page.apkInbox.rollbackHint">新しい版を入れた端末は下がりません(Android は版を下げて上書きしない)。これから入れる人に前の版を配ります。</span>
                       </span>
                     <?php endif; ?>
                   </div>
@@ -247,20 +291,27 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php endif; ?>
 
             <div class="card mb-4">
-              <div class="card-header"><h3 class="card-title">最近の届け</h3></div>
+              <div class="card-header"><h3 class="card-title" data-i18n="page.apkInbox.recent">最近の届け</h3></div>
               <div class="card-body p-0 table-responsive">
                 <table class="table table-sm table-hover mb-0 text-nowrap">
-                  <thead><tr><th>#</th><th>版</th><th>状態</th><th>届いた</th><th>決めた人</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th data-i18n="page.apkInbox.colVer">版</th>
+                      <th data-i18n="page.apkInbox.colStatus">状態</th>
+                      <th data-i18n="page.apkInbox.colArrived">届いた</th>
+                      <th data-i18n="page.apkInbox.colDecidedBy">決めた人</th>
+                    </tr>
+                  </thead>
                   <tbody>
                     <?php if ($recent === []): ?>
-                      <tr><td colspan="5" class="text-center text-body-secondary">まだ届けはありません</td></tr>
+                      <tr><td colspan="5" class="text-center text-body-secondary" data-i18n="page.apkInbox.empty">まだ届けはありません</td></tr>
                     <?php endif; ?>
                     <?php foreach ($recent as $r): ?>
-                      <?php [$rl, $rb] = $statusLabel((string) $r['status']); ?>
                       <tr>
                         <td><a href="./apk-inbox.php?id=<?= (int) $r['id'] ?>">#<?= (int) $r['id'] ?></a></td>
                         <td><?= km_e((string) ($r['version_label'] ?? '?')) ?>(<?= km_e((string) ($r['version_code'] ?? '?')) ?>)</td>
-                        <td><span class="badge <?= km_e($rb) ?>"><?= km_e($rl) ?></span></td>
+                        <td><?= $statusBadge((string) $r['status']) ?></td>
                         <td><?= km_e(date('Y-m-d H:i', (int) strtotime((string) $r['created_at']))) ?></td>
                         <td><?= km_e((string) ($r['decided_by'] ?? '')) ?></td>
                       </tr>

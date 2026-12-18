@@ -317,6 +317,62 @@ function km_check_stage41(): void
         && str_contains($editorJs, "if (document.querySelector('.modal.show')) return;") && str_contains($editorJs, "} else if (key === 'y' || (key === 'z' && event.shiftKey)) {"));
     check_bool('説明の文から「元に戻す機能はありません」を外した', !str_contains($editorPage, '元に戻す機能はありません') && !str_contains($iconRead('admin/assets/i18n/en.js'), 'there is no undo'));
 
+    km_check_heading('段 45: アプリまわりの管理画面の統合(タブ・流れの 1 行・英語の辞書)');
+    require_once __DIR__ . '/../lib/app-flow.php';
+    $flowRow = static fn (array $over): array => $over + ['slug' => 'kosen-main', 'revision' => 12, 'expiresAt' => '2027-01-17T00:00:00+09:00', 'expired' => false, 'daysLeft' => 30, 'warn' => false, 'unknown' => false];
+    $flowDist = ['apk' => ['versionCode' => 1000127, 'versionLabel' => null], 'apk_admin' => ['versionCode' => '1000126', 'versionLabel' => '126 (261218.0926)']];
+    check('流れ: 配信中の地図・待ちの数・自動で公開・一般と管理の版', [
+        'map' => ['state' => 'ok', 'revision' => 12, 'daysLeft' => 30],
+        'inbox' => ['known' => true, 'waiting' => 2, 'auto' => true],
+        'apps' => ['known' => true, 'apk' => '127', 'apk_admin' => '126'],
+    ], km_app_flow_summary([$flowRow(['slug' => 'kosen-event', 'revision' => 3]), $flowRow([])], [], 2, true, $flowDist));
+    check('流れ: 地図の状態(止めている・期限切れ・期限が読めない・期限が近い・配信なし・読めない)', ['paused', 'expired', 'unknown', 'soon', 'none', 'unread'], [
+        km_app_flow_summary([$flowRow(['expired' => true])], ['kosen-main'], 0, true, [])['map']['state'],
+        km_app_flow_summary([$flowRow(['expired' => true, 'warn' => true, 'daysLeft' => -2])], [], 0, true, [])['map']['state'],
+        km_app_flow_summary([$flowRow(['unknown' => true, 'warn' => true, 'daysLeft' => null])], [], 0, true, [])['map']['state'],
+        km_app_flow_summary([$flowRow(['warn' => true, 'daysLeft' => 5])], [], 0, true, [])['map']['state'],
+        km_app_flow_summary([$flowRow(['slug' => 'kosen-event'])], [], 0, true, [])['map']['state'],
+        km_app_flow_summary(null, [], 0, true, [])['map']['state'],
+    ]);
+    check('流れ: 受け箱と配布物が読めないときは「読めない」・登録の無い枠は「なし」', [false, false, null, null, null], [
+        km_app_flow_summary([], [], null, true, null)['inbox']['known'],
+        km_app_flow_summary([], [], null, true, null)['apps']['known'],
+        km_app_flow_summary([], [], null, true, null)['apps']['apk'],
+        km_app_flow_summary([], [], 0, false, ['apk' => $flowDist['apk']])['apps']['apk_admin'],
+        km_app_flow_version(null),
+    ]);
+    $flowTabs = $iconRead('admin/_inc/partials/app-tabs.php');
+    $flowDownloads = $iconRead('admin/downloads.php');
+    $flowInbox = $iconRead('admin/apk-inbox.php');
+    check_bool('タブは 2 つのページへのリンク(受け箱の URL と POST はそのまま)・どちらの画面も頭に出す', str_contains($flowTabs, 'href="./downloads.php"') && str_contains($flowTabs, 'href="./apk-inbox.php"')
+        && str_contains($flowDownloads, "\$kmAppTab = 'dist';\n              require __DIR__ . '/_inc/partials/app-tabs.php';")
+        && str_contains($flowInbox, "\$kmAppTab = 'inbox';\n              require __DIR__ . '/_inc/partials/app-tabs.php';")
+        && str_contains($flowInbox, "\$selected = km_apk_inbox_find_by_token(\$pdo, (string) \$_GET['t']);"));
+    check_bool('流れの 1 行は地図編集 → 地図の配信、組み立て → 受け箱 → 配布中', str_contains($flowTabs, 'href="./map-editor.php"') && str_contains($flowTabs, 'href="./map-publish.php#map-releases"')
+        && strpos($flowTabs, 'build-release.ps1 -Push') < strpos($flowTabs, 'data-i18n="page.appFlow.inbox"') && strpos($flowTabs, 'data-i18n="page.appFlow.inbox"') < strpos($flowTabs, 'data-i18n="page.appFlow.dist"'));
+    check_bool('配布の画面: 受け箱のカードは待ちの知らせだけに・地図の配信への段落は流れの 1 行へ', !str_contains($flowDownloads, '受け箱の一覧') && !str_contains($flowDownloads, 'アプリへ配っている地図の期限・停止・削除は')
+        && str_contains($flowDownloads, 'href="./apk-inbox.php?id=<?= (int) $w[\'id\'] ?>"'));
+    preg_match_all('/page\.(?:apkInbox|appFlow)\.[A-Za-z0-9_.]*[A-Za-z0-9_](?![A-Za-z0-9_.])/', $flowTabs . $flowDownloads . $flowInbox, $flowKeys);
+    $flowKeys = array_unique($flowKeys[0]);
+    foreach (['ok', 'soon', 'expired', 'paused', 'unknown', 'none', 'unread'] as $flowState) {
+        check_bool('地図の状態 ' . $flowState . ' の文が画面にある', str_contains($flowTabs, "'" . $flowState . "' => ["));
+        $flowKeys[] = 'page.appFlow.mapState.' . $flowState;
+    }
+    foreach (['publish', 'cancel', 'rollback', 'auto_on', 'auto_off'] as $flowDone) {
+        $flowKeys[] = 'page.apkInbox.notice.' . $flowDone;
+    }
+    $flowMissing = [];
+    foreach (['ja', 'en'] as $flowLang) {
+        $flowDict = $iconRead('admin/assets/i18n/' . $flowLang . '.js');
+        foreach ($flowKeys as $flowKey) {
+            if (!str_contains($flowDict, '"' . $flowKey . '":')) {
+                $flowMissing[] = $flowLang . ':' . $flowKey;
+            }
+        }
+    }
+    check('受け箱・配布・流れの辞書の鍵がすべて日英にある', [], $flowMissing);
+    check_bool('受け箱の確かめの窓は英語の文も持つ(4 つのボタン)', substr_count($flowInbox, 'data-km-confirm-i18n="') === 4);
+
     km_check_heading('段 43: 検索の窓とタイルの最初の画面・地図のメニュー');
     $menuJs = $iconRead('Main/map-menu.js');
     $entry43 = $iconRead('Main/entry.js');

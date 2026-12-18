@@ -94,6 +94,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <div class="app-content">
           <!--begin::Container-->
           <div class="container-fluid">
+            <?php
+              // タブ(配布中のアプリ / 受け箱)と、地図とアプリの流れの 1 行(2026-12-18、段 45)
+              $kmAppTab = 'dist';
+              require __DIR__ . '/_inc/partials/app-tabs.php';
+            ?>
             <?php foreach ($errors as $message): ?>
               <div class="alert alert-danger" role="alert"><?= km_e($message) ?></div>
             <?php endforeach; ?>
@@ -227,39 +232,32 @@ require __DIR__ . '/_inc/partials/page-header.php';
             /*
              * 「アプリへ配信中の地図」(期限・中身・停止・再開・削除)は 2026-11-02 に「地図の配信」(map-publish.php)へ移した
              * (利用者の指示「無理やり配置した項目を的確な場所へ」)。ここはアプリの配布(APK)だけ。
+             * 「地図の配信」への道は、頭の流れの 1 行(_inc/partials/app-tabs.php)にある(2026-12-18、段 45)。
              */
             ?>
-            <p class="fs-7 text-body-secondary">
-              <i class="bi bi-broadcast me-1" aria-hidden="true"></i>アプリへ配っている地図の期限・停止・削除は<a href="./map-publish.php#map-releases">地図の配信</a>の画面にあります。
-            </p>
 
             <!--begin::Row-->
             <div class="row">
               <div class="col-12 col-xl-8">
-                <!--begin::Card アプリの受け箱(2026-10-09)-->
-                <div class="card mb-4 border-primary-subtle">
-                  <div class="card-header">
-                    <h3 class="card-title">アプリの受け箱(GitHub から)</h3>
+                <?php
+                  /*
+                   * 受け箱(2026-10-09)の一覧と操作は「受け箱」のタブ(apk-inbox.php)へ寄せた(2026-12-18、段 45)。
+                   * ここには公開を待っている届けの知らせだけを残す(自動で公開が「しない」のときに押し忘れないように)。
+                   */
+                  $waiting = array_values(array_filter($inboxRecent, static fn (array $r): bool => $r['status'] === 'waiting'));
+                ?>
+                <?php foreach ($waiting as $w): ?>
+                  <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-3 fs-7" role="alert">
+                    <span>
+                      <span data-i18n="page.appFlow.waitingItem">公開を待っている届け</span>
+                      #<?= (int) $w['id'] ?>(<span data-i18n="page.appFlow.ver">版</span> <?= km_e((string) ($w['version_label'] ?? '?')) ?>)
+                    </span>
+                    <a class="btn btn-sm btn-primary ms-auto" href="./apk-inbox.php?id=<?= (int) $w['id'] ?>" data-i18n="page.appFlow.openToPublish">開いて公開する</a>
                   </div>
-                  <div class="card-body fs-7">
-                    <?php $waiting = array_values(array_filter($inboxRecent, static fn (array $r): bool => $r['status'] === 'waiting')); ?>
-                    <?php if ($waiting !== []): ?>
-                      <?php foreach ($waiting as $w): ?>
-                        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-2" role="alert">
-                          <span>公開を待っている届け #<?= (int) $w['id'] ?>(版 <?= km_e((string) ($w['version_label'] ?? '?')) ?>)</span>
-                          <a class="btn btn-sm btn-primary ms-auto" href="./apk-inbox.php?id=<?= (int) $w['id'] ?>">開いて公開する</a>
-                        </div>
-                      <?php endforeach; ?>
-                    <?php else: ?>
-                      <p class="mb-2 text-body-secondary">
-                        公開を待っている届けはありません。PC で <code>scripts\apk-push.ps1</code> を流すと、5 分ほどで届いてメールが来ます。
-                      </p>
-                    <?php endif; ?>
-                    <a href="./apk-inbox.php">受け箱の一覧</a>
-                    ・下のフォームから手で置き換えることもできます(今までどおり)。
-                  </div>
-                </div>
-                <!--end::Card-->
+                <?php endforeach; ?>
+                <p class="fs-7 text-body-secondary mb-3" data-i18n-html="page.appFlow.distHint">
+                  ふだんは PC で <code>scripts\build-release.ps1 -Push</code> を流すと、5 分ほどで受け箱に届きます(「自動で公開」が ON なら、検めに通った版はそのまま公開されます)。下のフォームから手で置き換えることもできます。
+                </p>
 
                 <!--begin::Card-->
                 <div class="card mb-4">
