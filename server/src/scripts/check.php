@@ -1740,7 +1740,7 @@ function km_check_relay(): void
         && str_contains($deploy, "    './nginx/km/proxy-relay.conf'\n") && str_contains($deploy, "    './src/admin/relay.php'\n"));
     check_bool('更新と片付け: 像の元を見張る(check-updates・update-containers・host-docker-prune)', str_contains($read('scripts/check-updates.sh'), ' web-relay=docker/web-relay/Dockerfile"')
         && str_contains($read('scripts/update-containers.ps1'), "@{ Path = 'docker/web-relay/Dockerfile'; Kind = 'build'; Service = 'web-relay' }")
-        && str_contains($read('scripts/host-docker-prune.sh'), 'docker/web-relay/Dockerfile 2>/dev/null'));
+        && str_contains($read('scripts/host-docker-prune.sh'), 'docker/web-relay/Dockerfile docker/logto/Dockerfile 2>/dev/null'));
     check_bool('証明書: 本番の確かめは注意だけ・検証機の自作証明書にも acsess.<ドメイン>', str_contains($read('scripts/host-cert.sh'), '_acsess="${_acsess:-acsess.${_domain}}"')
         && str_contains($read('scripts/host-local.sh'), '_ext="$_ext,DNS:acsess.$DOMAIN"'));
     check_bool('台帳: 中継の表は検証機へ持ち込まない', preg_match('/^km_relay_users\s+wipe$/m', $read('scripts/local-sanitize.tables')) === 1 && preg_match('/^km_relay_ips\s+wipe$/m', $read('scripts/local-sanitize.tables')) === 1);
@@ -5982,8 +5982,8 @@ function km_check_github_mirror(): void
     check_bool('人狼: 控えに wolf_game を入れる(無ければ飛ばす・途中で切れたら失敗)', str_contains($jBackup, '--default-character-set=utf8mb4 wolf_game')
         && str_contains($jBackup, '> "$WORK/km-jinro.sql"') && str_contains($jBackup, "tail -c 200 \"\$WORK/km-jinro.sql\" | grep -q 'Dump completed'") && str_contains($jBackup, 'wolf_game はまだありません(飛ばします)'));
     check_bool('人狼: 更新(update-containers)・片付け(host-docker-prune)も人狼の Dockerfile を見る', str_contains($read('scripts/update-containers.ps1'), "@{ Path = 'docker/jinro/Dockerfile'; Kind = 'build'; Service = 'jinro' }")
-        && str_contains($read('scripts/update-containers.ps1'), 'for f in docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile; do')
-        && str_contains($read('scripts/host-docker-prune.sh'), 'docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile 2>/dev/null'));
+        && str_contains($read('scripts/update-containers.ps1'), 'for f in docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile docker/logto/Dockerfile; do')
+        && str_contains($read('scripts/host-docker-prune.sh'), 'docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile docker/logto/Dockerfile 2>/dev/null'));
     check_bool('人狼: .env の見本の JINRO_DB_PASS は空', preg_match('/^JINRO_DB_PASS=$/m', str_replace("\r", '', $read('.env.example'))) === 1);
 
     // 段 16-4(入口 jinro.<ドメイン>)。2026-11-16
@@ -7838,7 +7838,8 @@ function km_check_hardening(): void
             }
         }
     }
-    foreach (['docker/php/Dockerfile'] as $dockerfile) {
+    // docker/logto/Dockerfile(段 47、2026-12-18): Logto の元の像も Node の像も digest で固定する
+    foreach (['docker/php/Dockerfile', 'docker/logto/Dockerfile'] as $dockerfile) {
         preg_match_all('/^(?:FROM\s+(\S+)|COPY\s+--from=(\S+))/m', $yamlCode($file($dockerfile)), $fromMatches, PREG_SET_ORDER);
         foreach ($fromMatches as $fromMatch) {
             $image = ($fromMatch[1] ?? '') !== '' ? $fromMatch[1] : ($fromMatch[2] ?? '');
@@ -7852,11 +7853,52 @@ function km_check_hardening(): void
     // タグも残す: check-updates.sh が Logto の版番号と、固定した digest より新しい修正版を読むため
     $untaggedPins = [];
     foreach (['postgres', 'logto', 'mariadb'] as $serviceName) {
-        if (preg_match('/^    image: [^\s@]+:[^\s@\/]+@sha256:[0-9a-f]{64}$/m', $baseServices[$serviceName] ?? '') !== 1) {
+        // logto は段 47(2026-12-18)から Node だけを替えた像を作る間、版と digest を Dockerfile の FROM に置く
+        $logtoBuilt = $serviceName === 'logto'
+            && str_contains($baseServices['logto'] ?? '', "      dockerfile: docker/logto/Dockerfile\n")
+            && preg_match('/^FROM ghcr\.io\/logto-io\/logto:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/m', $file('docker/logto/Dockerfile')) === 1;
+        if (!$logtoBuilt && preg_match('/^    image: [^\s@]+:[^\s@\/]+@sha256:[0-9a-f]{64}$/m', $baseServices[$serviceName] ?? '') !== 1) {
             $untaggedPins[] = $serviceName;
         }
     }
     check('版や系列のあるイメージは「名前:タグ@digest」で固定', [], $untaggedPins);
+
+    // 段 47(2026-12-18): CVE-2026-143945(Node 26.15.0 までの JSON.parse)。Logto 1.47.0 の Node だけを 26.15.1 に替える
+    km_check_heading('段 47: Logto の Node の差し替え(CVE-2026-143945)');
+    $lDocker = str_replace("\r", '', $file('docker/logto/Dockerfile'));
+    $lBlock = $baseServices['logto'] ?? '';
+    $lUsesBuild = str_contains($lBlock, "      dockerfile: docker/logto/Dockerfile\n");
+    // 正式版に戻したあと(compose が image: に戻り Dockerfile を退避した)は、ここは見ない
+    if ($lUsesBuild) {
+        check_bool('段 47: Dockerfile は Node 26.15.1 以上の公式 Alpine 像から node だけを写し、作るときに版を確かめる',
+            preg_match('/^COPY --from=node:26\.(1[5-9]|[2-9]\d)\.\d+-alpine3\.25@sha256:[0-9a-f]{64} \/usr\/local\/bin\/node \/usr\/local\/bin\/node$/m', $lDocker) === 1
+            && str_contains($lDocker, "RUN [\"node\", \"-e\", \"if (process.version !== 'v26.15.1') process.exit(1)\"]\n")
+            && str_contains($lDocker, "RUN [\"npm\", \"--version\"]\n") && !preg_match('/^\s*(ENTRYPOINT|CMD|USER)\b/m', $lDocker));
+        check_bool('段 47: compose の logto は build にしても守りを変えない(image: なし・read_only・cap_drop・tmpfs 3 つ・entrypoint)',
+            preg_match('/^    image:/m', $lBlock) !== 1 && str_contains($lBlock, "    read_only: true\n") && preg_match('/^    cap_drop:\n      - ALL$/m', $lBlock) === 1
+            && str_contains($lBlock, "      - /tmp\n      - /root/.npm\n      - /etc/logto/packages/cli/alteration-scripts\n")
+            && str_contains($lBlock, '    entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]'));
+        check_bool('段 47: 台本も Logto の Dockerfile を見る(check-updates・update-containers・host-docker-prune・配備)',
+            str_contains($file('scripts/check-updates.sh'), ' logto=docker/logto/Dockerfile ')
+            && str_contains($file('scripts/check-updates.sh'), 'if is_local_build logto && [ -f "$PATH_ROOT/docker/logto/Dockerfile" ]; then')
+            && str_contains($file('scripts/update-containers.ps1'), "@{ Path = 'docker/logto/Dockerfile'; Kind = 'build'; Service = 'logto' }")
+            && str_contains($file('scripts/update-containers.ps1'), "\$_.IsLogto -and \$_.File -eq 'docker/logto/Dockerfile'")
+            && str_contains($file('scripts/host-docker-prune.sh'), ' docker/logto/Dockerfile 2>/dev/null')
+            && str_contains($file('scripts/deploy-to-host.ps1'), "    './docker/logto/Dockerfile'\n"));
+    }
+    // auth の server だけを切り出す(正規表現は長い設定で JIT の限界に当たるので、位置で切る)
+    $authServer = '';
+    $nginxText = str_replace("\r", '', $file('nginx/default.conf.template'));
+    $authAt = strpos($nginxText, "    server_name \${KM_AUTH_DOMAIN};\n");
+    if ($authAt !== false) {
+        $authStart = strrpos(substr($nginxText, 0, $authAt), "\nserver {\n");
+        $authEnd = strpos($nginxText, "\n}\n", $authAt);
+        if ($authStart !== false && $authEnd !== false) {
+            $authServer = substr($nginxText, $authStart, $authEnd - $authStart + 3);
+        }
+    }
+    check_bool('段 47: サインインの入口(auth.<ドメイン>)は本文を 64k までにする', preg_match('/^    client_max_body_size 64k;$/m', $authServer) === 1
+        && !str_contains($authServer, 'client_max_body_size 1m'));
     $checkUpdatesCode = $file('scripts/check-updates.sh');
     check_bool('check-updates.sh は「タグ@digest」の修正版を知らせ、Logto の版を digest の前から読む', str_contains($checkUpdatesCode, 'compare_pinned "$_image" series ""') && str_contains($checkUpdatesCode, 'compare_pinned "$_base" base') && str_contains($checkUpdatesCode, '_logto_ref="${LOGTO_IMAGE%@*}"'));
     $phpDockerfileCode = $yamlCode($file('docker/php/Dockerfile'));
@@ -9894,7 +9936,12 @@ function km_check_backup_notice(): void
     }
     // Soketi を外して(2026-11-02)build: は web だけになった。2026-11-16 に人狼ゲーム(jinro)を足した
     // 2026-11-16 に人狼の CPU(jinro-cpu。段 16-8。jinro と同じ Dockerfile)を足した。2026-11-19 に Web 中継(web-relay。段 17)を足した
-    check('build: のサービスを compose から見つけられる', ['web', 'jinro', 'jinro-cpu', 'web-relay'], array_values(array_unique($buildServices[1])));
+    // 2026-12-18 に Logto の Node だけを替えた像(logto。段 47)を足した。正式版に戻して image: にしたら一覧から消える
+    $expectedBuilds = ['web', 'jinro', 'jinro-cpu', 'web-relay'];
+    if (preg_match('/^  logto:[ \t]*\r?\n(?:    [^\n]*\n)*?    build:/m', $composeText) === 1) {
+        array_unshift($expectedBuilds, 'logto');
+    }
+    check('build: のサービスを compose から見つけられる', $expectedBuilds, array_values(array_unique($buildServices[1])));
     check(
         'build: のサービスは全部ビルド元を見張る',
         [],

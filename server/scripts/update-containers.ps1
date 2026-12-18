@@ -87,6 +87,8 @@ $PinFiles = @(
     @{ Path = 'docker/jinro/Dockerfile'; Kind = 'build'; Service = 'jinro' }
     # Web 中継(段 17、2026-11-19)。土台は python:3.13-slim(依存は requirements.txt のハッシュで固定)
     @{ Path = 'docker/web-relay/Dockerfile'; Kind = 'build'; Service = 'web-relay' }
+    # 段 47(2026-12-18): Logto の Node だけを替えた像(CVE-2026-143945)。Node の固定は「修正版を当てる」の対象・Logto の版は「3」で止まる
+    @{ Path = 'docker/logto/Dockerfile'; Kind = 'build'; Service = 'logto' }
 )
 
 $LogtoRepo = 'ghcr.io/logto-io/logto'
@@ -288,7 +290,7 @@ for c in $(docker compose ps -a -q 2>/dev/null); do
   epoch=$(date -d "$created" +%s 2>/dev/null || echo 0)
   echo "KMRUN|${line%|*}|$epoch"
 done
-for f in docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile; do
+for f in docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile docker/logto/Dockerfile; do
   echo "KMMTIME|$f|$(stat -c %Y "$f" 2>/dev/null || echo 0)"
   grep -E '^(FROM|COPY .*--from=)' "$f" 2>/dev/null | sed "s#^#KMFILE|$f|#"
 done
@@ -1013,7 +1015,18 @@ function Get-LogtoReleases {
 function Invoke-LogtoUpgrade {
     Write-Step 'Logto を次の版へ上げる'
     $pin = @(Get-Pins | Where-Object { $_.IsLogto -and $_.File -eq 'compose.yaml' }) | Select-Object -First 1
-    if (-not $pin) { Write-Warn '  compose.yaml に Logto の固定が見つかりません。'; return }
+    if (-not $pin) {
+        <#
+          段 47(2026-12-18): Logto の Node だけを替えた像を自分で作っている間は、版を Dockerfile の FROM に置いている。
+          この流れ(像を pull して移行を当てる)は compose.yaml の image: を前提にしているので、先に元へ戻す。
+        #>
+        if (@(Get-Pins | Where-Object { $_.IsLogto -and $_.File -eq 'docker/logto/Dockerfile' }).Count -gt 0) {
+            Write-Warn '  いまは Logto の Node だけを替えた像を自分で作っています(段 47・docker/logto/Dockerfile)。'
+            Write-Warn '  正式版へ上げる前に、compose.yaml の logto を元の image: の 1 行に戻し(build: を消す)、Dockerfile を Old/ へ退避してください(docs/05-containers §6)。'
+            return
+        }
+        Write-Warn '  compose.yaml に Logto の固定が見つかりません。'; return
+    }
     $localText = ($pin.Ref -split ':')[-1]
     <#
       **いまの版は本番で動いているものから読む**(2026-10-16、利用者の指摘)。

@@ -175,7 +175,8 @@ pinned_tag() {
 # soketi(docker/soketi)は 2026-11-02 に外した。jinro(人狼ゲーム)は 2026-11-16 に足した
 # jinro-cpu(人狼の CPU。段 16-8)は jinro と同じ Dockerfile で作る(取り直すイメージではない)
 # web-relay(Web 中継。段 17)は 2026-11-19 に足した。土台は python:3.13-slim(digest で固定)
-BUILD_DOCKERFILES="web=docker/php/Dockerfile jinro=docker/jinro/Dockerfile jinro-cpu=docker/jinro/Dockerfile web-relay=docker/web-relay/Dockerfile"
+# logto は段 47(2026-12-18)から Node だけを替えた像を自分で作る(正式版が出たら compose の image: に戻し、ここからも外す)
+BUILD_DOCKERFILES="web=docker/php/Dockerfile jinro=docker/jinro/Dockerfile jinro-cpu=docker/jinro/Dockerfile logto=docker/logto/Dockerfile web-relay=docker/web-relay/Dockerfile"
 
 is_local_build() {
   for _pair in $BUILD_DOCKERFILES; do
@@ -416,6 +417,10 @@ for _line in $IMAGE_LIST; do
     LOGTO_IMAGE="${_line#*|}"
   fi
 done
+# 自分で作る像(段 47)の名前には版が無い。版は Dockerfile の `FROM ghcr.io/logto-io/logto:<版>@…` から読む
+if is_local_build logto && [ -f "$PATH_ROOT/docker/logto/Dockerfile" ]; then
+  LOGTO_IMAGE="$(sed -n 's/^[Ff][Rr][Oo][Mm][[:space:]]\{1,\}\(ghcr\.io\/logto-io\/logto:[^[:space:]]\{1,\}\).*/\1/p' "$PATH_ROOT/docker/logto/Dockerfile" | head -n 1)"
+fi
 
 if [ -n "$LOGTO_IMAGE" ]; then
   # `…/logto:1.43.0@sha256:…` から版番号だけを取る(digest を先に落とす。2026-09-15)

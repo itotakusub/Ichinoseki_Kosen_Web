@@ -1009,6 +1009,10 @@ server {
     # 待ち時間と同時接続(2026-09-14)。サインインの入口で、学校の NAT から大勢が来るので 443 と同じ 100 本
     keepalive_timeout 30s;
     limit_conn km_conn 100;
+    # 本文の上限(段 47、2026-12-18)。指定が無いと既定の 1MB まで Logto へ届く。サインインの JSON は数 KB
+    # (Console は 127.0.0.1:3002 で nginx を通らない)。CVE-2026-143945(Node の JSON.parse)の当座の守りの 1 つだが、
+    # 入れ子の深さは nginx では測れないので**効き目は分からない** —— 大きな本文を断るだけ。本当の直しは docker/logto/Dockerfile
+    client_max_body_size 64k;
 
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;

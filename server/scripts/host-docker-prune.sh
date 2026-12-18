@@ -105,7 +105,8 @@ for _ref in $COMPOSE_IMAGES; do
 done
 
 # 3. Dockerfile の FROM・Trivy・道具(jinro は人狼ゲーム。2026-11-16。web-relay は Web 中継。2026-11-19)
-for _ref in $(sed -n 's/^FROM[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p' docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile 2>/dev/null) \
+#    logto(段 47、2026-12-18)の FROM は Logto の元の像。残しておけば、Node の差し替えを戻すときに取り直さずに済む
+for _ref in $(sed -n 's/^FROM[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p' docker/php/Dockerfile docker/jinro/Dockerfile docker/web-relay/Dockerfile docker/logto/Dockerfile 2>/dev/null) \
     $(sed -n 's/^TRIVY_IMAGE="\([^"]*\)"$/\1/p' scripts/host-image-scan.sh 2>/dev/null) $KEEP_REFS; do
   image_id "$_ref" >> "$KEEP"
   # Dockerfile の FROM は repo:tag でも残す(digest の像と同じ ID でないことがある)

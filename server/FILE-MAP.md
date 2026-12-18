@@ -86,6 +86,7 @@
 | 配備 | `scripts/deploy-to-host.ps1`(送るファイルの確かめ `$mustContain` もここ) |
 | 改ざんの見張り | `scripts/host-integrity.sh`・手元は `scripts/check-integrity.ps1` |
 | コンテナ | `compose.yaml`(+ `compose.vps.yaml`)・`docker/*/Dockerfile` |
+| Logto の Node の差し替え(段 47・2026-12-18・CVE-2026-143945。正式版が出るまでのつなぎ) | 像 `docker/logto/Dockerfile`(Logto 1.47.0 + node 26.15.1 の実行ファイル)・compose の logto は `build:`・auth の本文の上限は `nginx/default.conf.template` の auth の server・戻し方と正式版が出たときの手順は `docs/05-containers.ipynb` §6 |
 | この PC で一式を動かす(段 21。Docker Desktop・Hyper-V) | `scripts/desktop-local.ps1`(setup・up・seed・logto・down)・重ね `compose.desktop.yaml`・Logto の組み立て `src/scripts/local-logto-seed.php`・置き場 `C:\KosenMapLocal`(リポジトリの外)・手順 docs/13 §12 |
 | 取扱説明書 | `docs/00〜22-*.ipynb`(`.md` は `docs/status.md` だけ) |
 

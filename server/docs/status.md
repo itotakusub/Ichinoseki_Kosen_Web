@@ -121,6 +121,16 @@
 
 ## 記録 2026 年 11 月(新しい順)
 
+### 2026-12-18 — 段 47: Logto の中の Node を 26.15.1 に差し替える(CVE-2026-143945 の当座。手元で済み・配備待ち)
+
+- **なぜ**: 本番の Logto 1.47.0 の中の Node は v26.14.0(本番で読むだけで確かめた)。Node 26.15.0 までの `JSON.parse` に Critical の穴があり、深く入れ子にした壊れた JSON でプロセスを落とせる・条件がそろえばコード実行。回避策は無く「上げるのが唯一の直し方」。Logto の正式版は 1.47.0 が最新で、この CVE の告知も無い。利用者の決め「現状最も良い案を採用」= 案 C(Node だけ替えた像を作る)+ 案 D(本文の上限)。開発版(edge)は DB の移行が進むと戻せないおそれがあるので選ばない。
+- **像**(新 `docker/logto/Dockerfile`): Logto 1.47.0 の像(digest 固定)に、公式の `node:26.15.1-alpine3.25`(digest 固定。レジストリで取り直して一致)から `/usr/local/bin/node` だけを写す。Logto の像は node:26.14.0-alpine(Alpine 3.25)の上に `/etc/logto` を置いただけでネイティブの部品も無いので、土台が同じ 3.25 の node をそのまま使える。作るときに `node -e` で版を確かめ、`npm --version` が動くことも見る(違えば像を作らずに止まり、動いている Logto はそのまま)。DB は変わらない。
+- **compose**: logto の `image:` を `build:`(web・jinro・web-relay と同じ形)に替えた。守り(read_only・tmpfs 3 つ・cap_drop・entrypoint)は同じ。元の 1 行は注記と docs/05 §6 にある。
+- **nginx**: auth の server に `client_max_body_size 64k`(指定が無く既定の 1MB まで届いていた)。入れ子の深さは測れないので効き目は分からない ── 大きな本文を断るだけ。
+- **台本**: check-updates(ビルド元を見張る・Logto の版は Dockerfile の FROM から読む)・update-containers(固定の一覧と本番の様子に足す・「3 Logto を次の版へ」は差し替えの間は止まって戻し方を案内)・host-docker-prune(元の Logto の像を残す)・配備の要のファイル。
+- **正式版が出たら**: compose を元の `image:` に戻し、Dockerfile を Old/ へ退避して台本の一覧からも外し、「3」で上げる(docs/05-containers §6)。
+- 確かめ: check.php 4218 件すべて通過(段 47 の 4 件を含む)・PowerShell の構文 0・sh -n 2 本・台本と同じ sed で Dockerfile から `1.47.0` を読めた。像を作れるかは本番の build の RUN で確かめる(手元の Docker は使わない)。写しは `Old/stage47-logto-node-20261218/`。
+
 ### 2026-12-18 — 段 46-3: 中継 VPN 版 11(使ったポートを自動で表示・Chrome も選ぶ案内。段 46 完了・#178 を外した)
 
 - 利用者の指示: 「使用ポートを自動で表示」「『1 本も来ていません』の案内に『Chrome も選んでください』」「基礎+α」「版 11 を作って #178 を外す」。サーバーは変えていない(アプリだけ)。

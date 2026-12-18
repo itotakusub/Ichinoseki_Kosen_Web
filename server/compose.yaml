@@ -127,7 +127,15 @@ services:
     # (digest だけにすると hex を版番号として読み、毎日「新しい版があります」と言い続ける)。
     # 1.44.0 に上げた(2026-10-06、利用者の決定)。移行は 2 つ: 利用者 ID の列を 128 字に広げる(**戻せない** ——
     # 長い ID ができた後は巻き戻しが失敗する)・SAML の列を足す。先に検証機で上げて確かめた(docs/19)
-    image: ghcr.io/logto-io/logto:1.47.0@sha256:178f43826ac7fca253e1bb730ad6b18a969bec17894fd462ad655f8de4cd8bbf
+    #
+    # **段 47(2026-12-18): いまは Node だけを 26.15.1 に替えた像を自分で作る**(CVE-2026-143945。中身と理由は docker/logto/Dockerfile)。
+    # Logto の版(1.47.0)と digest は Dockerfile の FROM にある。DB は変わらない。
+    # 正式版(Node 26.15.1 以上)が出たら、ここを元の 1 行
+    #   image: ghcr.io/logto-io/logto:1.47.0@sha256:178f43826ac7fca253e1bb730ad6b18a969bec17894fd462ad655f8de4cd8bbf
+    # に戻し(build: の 3 行を消す)、Dockerfile を Old/ へ退避してから「3 Logto を次の版へ」で上げる(docs/05-containers §6)
+    build:
+      context: .
+      dockerfile: docker/logto/Dockerfile
     container_name: km-logto
     restart: unless-stopped
     security_opt:

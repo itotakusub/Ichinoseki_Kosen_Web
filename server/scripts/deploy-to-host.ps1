@@ -665,6 +665,8 @@ $mustContain = @(
     './jinro/sql/migrations/016_mason_phrase.sql'
     # 段 17(2026-11-19): Web 中継。像の依存(無いと build が落ちる)・入口(無いと起動しない)・nginx の中継の設定(無いと nginx が起動しない)
     './docker/web-relay/Dockerfile'
+    # 段 47(2026-12-18): Logto の Node だけを替えた像。compose の logto が build するので、無いと Logto を作り直せない
+    './docker/logto/Dockerfile'
     './web-relay/requirements.txt'
     './web-relay/app/main.py'
     './web-relay/app/security.py'
