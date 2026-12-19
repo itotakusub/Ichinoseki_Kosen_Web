@@ -66,10 +66,12 @@
     const COLLINEAR_DEGREES = 3;
     /** 近道は縦か横だけ(ずれがこれ以内なら真っ直ぐとみなしてそろえる)。斜めは L 字の 2 本で */
     const AXIS_SHORTCUT_PX = 1.5;
+    /** 線が交わる所でつなぐとき、点と線・点と点を「同じ所」とみなす距離(画素。段 51) */
+    const CROSS_PX = 1.5;
     /** 前室を通るつなぎの、前室の中の点の数の上限(lib/auto-paths.php の KM_AUTO_PATHS_MAX_CHAIN と同じ) */
     const MAX_CHAIN = 8;
     /** 作り方の版(段 26-3 で 2・段 30-6 で 3・段 31 で 4(壁を突き抜けない)・段 32-2 で 5(扉の確かめ)・段 32-5 で 6(行き止まりを延ばす・自動の扉も直角に)・段 33 で 7(色分けの画像の扉)。管理画面が古い作り方の網に「作り直してください」と出す) */
-    const ALGO_VERSION = 7;
+    const ALGO_VERSION = 8;
     /** 行き止まりを延ばす長さ(画素)。DEAD_END_MIN より短い延びは無視する(段 32-5) */
     const DEAD_END_MIN = 3;
     const DEAD_END_MAX = 200;
@@ -1158,6 +1160,72 @@
      * @returns 画素の座標の結果(points・lines・links・unlinked・islands・walk・reasons・map・stats)
      */
     /**
+     * 線が交わる所で乗り換えられるようにする(2026-12-19、段 51。調査 F004)。**points に足し、分けた線の並びを返す**。
+     *
+     * 近道の線は広間で何本も交わるが、交わる所に点が無いと経路はそこで曲がれず、端の点まで回っていた
+     * (専攻科・教育棟 2F の男 WC → エレベーターが、向かい合わせなのに 2 倍の道のり)。線は 1 本も動かさない。
+     *   1. 2 本の線が途中どうしで交わる所に点を置く(同じ所に点がもう在れば、それを使う)
+     *   2. 点がほかの線の上(CROSS_PX 以内)にあれば、その線をそこで分ける(T 字・重なった線)
+     *   3. 同じ所にある別々の点(L 字の角など)どうしを、短い線で結ぶ
+     * 回り道の大きい所だけつなぐ形も測ったが(下限 20〜400 画素)、良くなる組が減るだけで、曲がりの増える組はほとんど減らなかった。
+     * labelAt は歩ける区画の番号(0 は歩けない)。**同じ区画の中だけ**でつなぐので、壁・扉は越えない
+     */
+    function joinCrossings(points, lines, labelAt) {
+        const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+        const labels = points.map(([x, y]) => labelAt(x, y));
+        const marks = [...new Set(lines.flatMap(([a, b]) => [a, b]))].filter((i) => labels[i]).sort((a, b) => a - b);
+        for (let i = 0; i < lines.length; i++) {
+            const [ax, ay] = points[lines[i][0]];
+            const ux = points[lines[i][1]][0] - ax;
+            const uy = points[lines[i][1]][1] - ay;
+            for (let j = i + 1; j < lines.length; j++) {
+                const [cx, cy] = points[lines[j][0]];
+                const vx = points[lines[j][1]][0] - cx;
+                const vy = points[lines[j][1]][1] - cy;
+                const det = ux * vy - uy * vx;
+                // ほとんど平行な線は交わる所が決まらない(重なりは 2 で分ける)
+                if (Math.abs(det) < 0.02 * Math.hypot(ux, uy) * Math.hypot(vx, vy)) continue;
+                const t = ((cx - ax) * vy - (cy - ay) * vx) / det;
+                const k = ((cx - ax) * uy - (cy - ay) * ux) / det;
+                if (t < 0 || t > 1 || k < 0 || k > 1) continue;
+                const at = [ax + ux * t, ay + uy * t];
+                const label = labelAt(at[0], at[1]);
+                if (!label || marks.some((m) => labels[m] === label && gap(points[m], at) <= CROSS_PX)) continue;
+                marks.push(points.length);
+                labels.push(label);
+                points.push(at);
+            }
+        }
+        const out = [];
+        const keys = new Set();
+        const add = (a, b, shortcut) => {
+            const key = Math.min(a, b) + ':' + Math.max(a, b);
+            if (a === b || keys.has(key)) return;
+            keys.add(key);
+            out.push([a, b, shortcut]);
+        };
+        lines.forEach(([a, b, shortcut]) => {
+            const on = [];
+            marks.forEach((m) => {
+                if (m === a || m === b) return;
+                const pr = projectOnSegment(points[m][0], points[m][1], points[a], points[b]);
+                const at = [pr.x, pr.y];
+                if (gap(points[m], at) > CROSS_PX || labelAt(pr.x, pr.y) !== labels[m]) return;
+                if (gap(points[a], at) <= CROSS_PX || gap(points[b], at) <= CROSS_PX) return;
+                on.push([pr.t, m]);
+            });
+            on.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+            const chain = [a].concat(on.map(([, m]) => m), [b]);
+            for (let i = 1; i < chain.length; i++) add(chain[i - 1], chain[i], shortcut);
+        });
+        marks.forEach((m, i) => {
+            marks.slice(i + 1).forEach((n) => {
+                if (labels[m] === labels[n] && gap(points[m], points[n]) <= CROSS_PX) add(m, n, 1);
+            });
+        });
+        return out;
+    }
+    /**
      * 扉の確かめ(2026-12-05、段 32-2。定数の注記を参照)。手で決めた扉ごとに [地点 id, 扉の番号, 先の種類, 先の部屋の地点 id|null, [問題]]。
      * 先の種類: walk(廊下など歩ける区画)・room(部屋の地点のある区画)・ante(種の無い区画。前室)・none(外・無し)・same(自分の部屋)。
      * autoDoorRooms は扉を手で決めていない部屋(ほかの部屋が付けた部屋どうしの扉も無いもの)。**純粋関数**
@@ -2090,14 +2158,16 @@
         // 扉の確かめ(段 32-2)
         const { doorChecks, autoDoorRooms } = checkRoomDoors(map, seeds, walkable, byLabel, width, height, (s, label) => isRoomSeed(s, label), manualDoorsOf, headingOf, sharedDoorsByLabel);
         // つなぎ目で線を分ける
-        const finalLines = [];
+        const splitLines = [];
         lines.forEach((line, i) => {
             const list = splits.get(i);
-            if (!list) { finalLines.push(line); return; }
+            if (!list) { splitLines.push(line); return; }
             list.sort((p, q) => p.t - q.t);
             const chain = [line[0]].concat(list.map((s) => s.point), [line[1]]);
-            for (let k = 1; k < chain.length; k++) if (chain[k - 1] !== chain[k]) finalLines.push([chain[k - 1], chain[k], line[2]]);
+            for (let k = 1; k < chain.length; k++) if (chain[k - 1] !== chain[k]) splitLines.push([chain[k - 1], chain[k], line[2]]);
         });
+        // 線が交わる所でも曲がれるようにする(段 51)
+        const finalLines = joinCrossings(points, splitLines, (x, y) => wl[Math.floor(y) * width + Math.floor(x)] || 0);
 
         // つながりの点検
         const parent = points.map((_, i) => i);
@@ -2494,7 +2564,7 @@
     const api = {
         AUTO_PATH_FLOORS, ALGO_VERSION, MAX_CHAIN, DOOR_ISSUES, PAINT, PAINT_MATCH_MIN, DOOR_LINE_HALF, NO_WALK_COLOR, NO_WALK_MIN,
         buildAutoPaths, toWeb, doorList, paintKinds, paintTagsFromSource, comparePaint, findDoorMarks, doorKindOf, assignDoorIds, suggestTransferPairs,
-        classifyWalkable, distanceTransform, simplifyLine, keepInside, rectifyLines, axisOf,
+        classifyWalkable, distanceTransform, simplifyLine, keepInside, rectifyLines, joinCrossings, axisOf,
     };
     root.KM_AUTO_PATHS = api;
     if (typeof module === 'object' && module.exports) module.exports = api;

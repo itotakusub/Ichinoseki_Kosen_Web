@@ -110,6 +110,8 @@ function makeMap(seed) {
     nodes.fb = { type: 'facility', floor: 'outside', x: 40, y: 10, name: 'B棟' };
     nodes.fc = { type: 'facility', floor: 'outside', x: 80, y: 80, name: 'C棟' };
     link('fc', 'routside_22');
+    // 通り抜けられる建物(段 51: 部屋だけ許す探し直しでは通らない)
+    link('fc', 'routside_11');
     return { nodes, edges };
 }
 

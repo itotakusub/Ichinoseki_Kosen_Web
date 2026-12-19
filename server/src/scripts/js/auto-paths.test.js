@@ -460,7 +460,7 @@ function roomsBehindRoomScene(room1Doors) {
         [r.interRooms, r.stats.interRooms, ['room2', 'room3'].every((id) => r.throughRooms.indexOf(id) >= 0)]);
     check('使わなかった部屋どうしの扉も「使える扉」に数える', [['room1', 2, 2], ['room3', 1, 1]], r.manualRooms);
     const web = auto.toWeb(r, { coordWidth: 800, coordHeight: 400 });
-    check('保存の形: 版 7(段 33-3)・部屋どうしの数', [7, 2], [web.algo, web.stats.interRooms]);
+    check('保存の形: 版 8(段 51)・部屋どうしの数', [8, 2], [web.algo, web.stats.interRooms]);
 }
 {
     // 扉から向きの方へまっすぐ: 真下なら x 130 の真下、右下(135°)なら斜めに進んで当たった所(x 150 あたり)
@@ -732,7 +732,7 @@ function paintedScene() {
     const floor = { coordWidth: 800, coordHeight: 400 };
     const web = auto.toWeb(r, floor);
     const r1Door = r.doorMarks.find((m) => at(m) === '81,99');
-    check('保存の形: 扉の並び(uuid の無い扉は入れない)・入れない場所・opts に paint・版 7', [6, [hex('4')], { manualOnly: true, paint: true }, 7],
+    check('保存の形: 扉の並び(uuid の無い扉は入れない)・入れない場所・opts に paint・版 8', [6, [hex('4')], { manualOnly: true, paint: true }, 8],
         [web.doors.length, web.noEntry, web.opts, web.algo]);
     check('保存の形: 扉は [uuid, x, y(上向き), 網の点, 側 A, 側 B, 種類]', [r1Door.uuid, 80.5, 301.5, r1Door.point, hex('1'), null, 'room'],
         web.doors.find((d) => d[0] === r1Door.uuid));
@@ -863,6 +863,45 @@ console.log('\n== 扉の id と乗り継ぎの組の案(段 33-4) ==');
     check('組の案(段 33-4): 並んだ扉は、2 組の相手を入れ替えると合計のずれが減るなら入れ替える', [
         { floor: '1', uuid: hex('a3'), outside: hex('o8'), why: 'shape', d: 5 }, { floor: '1', uuid: hex('a6'), outside: hex('o3'), why: 'shape', d: 3 },
     ], twin.pairs);
+}
+
+console.log('\n== 線が交わる所で曲がれる(段 51)==');
+{
+    const one = () => 1;
+    const join = (points, lines, labelAt) => ({ lines: auto.joinCrossings(points, lines, labelAt || one), points });
+    const plus = join([[0, 50], [100, 50], [50, 0], [50, 100]], [[0, 1, 0], [2, 3, 1]]);
+    check('十字: 交わる所に点を 1 つ置き、4 本に分ける', [[50, 50], [[0, 4, 0], [4, 1, 0], [2, 4, 1], [4, 3, 1]]], [plus.points[4], plus.lines]);
+    const three = join([[0, 50], [100, 50], [50, 0], [50, 100], [0, 0], [100, 100]], [[0, 1, 0], [2, 3, 0], [4, 5, 0]]);
+    check('3 本が 1 か所で交わっても点は 1 つ', [7, 6], [three.points.length, three.lines.length]);
+    const tee = join([[0, 50], [100, 50], [40, 51], [40, 100]], [[0, 1, 0], [2, 3, 0]]);
+    check('T 字: 線の上(1.5 画素以内)の端の点で分ける。点は足さない', [4, [[0, 2, 0], [2, 1, 0], [2, 3, 0]]], [tee.points.length, tee.lines]);
+    const corner = join([[0, 50], [50, 50], [50, 51], [50, 100]], [[0, 1, 0], [2, 3, 0]]);
+    check('同じ所にある別々の点は短い線で結ぶ', [[0, 1, 0], [2, 3, 0], [1, 2, 1]], corner.lines);
+    const apart = join([[0, 50], [100, 50], [40, 54], [40, 100]], [[0, 1, 0], [2, 3, 0]]);
+    check('離れた線(4 画素)はつながない', [[0, 1, 0], [2, 3, 0]], apart.lines);
+    const wall = join([[0, 50], [100, 50], [50, 0], [50, 100]], [[0, 1, 0], [2, 3, 0]], (x) => (Math.abs(x - 50) < 3 ? 0 : 1));
+    check('交わる所が歩けない(壁・扉の上)ならつながない', [4, 2], [wall.points.length, wall.lines.length]);
+    const rooms = join([[0, 50], [48, 50], [49, 50], [100, 50]], [[0, 1, 0], [2, 3, 0]], (x) => (x < 48.5 ? 1 : 2));
+    check('別の区画の点どうしは、近くてもつながない', [[0, 1, 0], [2, 3, 0]], rooms.lines);
+    // 広間: 網のどの 2 本も、途中どうしでは交わらない(交わる所には点がある)
+    const c = canvas(900, 900);
+    c.rect(250, 250, 650, 650);
+    c.rect(400, 400, 440, 440);
+    c.rect(520, 480, 560, 540);
+    const hall = run(c, [{ uuid: 'h', type: 'road', x: 300, y: 300, nodeX: 300, nodeY: 300 }, { uuid: 's', type: 'stairs', x: 600, y: 600, nodeX: 600, nodeY: 600 }]);
+    const crossing = (p, q) => {
+        const [a, b] = [hall.points[p[0]], hall.points[p[1]]];
+        const [d, e] = [hall.points[q[0]], hall.points[q[1]]];
+        const det = (b[0] - a[0]) * (e[1] - d[1]) - (b[1] - a[1]) * (e[0] - d[0]);
+        if (Math.abs(det) < 1) return false;
+        const t = ((d[0] - a[0]) * (e[1] - d[1]) - (d[1] - a[1]) * (e[0] - d[0])) / det;
+        const k = ((d[0] - a[0]) * (b[1] - a[1]) - (d[1] - a[1]) * (b[0] - a[0])) / det;
+        const at = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        return t > 0 && t < 1 && k > 0 && k < 1 && [a, b, d, e].every((z) => Math.hypot(z[0] - at[0], z[1] - at[1]) > 2);
+    };
+    let loose = 0;
+    hall.lines.forEach((p, i) => hall.lines.slice(i + 1).forEach((q) => { if (crossing(p, q)) loose++; }));
+    check('広間: 近道があり、点の無い交わりは 0', [true, 0], [hall.stats.shortcuts > 0, loose]);
 }
 
 console.log(failures === 0 ? `\nすべて通過 (${count} 件)` : `\n${failures} 件の失敗 (${count} 件中)`);

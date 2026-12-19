@@ -2,7 +2,7 @@
  * 経路のデバッグ「位置ノードを全て繋ぐ」を速くする(2026-12-10、段 36-1 の割り込み。利用者の指示「1 つの出発点から全部の行き先を 1 回で求める」)。
  *
  * 組ごとに Dijkstra.findRoute を呼ぶと、探索は n(n−1)/2 回。ダイクストラ法は 1 回の探索で出発点から全部の地点までの最短経路が出るので、
- * **出発点ごとに 1 回**(建物は出入口ごと・部屋を避ける/避けないの 2 通りまで)にまとめる。**純粋関数**(node で試す: scripts/js/route-debug-solver.test.js)。
+ * **出発点ごとに 1 回**(建物は出入口ごと・避け方の 3 通りまで)にまとめる。**純粋関数**(node で試す: scripts/js/route-debug-solver.test.js)。
  * 画面は Main/route-debug.js、Worker は Main/route-debug-worker.js。
  *
  * **結果は組ごとの findRoute と同じにする**(案内の画面と食い違わないように。試験で全部の組を突き合わせる):
@@ -75,7 +75,7 @@
     }
 
     function treeOf(solver, start, avoid) {
-        const key = (avoid ? '1:' : '0:') + start;
+        const key = avoid + ':' + start;
         if (!solver.trees.has(key)) solver.trees.set(key, searchFrom(solver.dij, start, avoid));
         return solver.trees.get(key);
     }
@@ -92,6 +92,10 @@
             const strict = treeOf(solver, s, true);
             const path = pathTo(strict, e);
             if (path) return { path: path, cost: strict.distances[e], pass: false };
+            // 部屋だけ許す(建物の印は避けたまま。段 51。dijkstra.js の findShortestPath と同じ順)
+            const roomsOnly = treeOf(solver, s, 'buildings');
+            const through = pathTo(roomsOnly, e);
+            if (through) return { path: through, cost: roomsOnly.distances[e], pass: true };
             const loose = treeOf(solver, s, false);
             const again = pathTo(loose, e);
             return again ? { path: again, cost: loose.distances[e], pass: true } : null;

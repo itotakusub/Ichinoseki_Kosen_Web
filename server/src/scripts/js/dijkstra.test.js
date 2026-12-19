@@ -343,6 +343,14 @@ check('12-10: 建物の印を通るしか無ければ通す(経路を消さな�
 check('12-10: そのときは通り抜けを使ったと分かる', true, facilityOnly.roomPassThroughUsed);
 check('12-10: 通り抜けの決まりを切れば建物の印も通る', ['s', 'r', 'g'],
     new Dijkstra(facilityMid, roomEdges, { weights: { noRoomPassThrough: false } }).findShortestPath('s', 'g'));
+// 段 51(2026-12-19): 部屋を通るしか無い行き先でも、途中の建物の印は通らない(外の図で線が 1号棟の上を横切っていた)
+const shopNodes = Object.assign({}, facilityMid, { w: { floor: '1', type: 'room', name: '工場の手前の部屋' }, z: { floor: '1', type: 'room', name: '工場の奥の部屋' } });
+const shopEdges = roomEdges.concat([{ source: 'g', target: 'w', distance: 1 }, { source: 'w', target: 'z', distance: 1 }]);
+const shop = new Dijkstra(shopNodes, shopEdges);
+check('段 51: 部屋は通り抜けても、建物の印は避けたまま', ['s', 'c', 'g', 'w', 'z'], shop.findShortestPath('s', 'z'));
+check('段 51: 通り抜けを使ったと分かる', true, shop.roomPassThroughUsed);
+check('段 51: 建物の印を通るしか無ければ、それも許す(経路を消さない)', ['s', 'r', 'g', 'w', 'z'],
+    new Dijkstra(shopNodes, shopEdges.filter((e) => e.source !== 'c' && e.target !== 'c')).findShortestPath('s', 'z'));
 
 // C 階の移動を減らす: 階段で 2F を抜ける(1 層 200)か、1F を 300 歩くか
 const floors = {

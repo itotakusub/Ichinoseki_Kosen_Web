@@ -13549,8 +13549,8 @@ function km_check_layout(): void
         2, 2, [[3.0, 4.0, 2, [[5.0, 6.0], [7.0, 8.0]]]], 1, [$autoId], 1, 1, KM_AUTO_PATHS_ALGO,
     ], [
         $autoV2n['v'], $autoV2n['algo'], $autoV2n['links'][$autoId]['via'], $autoV2n['stats']['anterooms'], $autoV2n['stats']['through'],
-        // 今の作り方の版(段 30-6 で 3・段 31 で 4・段 32-2 で 5・段 32-5 で 6・段 33-3 で 7)
-        $autoNormalized['v'], $autoNormalized['algo'], 7,
+        // 今の作り方の版(段 30-6 で 3・段 31 で 4・段 32-2 で 5・段 32-5 で 6・段 33-3 で 7・段 51 で 8)
+        $autoNormalized['v'], $autoNormalized['algo'], 8,
     ]);
     check('段 26-3: 前室の並びの悪い形は断る(v 1 に並び・空・多すぎ・点の形・扉の座標なし・作り方の版)', array_fill(0, 6, true), [
         $autoThrows(['v' => 1] + $autoV2), $autoThrows($autoChain([])), $autoThrows($autoChain(array_fill(0, KM_AUTO_PATHS_MAX_CHAIN + 1, [1, 1]))),
@@ -13682,6 +13682,18 @@ function km_check_layout(): void
         && str_contains($autoJs, 'mid = keepInside(raw, [first].concat(mid, [last]), walkOk).slice(1, -1);')
         && str_contains($autoJs, 'if (bendDegrees(a, mid[i], c) < BEND_DEGREES && walkOk(a, c)) {')
         && str_contains($autoJs, 'if (lineBad(points[q], points[r], okPixel, width) > lineBad(points[q], points[p], okPixel, width) + lineBad(points[p], points[r], okPixel, width)) continue;'));
+    // 段 51(2026-12-19、調査 F004): 線が交わる所で曲がれる・探し直しでも建物の印は避ける。計算は auto-paths・dijkstra・route-debug-solver の各 test.js で試す
+    check_bool('段 51: 網の線が交わる所に点を置く(つなぎまで済んだあと・同じ区画の中だけ)・作り方の版 8 以上',
+        KM_AUTO_PATHS_ALGO >= 8
+        && str_contains($autoJs, 'function joinCrossings(points, lines, labelAt) {')
+        && str_contains($autoJs, 'const finalLines = joinCrossings(points, splitLines, (x, y) => wl[Math.floor(y) * width + Math.floor(x)] || 0);'));
+    $dij51 = (string) file_get_contents(__DIR__ . '/../Main/dijkstra.js');
+    $solver51 = (string) file_get_contents(__DIR__ . '/../Main/route-debug-solver.js');
+    check_bool('段 51: 部屋を通る探し直しでも、先に建物の印を避けて探す(経路のデバッグも同じ順)',
+        str_contains($dij51, "const roomsOnly = this.searchPath(startNodeId, endNodeId, 'buildings');")
+        && strpos($dij51, "'buildings');") < strpos($dij51, 'const loose = this.searchPath(startNodeId, endNodeId, false);')
+        && str_contains($dij51, 'if (this.isFacility(nodeId)) return !!avoidRooms;') && str_contains($dij51, 'return avoidRooms === true;')
+        && str_contains($solver51, "const roomsOnly = treeOf(solver, s, 'buildings');"));
     // 段 32-1(2026-12-05、利用者の指示書「マップ_ドアと経路_指示書.md」): 指示書の配置と試験 T1〜T9 は node の door-spec.test.js で試す
     $doorSpecTest = is_file(__DIR__ . '/js/door-spec.test.js') ? (string) file_get_contents(__DIR__ . '/js/door-spec.test.js') : '';
     check_bool('段 32-1: 指示書の試験(door-spec.test.js)がある・配置は 1 unit 43px・T1・T2・T5 を見る',
@@ -14207,8 +14219,8 @@ function km_check_layout(): void
      * 壁の線は使わない・扉は手の扉だけ・版 7。網の opts に paint。試験の本体は auto-paths.test.js の「色分けの画像で作る(段 33-3)」
      */
     $p33Base = ['v' => 2, 'algo' => KM_AUTO_PATHS_ALGO, 'points' => [[10, 20], [30, 40.5]], 'lines' => [[0, 1, 25]], 'links' => []];
-    check('段 33-3: 作り方の版 7・網の opts の paint は manualOnly と一緒で true のときだけ残す', [
-        7, ['manualOnly' => true, 'paint' => true], ['manualOnly' => true], null,
+    check('段 33-3: 作り方の版(段 51 で 8)・網の opts の paint は manualOnly と一緒で true のときだけ残す', [
+        8, ['manualOnly' => true, 'paint' => true], ['manualOnly' => true], null,
     ], [
         KM_AUTO_PATHS_ALGO,
         km_auto_paths_normalize(['opts' => ['manualOnly' => true, 'paint' => true]] + $p33Base)['opts'] ?? null,
@@ -14219,7 +14231,7 @@ function km_check_layout(): void
         str_contains($dcJs, 'const walls = paint ? [] : (input.walls || []);')
         && str_contains($dcJs, 'const plan = paint ? planPaint(map, paint, seeds, width, height, input) : null;')
         && str_contains($dcJs, 'if (plan) plan.applyWalkable(walkable, reasons);')
-        && str_contains($dcJs, 'const PAINT_MATCH_MIN = 0.98;') && str_contains($dcJs, 'const ALGO_VERSION = 7;')
+        && str_contains($dcJs, 'const PAINT_MATCH_MIN = 0.98;') && str_contains($dcJs, 'const ALGO_VERSION = ' . KM_AUTO_PATHS_ALGO . ';')
         && str_contains($dcJs, 'doors') && str_contains($dcJs, 'noEntry'));
     /*
      * 段 33-4(2026-12-06、#170): 管理画面「通路の網」で色分けの画像を選んで網と扉を作る。画像の階は黒線の照合で決める(サーバーへは送らない)・

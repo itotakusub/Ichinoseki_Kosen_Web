@@ -339,11 +339,20 @@ class Dijkstra {
          * **それで道が無くなるなら、通り抜けを許してもう一度探す。** ホールや吹き抜けを「部屋」として
          * 描いてあり、そこを通らないと行けない場所がある —— 経路を消すより、通り抜けて案内する方がよい
          * (エレベーター優先と同じ考え方)。どちらになったかは roomPassThroughUsed に残す。
+         *
+         * 探し直すときも、**先に「部屋だけ許す」で探す**(2026-12-19、段 51)。一度に全部を許すと、実習工場の中の部屋を
+         * 通るための探し直しで、途中の 1号棟の印まで通れることになり、外の図で線が建物の上を横切っていた。
+         * アプリは建物の印を経路のグラフに入れないので、これで同じ道になる
          */
         this.roomPassThroughUsed = false;
         if (this.weights.noRoomPassThrough) {
             const strict = this.searchPath(startNodeId, endNodeId, true);
             if (strict) return strict;
+            const roomsOnly = this.searchPath(startNodeId, endNodeId, 'buildings');
+            if (roomsOnly) {
+                this.roomPassThroughUsed = true;
+                return roomsOnly;
+            }
             const loose = this.searchPath(startNodeId, endNodeId, false);
             this.roomPassThroughUsed = loose !== null;
             return loose;
@@ -526,18 +535,21 @@ class Dijkstra {
      * 建物の印(facility)も部屋と同じく途中で避ける(2026-12-10、利用者「ルートが教員室をまたいでいる。目的地か出発地だけドアを経由するように」)。
      * 通路の網は、部屋の区画の中にある建物の印(1F の「管理・教育棟」は総務課の区画の中)も部屋と同じく扉で網につなぐ。
      * 部屋しか避けていなかったので「廊下 → 扉 → 建物の印 → 別の扉 → 廊下」と総務課を抜けていた。建物の印に通り抜けの設定は無い(未設定と同じ)
+     *
+     * @param {boolean|'buildings'} avoidRooms true は部屋も建物の印も避ける・'buildings' は建物の印だけ避ける(段 51)・false は避けない
      */
     isAvoidedRoom(nodeId, avoidRooms) {
-        if (!this.isRoom(nodeId) && !this.isFacility(nodeId)) return false;
-        const pass = this.isRoom(nodeId) ? this.nodes[nodeId].passThrough : undefined;
+        if (this.isFacility(nodeId)) return !!avoidRooms;
+        if (!this.isRoom(nodeId)) return false;
+        const pass = this.nodes[nodeId].passThrough;
         if (pass === false) return true;
         if (pass === true) return false;
-        return !!avoidRooms;
+        return avoidRooms === true;
     }
 
     /**
      * 探索の本体。
-     * @param {boolean} avoidRooms 途中で部屋を通らない(出発地・目的地は除く)
+     * @param {boolean|'buildings'} avoidRooms 途中で部屋を通らない(出発地・目的地は除く。値は isAvoidedRoom)
      */
     searchPath(startNodeId, endNodeId, avoidRooms) {
         const distances = {};

@@ -148,7 +148,7 @@ console.log('\n== 扉の確かめ(段 32-2: V1〜V4・V6) ==');
     check('d2(room2)の先は room1(部屋どうしの扉)', ['room', idOf('room1')], of('d2').slice(2, 4));
     check('d8(room4)の先は廊下', 'walk', of('d8')[2]);
     check('扉を決めていない部屋は無い(regionX を置かないとき)', [], base.result.autoDoorRooms);
-    check('保存の形に載る(版 7。段 33-3)', [7, 10, 0],[base.web.algo, base.web.stats.doorChecks.length, base.web.stats.doorIssues]);
+    check('保存の形に載る(版 8。段 51)', [8, 10, 0],[base.web.algo, base.web.stats.doorChecks.length, base.web.stats.doorIssues]);
 
     const t7 = scene({ regionX: true });
     check('T7 regionX を部屋として置く → 扉の無い部屋(V6)', [idOf('regionX')], t7.result.autoDoorRooms);

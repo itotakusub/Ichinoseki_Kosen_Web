@@ -35,8 +35,8 @@ const KM_AUTO_PATHS_MAX_LINKS = 3000;
 const KM_AUTO_PATHS_MAX_VIA = 32;
 const KM_AUTO_PATHS_MAX_COORD = 100000.0;
 const KM_AUTO_PATHS_MAX_CHAIN = 8;
-/** 今の作り方の版(Main/auto-paths.js の ALGO_VERSION と同じ。段 30-6 で 3・段 31 で 4・段 32-2 で 5・段 32-5 で 6・段 33-3 で 7)。これより古い網は管理画面に「作り直して」と出す */
-const KM_AUTO_PATHS_ALGO = 7;
+/** 今の作り方の版(Main/auto-paths.js の ALGO_VERSION と同じ。段 30-6 で 3・段 31 で 4・段 32-2 で 5・段 32-5 で 6・段 33-3 で 7・段 51 で 8)。これより古い網は管理画面に「作り直して」と出す */
+const KM_AUTO_PATHS_ALGO = 8;
 /** 扉の確かめ(段 32-2)の先の種類と問題の語(Main/auto-paths.js の checkRoomDoors・DOOR_ISSUES と同じ) */
 const KM_AUTO_PATHS_DOOR_KINDS = ['walk', 'room', 'ante', 'none', 'same'];
 const KM_AUTO_PATHS_DOOR_ISSUES = ['none', 'same-area', 'not-on-wall', 'near-corner', 'too-close'];
