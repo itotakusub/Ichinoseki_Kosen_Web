@@ -147,6 +147,7 @@
         '地点を探す': 'Find a place',
         '検索': 'Search',
         '教室名・施設名・企画の番号': 'Room, building or project number',
+        '教室名・施設名': 'Room or building',
         '前に探した言葉': 'Recent searches',
         'ひらがな・カタカナ・英数字のどれでも探せます。': 'Search in Japanese or English letters and numbers.',
         '経路を解除': 'Clear route',

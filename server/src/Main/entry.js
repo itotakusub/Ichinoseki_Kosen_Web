@@ -4,7 +4,7 @@
 //
 // 振り返り: 「地図を開いても、どこを押せばよいか分からない」「高齢の方には難しい」。地図を開くと、大きなボタンで探し方を聞く。
 // 段 43(2026-12-17、利用者の承認した形)から: 一番上に検索の窓、その下に 2 列のタイル
-//   部屋の名前 / ジャンル / 近く / 企画の番号(会期中は先頭) / 履歴 / ブックマーク / QR で今いる場所 と「すぐ地図へ」
+//   部屋の名前 / ジャンル / 近く / 企画の番号(会期中だけ・先頭) / 履歴 / ブックマーク / QR で今いる場所 と「すぐ地図へ」
 // 窓に打つとタイルの代わりに候補が並ぶ(それまでの「キーワードから」。1 画面進まなくてよくなった)。
 // 選ぶと 1 画面ずつ進む: 探す → 行き先を選ぶ → 「地図で見る」か「道順(出発地を選ぶ)」→ 経路。どの画面からでも地図へ出られる。
 //
@@ -140,14 +140,13 @@
         body.append(search.input, search.list, browse);
         const grid = el('div', 'km-entry-choices km-entry-tiles');
         /*
-         * 会期の外は「企画の番号」を後ろに回す(2026-11-22、検証 #21。使えない番号のボタンが一番目にあり、選ばれた状態で開いていた)
+         * 「企画の番号」は会期の間だけ(2026-12-19、利用者の指摘「イベント中ではないのに企画が出る」。
+         * 2026-11-22 の検証 #21 からは後ろに回していた)
          */
-        const numberChoice = button('km-entry-choice', 'pin', '企画の番号', function () { finder('number'); });
-        if (inEvent()) grid.appendChild(numberChoice);
+        if (inEvent()) grid.appendChild(button('km-entry-choice', 'pin', '企画の番号', function () { finder('number'); }));
         grid.appendChild(button('km-entry-choice', 'meeting_room', '部屋の名前', function () { finder('room'); }));
         grid.appendChild(button('km-entry-choice', 'category', 'ジャンル', genres));
         grid.appendChild(button('km-entry-choice', 'place', '近く', function () { nearby(null); }));
-        if (!inEvent()) grid.appendChild(numberChoice);
         // 履歴とブックマーク(Main/user-history.js)は、展示の PC(テスト用アカウント)には無い
         if (window.KmUserHistory && window.KmUserHistory.placeIds) {
             grid.appendChild(button('km-entry-choice', 'history', '履歴', function () { saved('places'); }));

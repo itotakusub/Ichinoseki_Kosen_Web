@@ -96,7 +96,8 @@
         const addEdge = (s, t, list) => {
             const a = autoNodes[s] || nodes[s];
             const b = autoNodes[t] || nodes[t];
-            const edge = { source: s, target: t, distance: Math.max(1, Math.hypot(Number(a.x) - Number(b.x), Number(a.y) - Number(b.y))), autoPath: true };
+            // 長さは座標のまま(2026-12-19)。以前は 1 未満の線を 1 と数えていて、長さがほぼ同じ 2 本の道でアプリ(AutoRoute.kt)と違う方を選んでいた
+            const edge = { source: s, target: t, distance: Math.hypot(Number(a.x) - Number(b.x), Number(a.y) - Number(b.y)), autoPath: true };
             list.push(edge);
             return edge;
         };

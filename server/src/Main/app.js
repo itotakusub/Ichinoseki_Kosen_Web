@@ -1248,8 +1248,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             tooltipContent = '<div class="km-admin-tip">'
                 + (prefs.id ? `<span class="km-admin-tip-id">${escapeHtml(id)}</span><br>` : '')
                 + escapeHtml(name)
-                // 企画の番号(管理アプリで振る)と、イベント中に出さない印(2026-10-23。地図編集で見分けるため)
-                + (Array.isArray(node.projects) && node.projects.length > 0
+                // 企画の番号(管理アプリで振る)と、イベント中に出さない印(2026-10-23。地図編集で見分けるため)。
+                // 番号はイベント中か、イベントを選んで編集しているときだけ(2026-12-19。番号は地点に残るので、会期の外でも出ていた)
+                + (graphData.event && Array.isArray(node.projects) && node.projects.length > 0
                     ? `<br><span class="km-admin-tip-project">企画 ${node.projects.map(escapeHtml).join('・')}</span>` : '')
                 + (node.hidden ? '<br><span class="km-admin-tip-hidden">イベント中は出さない</span>' : '')
                 // 地点ごとの表示の設定(段 7。地図エディタの「地図での見せ方」)
@@ -1635,10 +1636,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         /*
          * 企画の番号(2026-10-23。管理アプリで振る)。**イベント中だけ**(2026-12-06、段 33-6。利用者の指摘「イベントモードが終わっているのに、
-         * イベントのときに設定したノードに企画番号が表示されている」)。番号は地点に残るので、会期の外は出さない(地図編集では見分けに出す)。
+         * イベントのときに設定したノードに企画番号が表示されている」)。番号は地点に残るので、会期の外は出さない。
+         * 地図編集でも同じ(2026-12-19、利用者の指摘「イベント中ではないのに企画が出る」。イベントを選んで編集しているときは event が入る)。
          * 札と名前(projectDisplayFor)・アプリの NodeDetail.kt と同じ
          */
-        if ((graphData.event || window.isAdmin) && Array.isArray(node.projects) && node.projects.length > 0) {
+        if (graphData.event && Array.isArray(node.projects) && node.projects.length > 0) {
             rows += `<div class="km-detail-row"><span>企画</span><b>${node.projects.map(escapeHtml).join('・')}</b></div>`;
         }
         if (project && project.note) {
@@ -6766,7 +6768,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     /**
      * 候補にするもの。地点(人が行く所)・臨時の地点。名前のほかに別名(ポスターの見出し・説明・部屋番号・分類・企画の番号)も引く。
      * 読み・別名(readings。2026-10-30、振り返りのフェーズ 4 の 1。管理画面「読み・別名」)も別名に入れる。
-     * 企画の番号は numbers にも入れ、番号だけで打ったときに先頭へ出す(Main/search-rank.js)
+     * 企画の番号は numbers にも入れ、番号だけで打ったときに先頭へ出す(Main/search-rank.js)。**会期の間だけ**(2026-12-19)
      */
     function buildSearchItems() {
         const items = [];
@@ -6777,15 +6779,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!String(node.name || '').trim()) continue;
             const project = projectDisplayFor(id, node);
             const posters = postersByNode.get(id) || [];
+            const projectNumbers = graphData.event && Array.isArray(node.projects) ? node.projects : [];
             items.push({
                 kind: 'node',
                 id: id,
                 floor: String(node.floor),
                 name: project ? project.name : (node.alias || node.name),
                 extras: [node.name, node.alias, node.title, node.subtitle, node.type2, mapStyle.LABELS[node.type]]
-                    .concat(node.readings || [], node.projects || [], posters.map(p => p.title), posterSearchExtras(posters))
+                    .concat(node.readings || [], projectNumbers, posters.map(p => p.title), posterSearchExtras(posters))
                     .filter(Boolean),
-                numbers: node.projects || [],
+                numbers: projectNumbers,
                 type: String(node.type || 'room'),
                 routable: isRoutableNode(node),
                 poster: posters[0] || null,

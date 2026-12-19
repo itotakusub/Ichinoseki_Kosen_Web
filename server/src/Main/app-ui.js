@@ -164,7 +164,9 @@
         title.id = 'km-appui-search-title';
         box.appendChild(title);
         const field = el('label', 'km-appui-field');
-        field.appendChild(el('span', 'km-appui-field-label', '教室名・施設名・企画の番号'));
+        // 企画の番号で探せるのは会期の間だけ(2026-12-19)
+        const inEvent = Boolean(window.graphData && window.graphData.event);
+        field.appendChild(el('span', 'km-appui-field-label', inEvent ? '教室名・施設名・企画の番号' : '教室名・施設名'));
         const input = el('input', 'km-appui-input');
         input.type = 'search';
         input.autocomplete = 'off';

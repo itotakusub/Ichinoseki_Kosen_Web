@@ -244,5 +244,22 @@ console.log('\n== 扉・合成した出入口・入れない場所(段 33-5) =='
     check('印が無ければ今まで通り端まで描く', true, noFlag[noFlag.length - 1].length > 0);
 }
 
+console.log('== 線の長さ(2026-12-19): 1 未満の線も座標のまま数える(アプリの AutoRoute.kt と同じ) ==');
+{
+    const nodes = { P: { x: 0, y: 0, floor: '1', type: 'room', name: 'P' }, Q: { x: 30, y: 0, floor: '1', type: 'room', name: 'Q' } };
+    /*
+     * 上の道: 短い線(0.2)を 5 本はさむ。長さは 10 + 1 + 19 = 30。下の道: 途中で 1 だけ下がる 2 本の線(合わせて 31 くらい)。
+     * 1 未満を 1 と数えると上の道が 34 になり、下の道を選んでしまう
+     */
+    const points = [[0, 0], [10, 0], [10.2, 0], [10.4, 0], [10.6, 0], [10.8, 0], [11, 0], [30, 0], [15, 4]];
+    const lines = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [0, 8], [8, 7]].map((l) => l.concat([1]));
+    const links = { P: { at: [0, 0], via: [[null, null, 0]] }, Q: { at: [30, 0], via: [[null, null, 7]] } };
+    const g = autoRoute.buildRouteGraph(nodes, [], { 1: { v: 2, points, lines, links } });
+    const off = g.edges.filter((x) => Math.abs(x.distance - Math.hypot(g.nodes[x.source].x - g.nodes[x.target].x, g.nodes[x.source].y - g.nodes[x.target].y)) > 1e-9);
+    check('網の線の長さは、どれも座標どおり', [0, true], [off.length, g.edges.some((x) => x.distance > 0 && x.distance < 1)]);
+    const path = new Dijkstra(g.nodes, g.edges, {}).findRoute('P', 'Q');
+    check('短い線の多い道でも、本当に短い方を選ぶ', [true, false], [path.includes('auto:1:3'), path.includes('auto:1:8')]);
+}
+
 console.log(failures === 0 ? `\nすべて通過 (${count} 件)` : `\n${failures} 件の失敗 (${count} 件中)`);
 process.exitCode = failures === 0 ? 0 : 1;

@@ -1239,8 +1239,8 @@ function km_check_map_review_2(): void
         && str_contains($css, '.km-result-text { flex: 1 1 auto; min-width: 0;') && str_contains($css, '.km-sheet-body { overflow-x: hidden; }'));
     check_bool('#40・42・26: 階段・建物は 1 行にまとめて階を選ぶ・同じ名前と階の行は 1 つ', str_contains($app, 'function mergeGenreRows(results) {') && str_contains($app, "groupBy: 'transfer'")
         && str_contains($app, "groupBy: 'name'") && str_contains($app, "chips.className = 'km-category-floors';") && str_contains($app, '`same:${item.group}|${item.name}|${item.floor}`'));
-    check_bool('#4・21・22: 例の言葉は会期の外でも当たる・会期の外は番号のボタンを後ろへ・ボタンに読み上げの名前', str_contains($entry, "placeholder: '例: トイレ、食堂、図書館'")
-        && str_contains($entry, 'if (inEvent()) grid.appendChild(numberChoice);') && str_contains($entry, 'if (!inEvent()) grid.appendChild(numberChoice);') && str_contains($entry, "if (label) b.setAttribute('aria-label', label);"));
+    check_bool('#4・21・22: 例の言葉は会期の外でも当たる・番号のボタンは会期の間だけ(2026-12-19)・ボタンに読み上げの名前', str_contains($entry, "placeholder: '例: トイレ、食堂、図書館'")
+        && str_contains($entry, "if (inEvent()) grid.appendChild(button('km-entry-choice', 'pin', '企画の番号', ") && substr_count($entry, "finder('number')") === 1 && str_contains($entry, "if (label) b.setAttribute('aria-label', label);"));
     check_bool('#5: 文字で探すときの上限を広げる・トイレ/WC/お手洗い/restroom を同じ言葉とみなす', str_contains($entry, 'const KM_ENTRY_RESULT_LIMIT = 80;')
         && str_contains($rank, "['トイレ', 'WC', 'お手洗い', '便所', 'restroom', 'toilet', 'lavatory'],") && str_contains($rank, 'synonymsOf(queryWords[i]).forEach('));
     // 段 8-3 で、同じ名前を組にまとめて検索用の階の順(外は後ろ)で並べるように変えた(map-review-8)
@@ -14021,8 +14021,9 @@ function km_check_layout(): void
         && str_contains($adAppJs, "if (!door || String(door.floor) !== floor || !Array.isArray(door.line) || door.line.length !== 4) return;")
         && str_contains($adAppJs, "L.polyline(latlngs, { color, weight, opacity: 1, lineCap: 'butt', interactive: false, renderer: doorRenderer })")
         && str_contains($adStyleJs, "const DOOR = { color: '#8B4513', halo: '#FFFFFF', weight: 4, haloWeight: 7 };") && str_contains($adStyleJs, '        DOOR: DOOR,'));
-    check_bool('段 33-6: 地点の詳細の「企画」の行はイベント中だけ(地図編集では出す)。会期が終わった地点に番号を出さない(アプリは NodeDetail.kt)',
-        str_contains($adAppJs, "if ((graphData.event || window.isAdmin) && Array.isArray(node.projects) && node.projects.length > 0) {")
+    check_bool('段 33-6・54: 地点の詳細の「企画」の行と地図編集の札はイベント中だけ。会期が終わった地点に番号を出さない(アプリは NodeDetail.kt)',
+        str_contains($adAppJs, "if (graphData.event && Array.isArray(node.projects) && node.projects.length > 0) {")
+        && str_contains($adAppJs, "+ (graphData.event && Array.isArray(node.projects) && node.projects.length > 0\n")
         // ほかの 1 か所は一時地点の吹き出し(poiDetailHtml。一時地点はイベント中にしか出ない)
         && substr_count($adAppJs, '<span>企画</span>') === 2 && str_contains($adAppJs, "rows += `<div class=\"km-detail-row\"><span>企画</span><b>\${escapeHtml(shown.number)}</b></div>`;"));
     /*
@@ -15038,9 +15039,10 @@ function km_check_layout(): void
     $aliasAdmin = (string) file_get_contents(__DIR__ . '/../admin/search-aliases.php');
     check_bool('管理画面: CSRF・変えた行だけ保存・1 度に 150 行まで(max_input_vars)', str_contains($aliasAdmin, 'if (!km_csrf_verify()) {')
         && str_contains($aliasAdmin, "\$text === (string) (\$old[\$id] ?? '')") && str_contains($aliasAdmin, 'const KM_SEARCH_ALIAS_PAGE_ROWS = 150;') && str_contains($aliasAdmin, '<?= km_csrf_field() ?>'));
-    check_bool('公開の検索: 読み・ポスターの説明・番号を引く・当たらなければもしかして', str_contains($appJs, '.concat(node.readings || [], node.projects || [], posters.map(p => p.title), posterSearchExtras(posters))')
+    check_bool('公開の検索: 読み・ポスターの説明・番号を引く・当たらなければもしかして', str_contains($appJs, '.concat(node.readings || [], projectNumbers, posters.map(p => p.title), posterSearchExtras(posters))')
         // 段 41 から「もしかして」は kmEntryApi.suggest(Main/app-ui.js の窓と最初の画面)だけ
-        && str_contains($appJs, 'numbers: node.projects || [],') && str_contains($appJs, ': suggestCandidate(String(query).trim(), !!o.onlyRoutable, o.types);')
+        && str_contains($appJs, 'numbers: projectNumbers,') && str_contains($appJs, 'const projectNumbers = graphData.event && Array.isArray(node.projects) ? node.projects : [];')
+        && str_contains((string) file_get_contents(__DIR__ . '/../Main/app-ui.js'), "inEvent ? '教室名・施設名・企画の番号' : '教室名・施設名'") && str_contains($appJs, ': suggestCandidate(String(query).trim(), !!o.onlyRoutable, o.types);')
         && str_contains((string) file_get_contents(__DIR__ . '/../Main/entry.js'), "api.suggest(query, { types: conf.types"));
 
     km_check_heading('案内チャット: 会話・近い順(2026-10-30、振り返りのフェーズ 4 の 4。lib/guide-distance.php)');
