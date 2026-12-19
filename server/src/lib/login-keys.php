@@ -342,6 +342,23 @@ function km_login_key_revoke(PDO $pdo, int $id, ?int $now = null): bool
     return $stmt->rowCount() === 1;
 }
 
+/** 止めてあるキーを一覧から消す(段 53)。**止めていないキーは消さない**。消した名前を返す(消さなければ null) */
+function km_login_key_delete(PDO $pdo, int $id): ?string
+{
+    km_login_keys_ensure_tables($pdo);
+    $stmt = $pdo->prepare('SELECT name FROM km_login_keys WHERE id = ? AND revoked_at IS NOT NULL');
+    $stmt->execute([$id]);
+    $name = $stmt->fetchColumn();
+    if ($name === false) {
+        return null;
+    }
+    foreach (['km_login_key_tokens', 'km_login_key_nonces'] as $table) {
+        $pdo->prepare("DELETE FROM {$table} WHERE key_id = ?")->execute([$id]);
+    }
+    $pdo->prepare('DELETE FROM km_login_keys WHERE id = ? AND revoked_at IS NOT NULL')->execute([$id]);
+    return (string) $name;
+}
+
 /** 結び付けを外す(別の端末で入れ直せる)。出した札もすぐ通らなくなる */
 function km_login_key_unbind(PDO $pdo, int $id): bool
 {

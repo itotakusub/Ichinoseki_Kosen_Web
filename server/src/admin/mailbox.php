@@ -106,44 +106,14 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
             <!--begin::Row-->
             <div class="row">
-              <div class="col-md-3">
-                <div class="card mb-3">
-                  <div class="card-body p-0">
-                    <ul class="nav nav-pills flex-column">
-                      <li class="nav-item">
-                        <a href="./mailbox.php" class="nav-link active">
-                          <i class="bi bi-inbox me-1" aria-hidden="true"></i>
-                          <span data-i18n="page.mailbox.inbox">受信箱</span>
-                          <?php if ($unread > 0): ?>
-                            <span class="badge text-bg-primary float-end"><?= (int) $unread ?></span>
-                          <?php endif; ?>
-                        </a>
-                      </li>
-                      <?php
-                        // 「スター付き」「送信済み」「ゴミ箱」に相当する機能は無い。
-                        // 在るように見せない方針なので、無効のまま残して理由を注記する。
-                      ?>
-                      <li class="nav-item">
-                        <span class="nav-link disabled" data-i18n="page.mailbox.starred">スター付き</span>
-                      </li>
-                      <li class="nav-item">
-                        <span class="nav-link disabled" data-i18n="page.mailbox.sent">送信済み</span>
-                      </li>
-                      <li class="nav-item">
-                        <span class="nav-link disabled" data-i18n="page.mailbox.trash">ゴミ箱</span>
-                      </li>
-                    </ul>
-                  </div>
-                  <div class="card-footer fs-7 text-body-secondary" data-i18n="page.mailbox.foldersNote">
-                    受信箱以外は、対応する機能がまだ無いため無効にしています。
-                  </div>
-                </div>
-              </div>
-
-              <div class="col-md-9">
+              <?php // 受信箱だけ。「スター付き」「送信済み」「ゴミ箱」は機能が無いので置かない(段 53) ?>
+              <div class="col-12">
                 <div class="card">
                   <div class="card-header d-flex flex-wrap align-items-center gap-2">
                     <h3 class="card-title mb-0" data-i18n="page.mailbox.cardTitle">受信箱</h3>
+                    <?php if ($unread > 0): ?>
+                      <span class="badge text-bg-primary"><span data-i18n="page.mailbox.unread">未読</span> <?= (int) $unread ?></span>
+                    <?php endif; ?>
                     <?php // フォームは公開ページに一本化した(フェーズ17)。ここからは開くだけ ?>
                     <a href="/contact.php" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary ms-auto">
                       <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>

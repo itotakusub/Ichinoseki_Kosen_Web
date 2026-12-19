@@ -1278,9 +1278,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // 名前だけの建物は点が無いので、札の下の端を点の位置へ寄せる
                 offset: [0, textOnly ? 0 : labelOffsetY(type)],
                 interactive: true,
-                className: 'km-label km-label-' + type + (role ? ' km-label-' + role : '') + extraClass + (textOnly ? ' km-label-text-only' : ''),
+                className: 'km-label km-label-' + type + (role ? ' km-label-' + role : '') + extraClass + (textOnly ? ' km-label-text-only' : '')
+                    // 地図編集: 番号と座標は選んだ地点・乗せた地点だけ(段 53。styles.css の .km-admin-label)
+                    + (window.isAdmin && !window.kmAdminLabelPrefs?.all ? ' km-admin-label' + (type === 'road' ? ' km-admin-label-quiet' : '') : ''),
                 html: true,
             });
+        }
+        if (window.isAdmin) {
+            adminMarkers.set(id, marker);
+            marker.on('mouseover', () => setAdminTipOpen(marker, true));
+            marker.on('mouseout', () => setAdminTipOpen(marker, adminSelected.has(id)));
         }
 
         if (!window.isAdmin) {
@@ -1311,8 +1318,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 return;
             }
+            // 地図編集の「選択」: 押した地点の番号と座標を出す(指で使うときは乗せられないので。段 53)
+            if (window.isAdmin) {
+                L.DomEvent.stopPropagation(e);
+                window.kmAdminSelect([id]);
+                return;
+            }
             // 公開の地図: 左の引き出しに詳細(2026-10-23)
-            if (!window.isAdmin && window.KmSheet) {
+            if (window.KmSheet) {
                 L.DomEvent.stopPropagation(e);
                 openPlaceSheet({ nodeId: id });
             }
@@ -4316,11 +4329,66 @@ document.addEventListener('DOMContentLoaded', async () => {
         return poi && graphData.nodes[poi.anchorNodeId] ? poi.anchorNodeId : undefined;
     }
 
+    /*
+     * 地図編集の札(2026-12-19、段 53。調査の F013「全地点に番号と座標の札が出て、地図が見えない」)。
+     * 番号と座標は、選んだ地点と、マウスを乗せた地点だけに出す。全部に出すのは kmAdminLabelPrefs.all(admin/assets/js/map-editor.js)。
+     * 札の中身は初めから全部入れてあり、見せ方だけを替える(styles.css)。大きさが変わるので Leaflet に置き直させる
+     */
+    const adminMarkers = new Map();
+    let adminSelected = new Set();
+    function setAdminTipOpen(marker, open) {
+        const tooltip = marker.getTooltip();
+        const element = tooltip ? tooltip.getElement() : null;
+        if (!element || element.classList.contains('km-admin-label-open') === open) return;
+        element.classList.toggle('km-admin-label-open', open);
+        tooltip.update();
+    }
+    /*
+     * 重なる札は畳む(印は残るので、押す・乗せるで読める。拡大すると出てくる)。部屋と建物の名前を先に置く。
+     * 公開の地図の declutterLabels は札をずらすので使わない(編集では札の下の点を掴む)
+     */
+    const ADMIN_LABEL_ORDER = { facility: 0, room: 1, stairs: 2, entrance: 3 };
+    let adminThinFrame = 0;
+    function thinAdminLabels() {
+        const items = [];
+        adminMarkers.forEach((marker, id) => {
+            const element = marker.getTooltip() && marker.getTooltip().getElement();
+            if (!element || !element.isConnected || !element.classList.contains('km-admin-label')) return;
+            const type = (graphData.nodes[id] || {}).type;
+            if (type === 'road') return;
+            items.push({ element, rank: ADMIN_LABEL_ORDER[type] ?? 4, box: element.getBoundingClientRect() });
+        });
+        items.sort((a, b) => a.rank - b.rank);
+        const placed = [];
+        items.forEach(({ element, box }) => {
+            const hit = placed.some((p) => box.left < p.right && box.right > p.left && box.top < p.bottom && box.bottom > p.top);
+            element.classList.toggle('km-admin-label-quiet', hit);
+            if (!hit) placed.push(box);
+        });
+    }
+    function scheduleThinAdminLabels() {
+        window.cancelAnimationFrame(adminThinFrame);
+        adminThinFrame = window.requestAnimationFrame(thinAdminLabels);
+    }
+
+    /** 選んでいる地点を入れ替える(地図編集だけが呼ぶ) */
+    window.kmAdminSelect = function (ids) {
+        const before = adminSelected;
+        adminSelected = new Set(ids);
+        before.forEach((id) => {
+            if (!adminSelected.has(id) && adminMarkers.has(id)) setAdminTipOpen(adminMarkers.get(id), false);
+        });
+        adminSelected.forEach((id) => {
+            if (adminMarkers.has(id)) setAdminTipOpen(adminMarkers.get(id), true);
+        });
+    };
+
     window.renderGlobalLabels = function() {
         if (window.isAdmin) {
             // 編集直後で graphData が変わっている可能性があるため、作り直す
             buildFloorIndex();
             clearFloorMarkers();
+            adminMarkers.clear();
         }
 
         const groups = buildFloorMarkers(window.currentFloor);
@@ -4389,6 +4457,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (window.kmSyncRouteEntrances) window.kmSyncRouteEntrances();
         // 地図へ載せ直した印は作り直されるので、案内中の「濃く出す」印を付け直す(下の markRouteNodes)
         if (window.kmReapplyRouteMarks) window.kmReapplyRouteMarks();
+        // 描き直しても、選んでいる地点の札は開いたまま(段 53)
+        if (window.isAdmin) {
+            window.kmAdminSelect(Array.from(adminSelected));
+            scheduleThinAdminLabels();
+        }
     }
 
 

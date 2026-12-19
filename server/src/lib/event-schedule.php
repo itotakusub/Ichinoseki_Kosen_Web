@@ -185,6 +185,9 @@ function km_event_schedule_all(PDO $pdo): array
     return array_map('km_event_schedule_row', $rows);
 }
 
+/** 編集のフォームに出す値(同時の編集を見分ける。lib/edit-guard.php) */
+const KM_SCHEDULE_EDIT_KEYS = ['projectNo', 'title', 'organizer', 'description', 'startsAt', 'endsAt', 'audience', 'venueNodeId'];
+
 function km_event_schedule_find(PDO $pdo, int $id): ?array
 {
     km_event_schedule_ensure_table($pdo);

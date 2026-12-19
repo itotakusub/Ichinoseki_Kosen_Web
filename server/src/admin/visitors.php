@@ -108,8 +108,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <?php
               $tile = static function (string $key, string $icon, string $color, string $labelKey, string $label): void {
                   ?>
-                  <div class="col-12 col-sm-6 col-xl-2">
-                    <div class="info-box">
+                  <div class="col-6 col-lg-4 col-xl-3">
+                    <div class="info-box km-vs-tile">
                       <span class="info-box-icon text-bg-<?= km_e($color) ?> shadow-sm"><i class="bi <?= km_e($icon) ?>"></i></span>
                       <div class="info-box-content">
                         <span class="info-box-text" data-i18n="<?= km_e($labelKey) ?>"><?= km_e($label) ?></span>
@@ -160,7 +160,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <?php endif; ?>
                       </div>
                       <div class="card-body p-0 table-responsive">
-                        <table class="table table-sm table-hover mb-0">
+                        <table class="table table-sm table-hover mb-0" data-km-more="20" data-km-more-mobile="8">
                           <thead>
                             <tr>
                               <?php foreach ($columns as $i => [$colKey, $colText]): ?>

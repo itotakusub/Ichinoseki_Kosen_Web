@@ -40,6 +40,7 @@ $notice = [
     'updated' => '直しました。',
     'enabled' => '使えるようにしました。',
     'disabled' => '止めました。このサイトの埋め込みは、開き直すと出なくなります。',
+    'deleted' => '消しました。貼ってあった埋め込みは、もう戻せません(使うときは新しく登録して、貼り直してください)。',
     'shown' => '「地図に錠が掛かっていても出す」にしました。このサイトの埋め込みには、パスワードなしで地図が出ます。',
     'hidden' => '「地図に錠が掛かっていても出す」を外しました。地図に錠が掛かっている間は、このサイトの埋め込みにも出ません。',
 ][(string) ($_GET['saved'] ?? '')] ?? null;
@@ -88,6 +89,16 @@ try {
             km_admin_log_record('content', 'embed-site.show-locked', '#' . $id . ' ' . ($show ? '錠の間も出す' : '錠の間は出さない'));
             header('Location: ./embed-sites.php?saved=' . ($show ? 'shown' : 'hidden') . '#site-' . $id, true, 303);
             exit;
+        } elseif ($formAction === 'delete') {
+            // 止めてある札だけ(使えるものは先に「止める」。段 53)
+            $deletedLabel = km_embed_site_delete($pdo, $id);
+            if ($deletedLabel === null) {
+                $errors[] = '消せるのは、止めてあるサイトだけです。先に「止める」を押してください。';
+            } else {
+                km_admin_log_record('content', 'embed-site.delete', $deletedLabel . ' (#' . $id . ')');
+                header('Location: ./embed-sites.php?saved=deleted', true, 303);
+                exit;
+            }
         } elseif ($formAction === 'enable' || $formAction === 'disable') {
             km_embed_site_set_enabled($pdo, $id, $formAction === 'enable');
             km_admin_log_record('content', $formAction === 'enable' ? 'embed-site.enable' : 'embed-site.disable', '#' . $id);
@@ -246,6 +257,14 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <button type="submit" class="btn btn-outline-success btn-sm"<?= $KM_ADMIN_CAN_WRITE ? '' : ' disabled' ?>>使えるようにする</button>
                     <?php endif; ?>
                   </form>
+                  <?php if (!$site['enabled']): ?>
+                    <form method="post" action="./embed-sites.php" class="mt-2 mb-0" data-km-confirm="「<?= km_e($site['label']) ?>」を消しますか？ 札(貼ってあるコード)は二度と使えなくなります。戻せません。">
+                      <?= km_csrf_field() ?>
+                      <input type="hidden" name="form_action" value="delete">
+                      <input type="hidden" name="id" value="<?= (int) $site['id'] ?>">
+                      <button type="submit" class="btn btn-outline-danger btn-sm"<?= $KM_ADMIN_CAN_WRITE ? '' : ' disabled' ?>>消す</button>
+                    </form>
+                  <?php endif; ?>
                 </div>
               </div>
             <?php endforeach; ?>

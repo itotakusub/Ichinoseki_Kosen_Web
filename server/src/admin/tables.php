@@ -377,6 +377,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     class="form-control"
                     name="confirm_name"
                     id="km-table-delete-confirm"
+                    aria-label="削除するテーブル名"
                     autocomplete="off"
                     required
                   />

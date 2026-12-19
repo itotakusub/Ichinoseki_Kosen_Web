@@ -149,13 +149,16 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <input type="hidden" name="print" value="1">
               <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <button type="submit" class="btn btn-primary"><i class="bi bi-printer me-1" aria-hidden="true"></i>印刷用に並べる</button>
+                <span class="badge text-bg-primary" data-km-checked="#km-here-qr-list"></span>
+                <input type="search" class="form-control form-control-sm w-auto" data-km-filter="#km-here-qr-list" placeholder="名前で絞る" aria-label="名前で絞る">
                 <span class="text-body-secondary fs-7">出入口・階段・部屋・建物のうち、名前のある地点だけ並べています。</span>
               </div>
-              <div class="row">
+              <?php /* 階ごとに折りたたむ(段 53)。閉じても選んだ印は残る */ ?>
+              <div class="row" id="km-here-qr-list">
                 <?php foreach ($candidates as $floor => $list): ?>
                   <div class="col-12 col-md-6 col-xl-4">
-                    <div class="card mb-3">
-                      <div class="card-header"><h3 class="card-title mb-0"><?= km_e($floorLabels[$floor] ?? $floor) ?> <span class="text-body-secondary fs-7">(<?= count($list) ?>)</span></h3></div>
+                    <details class="card mb-3 km-fold" id="km-here-qr-<?= km_e((string) $floor) ?>">
+                      <summary class="card-header"><h3 class="card-title mb-0"><?= km_e($floorLabels[$floor] ?? $floor) ?> <span class="text-body-secondary fs-7">(<?= count($list) ?>)</span></h3> <span class="badge text-bg-primary" data-km-checked="#km-here-qr-<?= km_e((string) $floor) ?>"></span></summary>
                       <div class="card-body km-here-qr-list">
                         <?php foreach ($list as $node): ?>
                           <div class="form-check">
@@ -164,7 +167,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           </div>
                         <?php endforeach; ?>
                       </div>
-                    </div>
+                    </details>
                   </div>
                 <?php endforeach; ?>
               </div>

@@ -200,7 +200,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="card">
               <div class="card-header d-flex flex-wrap align-items-center gap-2">
                 <h3 class="card-title mb-0" data-i18n="page.projects.cardTitle">タスク一覧</h3>
-                <form method="get" class="d-flex align-items-center gap-1 ms-2">
+                <form method="get" class="d-flex flex-wrap align-items-center gap-1 ms-sm-2">
                   <label class="fs-7 text-body-secondary" for="km-task-topic-filter" data-i18n="page.projects.fieldTopic">分類</label>
                   <select class="form-select form-select-sm w-auto" id="km-task-topic-filter" name="topic">
                     <option value="" data-i18n="page.projects.topicAll">すべて</option>
@@ -218,7 +218,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php if ($tabFilter !== ''): ?>
                     <input type="hidden" name="tab" value="<?= km_e($tabFilter) ?>" />
                   <?php endif; ?>
-                  <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.projects.filter">絞り込む</button>
+                  <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap" data-i18n="page.projects.filter">絞り込む</button>
                 </form>
                 <div class="card-tools ms-auto">
                   <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#km-task-create">
@@ -259,7 +259,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </ul>
                 <?php endif; ?>
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" class="text-end">#</th>
@@ -283,7 +283,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <?php // 利用者が入れた自由文なので data-i18n は付けず、そのまま出す
                                 // (翻訳するのは状態ラベルだけ。timeline.php と同じ方針) ?>
                           <td class="text-end font-monospace text-body-secondary"><?= (int) $row['id'] ?></td>
-                          <td>
+                          <td class="km-card-wide">
                             <?php if ((string) $row['planRef'] !== ''): ?>
                               <span class="badge text-bg-light border font-monospace me-1"><?= km_e((string) $row['planRef']) ?></span>
                             <?php endif; ?>
@@ -318,6 +318,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <button
                               type="button"
                               class="btn btn-sm btn-outline-secondary km-task-edit"
+                              aria-label="「<?= km_e((string) $row['title']) ?>」を編集"
                               data-bs-toggle="modal"
                               data-bs-target="#km-task-edit"
                               data-km-task="<?= km_e((string) json_encode($row, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>"
@@ -331,7 +332,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <input type="hidden" name="back_sort" value="<?= km_e($sort) ?>" />
                               <input type="hidden" name="back_tab" value="<?= km_e($tabFilter) ?>" />
                               <input type="hidden" name="id" value="<?= (int) $row['id'] ?>" />
-                              <button type="submit" class="btn btn-sm btn-outline-danger">
+                              <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="「<?= km_e((string) $row['title']) ?>」を削除">
                                 <i class="bi bi-trash" aria-hidden="true"></i>
                               </button>
                             </form>
@@ -392,7 +393,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <label class="form-label" for="<?= km_e($id) ?>-status" data-i18n="page.projects.fieldStatus">状態</label>
                           <select class="form-select" id="<?= km_e($id) ?>-status" name="status">
                             <?php foreach ($statusLabel as $value => $label): ?>
-                              <option value="<?= km_e($value) ?>" data-i18n="page.projects.status.<?= km_e($value) ?>"><?= km_e($label) ?></option>
+                              <?php /* 足すときの初めは「未着手」(並びの先頭の「完了」にしない。段 53) */ ?>
+                              <option value="<?= km_e($value) ?>"<?= $action === 'create' && $value === 'todo' ? ' selected' : '' ?> data-i18n="page.projects.status.<?= km_e($value) ?>"><?= km_e($label) ?></option>
                             <?php endforeach; ?>
                           </select>
                         </div>

@@ -13,6 +13,12 @@ $entries = [];
 $dbError = null;
 try {
     $entries = km_admin_log_recent(km_db(), 100);
+    // 地点の長い番号を名前に(段 53)。引けなくても記録は出す
+    try {
+        $entries = km_admin_log_name_nodes(km_db(), $entries);
+    } catch (Throwable $exception) {
+        error_log('timeline.php node names: ' . $exception->getMessage());
+    }
 } catch (Throwable $exception) {
     error_log('timeline.php failed: ' . $exception->getMessage());
     $dbError = $exception->getMessage();

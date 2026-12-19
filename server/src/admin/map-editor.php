@@ -92,7 +92,8 @@ require __DIR__ . '/_inc/partials/head.php';
 ?>
     <!-- 地図の見た目は公開ページと共通のものを使う(ルート相対で読む) -->
     <link rel="stylesheet" href="/vendor-web/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="/Main/styles.css" />
+    <?php // 版(更新時刻)を付ける。付けないと、配備しても 30 日は古いものがブラウザに残る(段 53) ?>
+    <link rel="stylesheet" href="<?= km_e('/' . km_public_asset('Main/styles.css')) ?>" />
     <style<?= km_csp_nonce_attr() ?>>
       /* 管理画面のレイアウトの中に地図を収める。Main/styles.css は全画面前提なので、
          ここでカードの中に閉じ込める分だけ上書きする(Main/styles.css 自体は触らない)。 */
@@ -256,7 +257,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php /* 地点の札に出すもの(2026-10-23、利用者の指示「UUID と座標、先生の名前表示は ON-OFF で切り替え」)。
                              この画面の閲覧者の手元(localStorage)に覚える。map-editor.js が app.js の札を描き直す */ ?>
                     <hr class="my-2">
-                    <div class="fs-7 text-body-secondary mb-1" data-i18n="page.mapEditor.labelGroup">地点の札に出すもの</div>
+                    <div class="fs-7 text-body-secondary mb-1" data-i18n="page.mapEditor.labelGroup">選んだ地点の札に出すもの</div>
+                    <?php /* 番号と座標は、選んだ地点と、マウスを乗せた地点だけ(段 53)。前のように全部へ出す切り替え */ ?>
+                    <div class="form-check form-switch">
+                      <input class="form-check-input km-label-pref" type="checkbox" role="switch" id="km-label-pref-all" data-km-label-pref="all">
+                      <label class="form-check-label" for="km-label-pref-all" data-i18n="page.mapEditor.labelAll">番号と座標を全部の地点に出す</label>
+                    </div>
                     <div class="form-check form-switch">
                       <input class="form-check-input km-label-pref" type="checkbox" role="switch" id="km-label-pref-id" data-km-label-pref="id" checked>
                       <label class="form-check-label" for="km-label-pref-id" data-i18n="page.mapEditor.labelId">ID(UUID)</label>
@@ -333,6 +339,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる" data-i18n-attr="aria-label:common.close"></button>
               </div>
               <div class="modal-body">
+                <?php /* 保存できなかった理由と、ほかの人が先に直していたときの今の中身(段 53)。下の行(km-editor-status)は窓の裏で見えない */ ?>
+                <div class="alert alert-warning" id="km-node-alert" role="alert" hidden></div>
                 <input type="hidden" id="km-node-id" value="" />
                 <?php // 教職員の地点(docs/15 段 G)に割り当てるとき、ここから写す ?>
                 <div class="mb-3">
@@ -438,7 +446,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <input class="form-check-input" type="checkbox" id="km-node-skip-route">
                     <label class="form-check-label" for="km-node-skip-route">通路の点検を外す(わざと通路と結んでいない)</label>
                   </div>
-                  <input type="text" class="form-control form-control-sm mt-1" id="km-node-skip-reason" maxlength="120" placeholder="理由(点検の画面に出ます)">
+                  <input type="text" class="form-control form-control-sm mt-1" id="km-node-skip-reason" aria-label="点検を外す理由" maxlength="120" placeholder="理由(点検の画面に出ます)">
                   <div class="mt-2" id="km-node-entrances-box">
                     <label class="form-label form-label-sm mb-1" for="km-node-entrances">建物の出入口(行き先にしたとき案内する所)</label>
                     <select class="form-select form-select-sm" id="km-node-entrances" multiple size="4"></select>
@@ -486,11 +494,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <?php endif; ?>
         <?php /* アイコン(段 42)。app.js が臨時の地点・ストリートビューの点の絵に使う。**app.js より先に置く** */ ?>
         <script src="<?= km_e('/' . km_public_asset('Main/icons.js')) ?>" data-km-sprite="<?= km_e(km_icon_sprite()) ?>"></script>
-        <script src="/Main/dijkstra.js"></script>
+        <script src="<?= km_e('/' . km_public_asset('Main/dijkstra.js')) ?>"></script>
         <?php /* app.js が起動時に読む。**app.js より先に置く** */ ?>
-        <script src="/Main/map-style.js"></script>
+        <script src="<?= km_e('/' . km_public_asset('Main/map-style.js')) ?>"></script>
         <?php /* ストリートビューを見る(2026-11-07、段 6)。地点の窓の「360° 写真を見る」から開く */ ?>
-        <script src="/Main/panorama-viewer.js"></script>
-        <script src="/Main/app.js"></script>
+        <script src="<?= km_e('/' . km_public_asset('Main/panorama-viewer.js')) ?>"></script>
+        <script src="<?= km_e('/' . km_public_asset('Main/app.js')) ?>"></script>
         <script src="<?= km_e(km_asset('./assets/js/map-editor.js')) ?>"></script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

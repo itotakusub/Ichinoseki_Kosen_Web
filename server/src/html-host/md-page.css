@@ -87,6 +87,11 @@ body {
 
 /* スマホの幅(GitHub と同じ 767px で余白を詰める) */
 @media (max-width: 767px) {
+  /* 表は画面に押し込まず横に送る(段 53)。短い列が 1 字ずつ縦に折れないように、欄に最小の幅を付ける */
+  .markdown-body table th,
+  .markdown-body table td {
+    min-width: 6em;
+  }
   .km-md-page {
     padding: 16px 16px 32px;
   }

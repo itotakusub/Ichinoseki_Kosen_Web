@@ -314,8 +314,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <button type="submit" class="btn btn-secondary">絞る</button>
               <span class="text-body-secondary fs-7"><?= km_e($total . ' 件' . ($total > KM_SEARCH_ALIAS_PAGE_ROWS ? '(先頭の ' . KM_SEARCH_ALIAS_PAGE_ROWS . ' 件を出しています。絞ってください)' : '')) ?></span>
             </form>
-            <div class="card mb-3" id="km-alias-import">
-              <div class="card-header"><h3 class="card-title">CSV でまとめて(<?= km_e($kindLabels[$kind]) ?>)</h3></div>
+            <details class="card mb-3 km-fold" id="km-alias-import"<?= $importPlan !== null ? ' open' : '' ?>>
+              <summary class="card-header"><h3 class="card-title">CSV でまとめて(<?= km_e($kindLabels[$kind]) ?>)</h3></summary>
               <div class="card-body">
                 <p class="fs-7 text-body-secondary mb-2">
                   書き出した CSV の <code>readings</code>(読み・別名)・<code>english</code>(英語の名前)を表計算ソフトで埋めて上げます。
@@ -377,21 +377,34 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </div>
                 <?php endif; ?>
               </div>
-            </div>
+            </details>
             <form method="post" action="./search-aliases.php?<?= km_e(http_build_query(['kind' => $kind, 'filled' => $onlyFilled ? '1' : null])) ?>">
               <?= km_csrf_field() ?>
               <input type="hidden" name="kind" value="<?= km_e($kind) ?>">
               <input type="hidden" name="q" value="<?= km_e($query) ?>">
-              <div class="card mb-3">
+              <?php
+              /*
+               * 階ごとに折りたたむ(段 53)。**閉じていても欄はフォームで送られる**ので、値は消えない。
+               * 絞って少ないときは全部開く。多いときは先頭だけ開く
+               */
+              $rowGroups = [];
+              foreach ($rows as $row) {
+                  $rowGroups[$row['sort']][] = $row;
+              }
+              $openAll = count($rows) <= 30 || count($rowGroups) === 1;
+              ?>
+              <?php if ($rows === []): ?>
+                <p class="text-body-secondary">ありません。</p>
+              <?php endif; ?>
+              <?php foreach ($rowGroups as $groupKey => $groupRows): ?>
+              <details class="card mb-3 km-fold"<?= $openAll || array_key_first($rowGroups) === $groupKey ? ' open' : '' ?>>
+                <summary class="card-header"><h3 class="card-title"><?= km_e($groupKey === '' ? $kindLabels[$kind] : $floorText((string) $groupKey)) ?></h3> <span class="text-body-secondary fs-7">(<?= count($groupRows) ?> 件)</span></summary>
                 <div class="card-body p-0">
                   <div class="table-responsive">
-                  <table class="table table-sm align-middle mb-0">
+                  <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="40" data-km-more-mobile="12">
                     <thead><tr><th scope="col">名前</th><th scope="col">場所</th><th scope="col">読み・別名</th><th scope="col">英語の名前</th></tr></thead>
                     <tbody>
-                      <?php if ($rows === []): ?>
-                        <tr><td colspan="4" class="text-body-secondary">ありません。</td></tr>
-                      <?php endif; ?>
-                      <?php foreach ($rows as $row): ?>
+                      <?php foreach ($groupRows as $row): ?>
                         <?php $current = implode('、', $aliases[$kind][$row['id']] ?? []); ?>
                         <tr>
                           <td><label for="alias-<?= km_e($row['id']) ?>"><?= km_e($row['name']) ?></label></td>
@@ -411,7 +424,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </table>
                   </div>
                 </div>
-              </div>
+              </details>
+              <?php endforeach; ?>
               <button type="submit" class="btn btn-primary"<?= $rows === [] ? ' disabled' : '' ?>><i class="bi bi-save me-1" aria-hidden="true"></i>変えた行を保存</button>
             </form>
 

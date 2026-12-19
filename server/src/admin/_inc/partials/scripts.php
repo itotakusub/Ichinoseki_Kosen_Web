@@ -123,6 +123,8 @@ $isApp = ($KM_PAGE['layout'] ?? 'app') === 'app';
     <script src="<?= km_e(km_asset('./assets/js/services.js')) ?>"></script>
     <?php // お知らせを ✗ で閉じる(閉じたものはブラウザに覚える。2026-10-05) ?>
     <script src="<?= km_e(km_asset('./assets/js/km-notice.js')) ?>"></script>
+    <?php // 狭い画面の表と説明・長いページの折りたたみと絞り込み(段 53) ?>
+    <script src="<?= km_e(km_asset('./assets/js/km-layout.js')) ?>"></script>
     <?php // メニューの検索(Ctrl+K。段 37-5 の A2)。英語名を辞書から引くので ja.js・en.js・i18n.js の後 ?>
     <script src="<?= km_e(km_asset('./assets/js/menu-search.js')) ?>"></script>
     <?php endif; ?>

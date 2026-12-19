@@ -279,7 +279,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="form_action" value="replace">
                         <input type="hidden" name="floor_id" value="<?= km_e($editing['id']) ?>">
-                        <input class="form-control mb-2" type="file" name="image" accept="image/png,image/jpeg,image/gif,image/webp" required data-km-floor-file>
+                        <input class="form-control mb-2" type="file" name="image" accept="image/png,image/jpeg,image/gif,image/webp" required data-km-floor-file aria-label="新しい画像">
                         <div class="km-floor-compare mb-2">
                           <figure class="m-0">
                             <figcaption class="fs-7 text-body-secondary">いま</figcaption>
@@ -426,7 +426,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
                     <?= km_csrf_field() ?>
                     <input type="hidden" name="form_action" value="zip_upload">
-                    <input class="form-control km-w-24rem" type="file" name="zip" accept=".zip,application/zip" required>
+                    <input class="form-control km-w-24rem" type="file" name="zip" accept=".zip,application/zip" required aria-label="画像をまとめた zip">
                     <button type="submit" class="btn btn-primary">読み込む</button>
                   </form>
                 <?php else: ?>

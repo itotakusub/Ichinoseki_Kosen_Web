@@ -128,6 +128,9 @@ function km_faq_all(PDO $pdo, bool $publicOnly = false): array
     return $pdo->query($sql)->fetchAll();
 }
 
+/** 編集のフォームに出す値(同時の編集を見分ける。lib/edit-guard.php)。並び順は入れない */
+const KM_FAQ_EDIT_KEYS = ['question', 'answer', 'isPublic'];
+
 function km_faq_find(PDO $pdo, int $id): ?array
 {
     km_faq_ensure_table($pdo);

@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/legal.php';
 require_once dirname(__DIR__) . '/lib/legal-db.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
+require_once dirname(__DIR__) . '/lib/edit-guard.php';
 
 /*
  * 利用規約とプライバシーポリシーへ**章を足す**画面。
@@ -42,6 +43,11 @@ $KM_PAGE = [
 
 $errors = [];
 $notice = null;
+// 断ったときに、書きかけをフォームへ戻す(段 53。faq.php と同じ)
+$form = null;
+$kmEditConflict = null;
+$kmEditConflictLabels = ['heading' => ['page.legal.fieldHeading', '見出し'], 'body' => ['page.legal.fieldBody', '本文']];
+$kmEditConflictForm = 'km-legal-form';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
     // 副作用を起こす前に弾く
@@ -50,7 +56,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
     // 削除は同じフォームから来るので、専用キーで意図を表す(faq.php と同じ)
     $action = isset($_POST['do_delete']) ? 'delete' : (string) ($_POST['action'] ?? '');
     $id = (int) ($_POST['id'] ?? 0);
-    $document = (string) ($_POST['document'] ?? '');
+    // 編集中は文書の欄を押せなくしてあり(送られない)、隠し欄の方で来る
+    $document = (string) ($_POST['document'] ?? $_POST['document_kept'] ?? '');
     $heading = (string) ($_POST['heading'] ?? '');
     $body = (string) ($_POST['body'] ?? '');
     $isPublic = isset($_POST['is_public']);
@@ -65,7 +72,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
             exit;
         }
         if ($action === 'update') {
-            km_legal_db_update($pdo, $id, $heading, $body, $isPublic);
+            km_edit_save(
+                $pdo,
+                "legal_{$id}",
+                static fn (): ?array => km_legal_db_find($pdo, $id),
+                KM_LEGAL_EDIT_KEYS,
+                (string) ($_POST['base_hash'] ?? ''),
+                static fn () => km_legal_db_update($pdo, $id, $heading, $body, $isPublic)
+            );
             km_admin_log_record('content', 'legal.update', $heading);
             header('Location: ./legal.php?updated=1', true, 302);
             exit;
@@ -83,10 +97,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
             header('Location: ./legal.php?moved=1', true, 302);
             exit;
         }
+    } catch (KmEditConflict $conflict) {
+        $kmEditConflict = $conflict;
+        km_admin_log_record('content', 'legal.edit_conflict', "#{$id}");
     } catch (Throwable $exception) {
         error_log('legal.php ' . $action . ' failed: ' . $exception->getMessage());
         // 例外の文面をそのまま出さない(lib/user-error.php)。入力の検証だけはそのまま出る
         $errors[] = km_admin_error_message($exception, '保存できませんでした。');
+    }
+    if (in_array($action, ['create', 'update'], true)) {
+        $gone = $kmEditConflict !== null && $kmEditConflict->current === null;
+        $form = [
+            'action' => $gone ? 'create' : $action,
+            'id' => $gone ? '' : (string) $id,
+            'document' => $document,
+            'heading' => $heading,
+            'body' => $body,
+            'isPublic' => $isPublic,
+            'base' => $kmEditConflict?->current !== null
+                ? km_edit_hash($kmEditConflict->current, KM_LEGAL_EDIT_KEYS)
+                : (string) ($_POST['base_hash'] ?? ''),
+        ];
     }
 }
 
@@ -139,6 +170,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php foreach ($errors as $message): ?>
               <div class="alert alert-danger" role="alert"><?= km_e($message) ?></div>
             <?php endforeach; ?>
+
+            <?php require __DIR__ . '/_inc/partials/edit-conflict.php'; ?>
 
             <?php if ($notice !== null): ?>
               <div class="alert alert-success" role="alert" data-i18n="page.legal.<?= km_e($notice) ?>">保存しました。</div>
@@ -221,6 +254,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                       data-heading="<?= km_e((string) $row['heading']) ?>"
                                       data-body="<?= km_e((string) $row['body']) ?>"
                                       data-public="<?= (int) $row['isPublic'] ?>"
+                                      data-base="<?= km_e(km_edit_hash($row, KM_LEGAL_EDIT_KEYS)) ?>"
                                     >
                                       <i class="bi bi-pencil me-1" aria-hidden="true"></i>
                                       <span data-i18n="common.edit">編集</span>
@@ -262,17 +296,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="card-header">
                     <h3 class="card-title" id="km-legal-form-title" data-i18n="page.legal.addTitle">章を足す</h3>
                   </div>
-                  <form method="post" id="km-legal-form">
+                  <form method="post" id="km-legal-form" data-mode="<?= km_e($form['action'] ?? 'create') ?>">
                     <div class="card-body">
                       <?= km_csrf_field() ?>
-                      <input type="hidden" name="action" id="km-legal-action" value="create" />
-                      <input type="hidden" name="id" id="km-legal-id" value="" />
+                      <input type="hidden" name="action" id="km-legal-action" value="<?= km_e($form['action'] ?? 'create') ?>" />
+                      <input type="hidden" name="id" id="km-legal-id" value="<?= km_e($form['id'] ?? '') ?>" />
+                      <input type="hidden" name="base_hash" id="km-legal-base" value="<?= km_e($form['base'] ?? '') ?>" />
+                      <input type="hidden" name="document_kept" id="km-legal-document-kept" value="<?= km_e($form['document'] ?? '') ?>" />
 
                       <div class="mb-3">
                         <label class="form-label" for="km-legal-document" data-i18n="page.legal.fieldDocument">文書</label>
                         <select class="form-select" id="km-legal-document" name="document">
                           <?php foreach (KM_LEGAL_DOCUMENTS as $document): ?>
-                            <option value="<?= km_e($document) ?>"><?= km_e(KM_LEGAL_DOCUMENT_LABELS[$document]) ?></option>
+                            <option value="<?= km_e($document) ?>"<?= ($form['document'] ?? '') === $document ? ' selected' : '' ?>><?= km_e(KM_LEGAL_DOCUMENT_LABELS[$document]) ?></option>
                           <?php endforeach; ?>
                         </select>
                         <?php
@@ -288,18 +324,18 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <div class="mb-3">
                         <label class="form-label" for="km-legal-heading" data-i18n="page.legal.fieldHeading">見出し</label>
                         <input type="text" class="form-control" id="km-legal-heading" name="heading"
-                               maxlength="255" required />
+                               maxlength="255" required value="<?= km_e($form['heading'] ?? '') ?>" />
                       </div>
                       <div class="mb-3">
                         <label class="form-label" for="km-legal-body" data-i18n="page.legal.fieldBody">本文</label>
                         <textarea class="form-control" id="km-legal-body" name="body" rows="10"
-                                  maxlength="20000" required></textarea>
+                                  maxlength="20000" required><?= km_e($form['body'] ?? '') ?></textarea>
                         <div class="form-text" data-i18n="page.legal.bodyHint">
                           空行で段落が分かれます。**この形**で強調できます。
                         </div>
                       </div>
                       <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="km-legal-public" name="is_public" value="1" />
+                        <input class="form-check-input" type="checkbox" id="km-legal-public" name="is_public" value="1"<?= ($form['isPublic'] ?? false) ? ' checked' : '' ?> />
                         <label class="form-check-label" for="km-legal-public" data-i18n="page.legal.fieldPublic">
                           公開ページにも出す
                         </label>
@@ -338,6 +374,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
             const toCreate = () => {
               document.getElementById('km-legal-action').value = 'create';
               document.getElementById('km-legal-id').value = '';
+              document.getElementById('km-legal-base').value = '';
+              document.getElementById('km-legal-document-kept').value = '';
               document.getElementById('km-legal-heading').value = '';
               document.getElementById('km-legal-body').value = '';
               document.getElementById('km-legal-public').checked = false;
@@ -348,6 +386,15 @@ require __DIR__ . '/_inc/partials/page-header.php';
               del.classList.add('d-none');
             };
 
+            const showEdit = () => {
+              // 文書の付け替えはさせない(サーバー側でも受け付けない)
+              documentSelect.disabled = true;
+              title.dataset.i18n = 'page.legal.editTitle';
+              title.textContent = t('page.legal.editTitle', '章を編集');
+              cancel.classList.remove('d-none');
+              del.classList.remove('d-none');
+            };
+
             document.querySelectorAll('.km-legal-edit').forEach((button) => {
               button.addEventListener('click', () => {
                 document.getElementById('km-legal-action').value = 'update';
@@ -356,17 +403,16 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 document.getElementById('km-legal-body').value = button.dataset.body;
                 document.getElementById('km-legal-public').checked = button.dataset.public === '1';
                 documentSelect.value = button.dataset.document;
-                // 文書の付け替えはさせない(サーバー側でも受け付けない)
-                documentSelect.disabled = true;
-                title.dataset.i18n = 'page.legal.editTitle';
-                title.textContent = t('page.legal.editTitle', '章を編集');
-                cancel.classList.remove('d-none');
-                del.classList.remove('d-none');
+                document.getElementById('km-legal-base').value = button.dataset.base;
+                document.getElementById('km-legal-document-kept').value = button.dataset.document;
+                showEdit();
                 form.scrollIntoView({ behavior: 'smooth', block: 'center' });
               });
             });
 
             cancel.addEventListener('click', toCreate);
+            // 保存を断られて書きかけが残っているとき(段 53)
+            if (form.dataset.mode === 'update') showEdit();
             // 削除の確かめは削除ボタンの data-km-confirm(共通の受け手。_inc/partials/scripts.php。段 48)
           })();
         </script>

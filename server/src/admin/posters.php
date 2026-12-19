@@ -436,7 +436,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <label class="form-check-label" for="km-src-url" data-i18n="page.posters.srcUrl">URL から</label>
                       </div>
                       <div class="mt-2" data-km-src-panel="file">
-                        <input class="form-control" type="file" name="image_file" accept="image/png,image/jpeg,image/gif,image/webp" data-km-image-file>
+                        <input class="form-control" type="file" name="image_file" accept="image/png,image/jpeg,image/gif,image/webp" data-km-image-file aria-label="画像ファイル">
                       </div>
                       <div class="mt-2" data-km-src-panel="url">
                         <div class="input-group">

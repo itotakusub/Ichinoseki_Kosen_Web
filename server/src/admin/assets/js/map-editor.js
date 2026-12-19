@@ -133,7 +133,10 @@
       throw new Error(t('page.mapEditor.busy', '操作が多すぎます。少し待ってから試してください。'));
     }
     if (!res.ok || !body.success) {
-      throw new Error(body.error || t('page.mapEditor.saveError', '保存に失敗しました'));
+      const failure = new Error(body.error || t('page.mapEditor.saveError', '保存に失敗しました'));
+      // 409 のときは今の中身(node・display)も渡す(段 53。窓で見せる)
+      failure.body = body;
+      throw failure;
     }
     return body;
   };
@@ -409,6 +412,7 @@
     mode = next;
     selectedForEdge = [];
     selectedForAlign = [];
+    window.kmAdminSelect?.([]);
     window.builderMode = next === 'none' ? 'none' : next;
 
     document.querySelectorAll('.km-mode').forEach((b) => {
@@ -440,6 +444,10 @@
   window.handleMarkerClickForBuilder = async (id) => {
     const node = window.graphData?.nodes?.[id];
     if (!node) return;
+
+    // 選んだ地点の札に番号と座標を出す(段 53)。2 点・整列のモードは、選んでいる間ずっと
+    const picked = mode === 'edge' || mode === 'event-closure' ? selectedForEdge : mode === 'align' ? selectedForAlign : [];
+    window.kmAdminSelect?.([...picked, id]);
 
     try {
       if (mode === 'event-alias') {
@@ -515,6 +523,8 @@
         document.getElementById('km-node-occupant').value = node.occupantName ?? '';
         fillDisplayFields(id, node);
         showPanoramaButton(id, node);
+        rememberOpened(node);
+        showNodeAlert(null);
         nodeModal ??= new bootstrap.Modal(document.getElementById('km-node-modal'));
         nodeModal.show();
         return;
@@ -569,9 +579,22 @@
           setStatus(t('page.mapEditor.pickNodeFirst', '先に動かす地点をクリックしてください'), true);
           return;
         }
-        const body = await send({ action: 'node.move', id: movingNodeId, x, y });
-        window.graphData.nodes[movingNodeId] = body.node;
+        const moving = movingNodeId;
         movingNodeId = null;
+        const from = window.graphData.nodes[moving] ?? {};
+        let body;
+        try {
+          body = await send({ action: 'node.move', id: moving, x, y, base: { x: from.x, y: from.y } });
+        } catch (error) {
+          // ほかの人が先に動かしていた(段 53): 今の位置に描き直し、動かすかは選び直してもらう
+          if (error.body?.conflict && error.body.node) {
+            window.graphData.nodes[moving] = Object.assign({}, from, error.body.node);
+            redraw();
+            throw new Error(t('page.mapEditor.moveConflict', 'ほかの人が先に動かしていました。地図を今の位置に直したので、もう一度選んで動かしてください。'));
+          }
+          throw error;
+        }
+        window.graphData.nodes[moving] = Object.assign({}, from, body.node);
         redraw();
         setStatus(t('page.mapEditor.savedMove', '移動しました'));
         return;
@@ -650,27 +673,136 @@
         select.appendChild(option);
       });
   }
-  async function saveDisplayFields(id) {
-    const body = await send({
-      action: 'node.display',
-      id,
+  /** 見せ方の欄の今の値(送る形) */
+  function readDisplayFields() {
+    return {
       hidden: document.getElementById('km-node-hidden').checked,
       priority: Number(document.getElementById('km-node-priority').value),
       drawAsRoom: document.getElementById('km-node-draw-as-room').checked,
       skipRouteCheck: document.getElementById('km-node-skip-route').checked,
       skipReason: document.getElementById('km-node-skip-reason').value,
       entrances: Array.from(document.getElementById('km-node-entrances').selectedOptions).map((option) => option.value),
-    });
-    const node = window.graphData.nodes[id];
-    if (!node) return;
+    };
+  }
+
+  /*
+   * 2 人が同じ地点を直したとき(2026-12-19、段 53。lib/edit-guard.php)。
+   * 窓を開いたときの値を覚え、**直した組だけ**を、開いたときの値(base)と一緒に送る。
+   * 前は直していない組(見せ方など)も毎回送っていたので、ほかの人の直しを古い値で消していた
+   */
+  let opened = null;
+  const nameOf = (node) => ({ title: node.title ?? node.name ?? '', subtitle: node.subtitle ?? '', type: node.type ?? '' });
+  const displayOf = (node) => ({
+    hidden: !!node.displayHidden,
+    priority: node.priority ?? 2,
+    drawAsRoom: !!node.drawAsRoom,
+    skipRouteCheck: !!node.skipRouteCheck,
+    skipReason: node.skipReason ?? '',
+    // 在らなくなった出入口も含む(保存してある uuid のまま)
+    entrances: (node.entranceUuids || []).slice(),
+  });
+  const readNameFields = () => ({
+    title: document.getElementById('km-node-title').value,
+    subtitle: document.getElementById('km-node-subtitle').value,
+    type: document.getElementById('km-node-type').value,
+  });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function rememberOpened(node) {
+    opened = {
+      name: nameOf(node),
+      nameFields: readNameFields(),
+      occupant: node.occupantName ?? '',
+      display: displayOf(node),
+      displayFields: readDisplayFields(),
+    };
+  }
+
+  /** 窓の中の知らせ。lines は今の中身([見出し, 値])。message が null なら消す */
+  function showNodeAlert(message, lines = []) {
+    const box = document.getElementById('km-node-alert');
+    if (!box) return;
+    box.replaceChildren();
+    box.hidden = message === null;
+    if (message === null) return;
+    const head = document.createElement('div');
+    head.textContent = message;
+    box.appendChild(head);
+    if (lines.length > 0) {
+      const list = document.createElement('ul');
+      list.className = 'mb-1 mt-1';
+      lines.forEach(([label, value]) => {
+        const item = document.createElement('li');
+        item.textContent = `${label}: ${value === '' ? '—' : value}`;
+        list.appendChild(item);
+      });
+      box.appendChild(list);
+      const next = document.createElement('div');
+      next.textContent = t('page.mapEditor.conflictNext', '入力した内容は欄に残っています。もう一度「保存」を押すと、入力した内容に置き換わります。');
+      box.appendChild(next);
+    }
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** 保存を断られたとき。ほかの人が先に直していたなら今の中身を出し、次の保存の base を今の値にする */
+  function showSaveFailure(id, error) {
+    setStatus(error.message, true);
+    const current = error.body?.conflict ? error.body.node : null;
+    if (!current) {
+      showNodeAlert(error.message);
+      return;
+    }
+    const node = Object.assign(window.graphData.nodes[id] ?? {}, current);
+    const yes = t('page.mapEditor.yes', 'はい');
+    const no = t('page.mapEditor.no', 'いいえ');
+    const lines = [];
+    if (error.body.display) {
+      const d = error.body.display;
+      applyDisplay(node, d);
+      opened.display = displayOf(node);
+      // 次の保存で「直したか」は、開いたときではなく今の中身と比べる(開いたときの値へ戻す直しも送る)
+      opened.displayFields = displayOf(node);
+      lines.push([t('page.mapEditor.nowHidden', '今: 地図に出さない'), d.hidden ? yes : no]);
+      lines.push([t('page.mapEditor.nowPriority', '今: 表示の優先度'), { 1: t('page.mapEditor.high', '高'), 2: t('page.mapEditor.middle', '中'), 3: t('page.mapEditor.low', '低') }[d.priority] ?? '']);
+      lines.push([t('page.mapEditor.nowSkip', '今: 通路の点検を外す'), d.skipRouteCheck ? `${yes} ${d.skipReason}` : no]);
+      if (node.type === 'facility') {
+        lines.push([t('page.mapEditor.nowAsRoom', '今: 部屋の大きさで描く'), d.drawAsRoom ? yes : no]);
+        lines.push([t('page.mapEditor.nowEntrances', '今: 建物の出入口の数'), String(d.entrances.length)]);
+      }
+    } else {
+      opened.name = nameOf(node);
+      opened.nameFields = nameOf(node);
+      opened.occupant = node.occupantName ?? '';
+      lines.push([t('page.mapEditor.nowName', '今の名前'), opened.name.title]);
+      lines.push([t('page.mapEditor.nowSubtitle', '今の部屋番号など'), opened.name.subtitle]);
+      lines.push([t('page.mapEditor.nowType', '今の種類'), opened.name.type]);
+      const occupantField = document.getElementById('km-node-occupant');
+      if (occupantField && !occupantField.readOnly) {
+        lines.push([t('page.mapEditor.nowOccupant', '今の教職員氏名'), opened.occupant]);
+      }
+    }
+    redraw();
+    showNodeAlert(error.message, lines);
+  }
+
+  /** 保存した見せ方を手元の地点に写す */
+  function applyDisplay(node, d) {
     DISPLAY_KEYS.forEach((key) => { delete node[key]; });
-    const d = body.display;
     if (d.hidden) node.displayHidden = true;
     if (d.priority !== 2) node.priority = d.priority;
     if (d.drawAsRoom) node.drawAsRoom = true;
     if (d.skipRouteCheck) { node.skipRouteCheck = true; node.skipReason = d.skipReason; }
-    const entranceIds = Array.from(document.getElementById('km-node-entrances').selectedOptions).map((option) => option.value);
-    if (entranceIds.length > 0) node.entrances = entranceIds;
+    if (d.entrances.length > 0) node.entranceUuids = d.entrances.slice();
+  }
+
+  async function saveDisplayFields(id) {
+    const fields = readDisplayFields();
+    const body = await send({ action: 'node.display', id, ...fields, base: opened.display });
+    const node = window.graphData.nodes[id];
+    if (!node) return;
+    applyDisplay(node, body.display);
+    if (fields.entrances.length > 0) node.entrances = fields.entrances;
+    opened.display = displayOf(node);
+    opened.displayFields = fields;
   }
 
   // 編集の保存(モーダル)
@@ -682,12 +814,15 @@
       if (window.graphData.nodes[id] && key in window.graphData.nodes[id]) keptDisplay[key] = window.graphData.nodes[id][key];
     });
     try {
-      const body = await send({
-        action: 'node.update',
-        id,
-        title: document.getElementById('km-node-title').value,
-        subtitle: document.getElementById('km-node-subtitle').value,
-        type: document.getElementById('km-node-type').value,
+      const name = readNameFields();
+      const nameChanged = !same(name, opened.nameFields);
+      const typeChanged = name.type !== opened.nameFields.type;
+      if (nameChanged) {
+        const body = await send({
+          action: 'node.update',
+          id,
+          ...name,
+          base: opened.name,
         /*
          * **氏名はここでは送らない。**
          *
@@ -696,8 +831,11 @@
          * 直しただけで失われた)。Website が正本へ戻ったいまも、
          * 氏名は下の専用の呼び出しでだけ書く。
          */
-      });
-      window.graphData.nodes[id] = Object.assign(body.node, keptDisplay);
+        });
+        window.graphData.nodes[id] = Object.assign(body.node, keptDisplay);
+        opened.name = nameOf(body.node);
+        opened.nameFields = name;
+      }
 
       /*
        * 氏名は**別の操作**として送る。値が変わったときだけ。
@@ -705,25 +843,28 @@
        */
       const occupantField = document.getElementById('km-node-occupant');
       if (occupantField && !occupantField.readOnly) {
-        const before = body.node.occupantName ?? '';
-        if (occupantField.value !== before) {
+        if (occupantField.value !== opened.occupant) {
           const updated = await send({
             action: 'node.occupant',
             id,
             occupantName: occupantField.value,
+            base: { occupantName: opened.occupant },
           });
           window.graphData.nodes[id] = Object.assign(updated.node, keptDisplay);
+          opened.occupant = updated.node.occupantName ?? '';
         }
       }
 
-      // 地図での見せ方(段 7)。別の操作で送る
-      await saveDisplayFields(id);
+      // 地図での見せ方(段 7)。別の操作で送る。部屋の大きさと出入口は建物だけなので、種類を替えたときも送る
+      if (typeChanged || !same(readDisplayFields(), opened.displayFields)) {
+        await saveDisplayFields(id);
+      }
 
       nodeModal?.hide();
       redraw();
       setStatus(t('page.mapEditor.savedEdit', '保存しました'));
     } catch (error) {
-      setStatus(error.message, true);
+      showSaveFailure(id, error);
     }
   });
 
@@ -773,7 +914,8 @@
    * **読み込みは地図より先**(最初に描く札から効かせる)。壊れた値は既定に倒す
    */
   const LABEL_PREFS_KEY = 'km-editor-label-prefs';
-  const labelPrefs = { id: true, xy: true, names: true };
+  // all = 番号と座標を全部の地点に出す(段 53。既定は、選んだ地点と乗せた地点だけ)
+  const labelPrefs = { id: true, xy: true, names: true, all: false };
   try {
     const saved = JSON.parse(window.localStorage.getItem(LABEL_PREFS_KEY) || '{}');
     Object.keys(labelPrefs).forEach((key) => {

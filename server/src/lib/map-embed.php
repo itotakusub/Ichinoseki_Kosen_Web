@@ -485,6 +485,31 @@ function km_embed_site_set_enabled(PDO $pdo, int $id, bool $enabled): void
     $pdo->prepare('UPDATE km_embed_sites SET enabled = ?, updated_at = NOW() WHERE id = ?')->execute([$enabled ? 1 : 0, $id]);
 }
 
+/** 止めてある札を消す(戻せない)。**使える札は消さない**。消した名前を返す(消さなければ null) */
+function km_embed_site_delete(PDO $pdo, int $id): ?string
+{
+    km_embed_ensure_tables($pdo);
+    $pdo->beginTransaction();
+    try {
+        $statement = $pdo->prepare('SELECT label FROM km_embed_sites WHERE id = ? AND enabled = 0 FOR UPDATE');
+        $statement->execute([$id]);
+        $label = $statement->fetchColumn();
+        if ($label !== false) {
+            // 日ごとの回数と「錠の間も出す」も一緒に(持ち主の無い行を残さない)
+            foreach (['km_embed_views_daily', 'km_embed_site_options'] as $table) {
+                $pdo->prepare("DELETE FROM {$table} WHERE site_id = ?")->execute([$id]);
+            }
+            $pdo->prepare('DELETE FROM km_embed_sites WHERE id = ?')->execute([$id]);
+        }
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        throw $exception;
+    }
+
+    return $label === false ? null : (string) $label;
+}
+
 /** 地図に錠が掛かっていても、この札の埋め込みには出すか(管理画面のチェック) */
 function km_embed_site_set_show_when_locked(PDO $pdo, int $id, bool $show): void
 {

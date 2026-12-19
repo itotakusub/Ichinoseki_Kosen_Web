@@ -266,7 +266,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <?php else: ?>
                   <p class="mb-2"><strong>部屋にする建物 <?= count($outdoorRoomsPlan['targets']) ?></strong></p>
                   <div class="table-responsive">
-                    <table class="table table-sm table-striped align-middle mb-2">
+                    <table class="table table-sm table-striped align-middle mb-2" data-km-more="10" data-km-more-mobile="5">
                       <thead><tr><th>地点</th><th>注記</th></tr></thead>
                       <tbody>
                         <?php foreach ($outdoorRoomsPlan['targets'] as $target): ?>
@@ -403,16 +403,21 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
             </div>
 
+            <?php /* 種類ごとに折りたたみ、名前で絞れる(段 53)。見つかった数は閉じたままでも見出しで分かる */ ?>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+              <input type="search" class="form-control w-auto" data-km-filter="#km-map-check-lists" placeholder="名前・階・接続 ID で絞る" aria-label="名前・階・接続 ID で絞る">
+            </div>
+            <div id="km-map-check-lists">
             <?php foreach ($sections as [$title, $hint, $ids]): ?>
-              <div class="card mb-3">
-                <div class="card-header"><h3 class="card-title mb-0"><?= km_e($title) ?> <span class="text-body-secondary fs-7">(<?= count($ids) ?>)</span></h3></div>
+              <details class="card mb-3 km-fold">
+                <summary class="card-header"><h3 class="card-title mb-0"><?= km_e($title) ?></h3> <span class="badge <?= $ids === [] ? 'text-bg-success' : 'text-bg-warning' ?>"><?= count($ids) ?></span></summary>
                 <div class="card-body">
                   <p class="text-body-secondary fs-7"><?= km_e($hint) ?></p>
                   <?php if ($ids === []): ?>
                     <p class="mb-0 text-success"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>ありません</p>
                   <?php else: ?>
                     <div class="table-responsive">
-                      <table class="table table-sm align-middle mb-0">
+                      <table class="table table-sm align-middle mb-0 km-table-cards">
                         <thead><tr><th>階</th><th>種類</th><th>名前</th><th>接続 ID</th><th>英語</th><th></th></tr></thead>
                         <tbody>
                           <?php foreach ($ids as $id): $node = $nodes[$id]; ?>
@@ -430,19 +435,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     </div>
                   <?php endif; ?>
                 </div>
-              </div>
+              </details>
             <?php endforeach; ?>
 
             <?php // 点検を外した地点(段 7)。地図エディタの「通路の点検を外す」・地図に出さない・出入口から案内できる建物 ?>
-            <div class="card mb-3">
-              <div class="card-header"><h3 class="card-title mb-0">点検を外した地点 <span class="text-body-secondary fs-7">(<?= count($reach['skipped']) ?>)</span></h3></div>
+            <details class="card mb-3 km-fold">
+              <summary class="card-header"><h3 class="card-title mb-0">点検を外した地点</h3> <span class="badge text-bg-secondary"><?= count($reach['skipped']) ?></span></summary>
               <div class="card-body">
                 <p class="text-body-secondary fs-7">通路とつながっていないが、わざと(地図エディタの「通路の点検を外す」)・地図に出さない・建物で出入口から案内できる、のどれかで届かない地点の数から外したもの。</p>
                 <?php if ($reach['skipped'] === []): ?>
                   <p class="mb-0 text-body-secondary">ありません</p>
                 <?php else: ?>
                   <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0 km-table-cards">
                       <thead><tr><th>階</th><th>種類</th><th>名前</th><th>外したわけ</th><th></th></tr></thead>
                       <tbody>
                         <?php foreach ($sortByFloorName(array_keys($reach['skipped'])) as $id): $node = $nodes[$id]; ?>
@@ -459,10 +464,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </div>
                 <?php endif; ?>
               </div>
-            </div>
+            </details>
 
-            <div class="card mb-3">
-              <div class="card-header"><h3 class="card-title mb-0">名前と階が同じ地点 <span class="text-body-secondary fs-7">(<?= count($duplicates) ?> 組)</span></h3></div>
+            <details class="card mb-3 km-fold">
+              <summary class="card-header"><h3 class="card-title mb-0">名前と階が同じ地点</h3> <span class="badge <?= $duplicates === [] ? 'text-bg-success' : 'text-bg-warning' ?>"><?= count($duplicates) ?> 組</span></summary>
               <div class="card-body">
                 <p class="text-body-secondary fs-7">同じ階に同じ名前の地点が 2 つ以上あります(例「女WC 第二体育館」が 2 行)。本当に別の場所なら、名前に建物名や向きを足して見分けられるようにしてください(「出入り口」は建物名を入れる)。</p>
                 <?php if ($duplicates === []): ?>
@@ -470,14 +475,17 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <?php endif; ?>
                 <?php foreach ($duplicates as $group): ?>
                   <?php $first = $nodes[$group[0]]; ?>
+                  <div data-km-filter-item>
                   <p class="mb-1 fw-semibold"><?= km_e(($floorLabels[$first['floor']] ?? $first['floor']) . ' ・ ' . $first['name'] . '(' . count($group) . ')') ?></p>
                   <p class="mb-3">
                     <?php foreach ($group as $index => $id): ?>
                       <a class="btn btn-sm btn-outline-secondary me-1 mb-1" href="<?= km_e($editorLink($id)) ?>"><?= km_e((string) ($index + 1)) ?> を地図で開く</a>
                     <?php endforeach; ?>
                   </p>
+                  </div>
                 <?php endforeach; ?>
               </div>
+            </details>
             </div>
           </div>
         </div>

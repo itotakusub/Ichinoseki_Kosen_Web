@@ -74,6 +74,19 @@ function km_events_for_month(PDO $pdo, string $yearMonth): array
     return $byDay;
 }
 
+/** 編集のフォームに出す値(同時の編集を見分ける。lib/edit-guard.php) */
+const KM_EVENTS_EDIT_KEYS = ['date', 'label', 'badgeClass'];
+
+function km_events_find(PDO $pdo, int $id): ?array
+{
+    km_events_ensure_table($pdo);
+    $stmt = $pdo->prepare('SELECT id, event_date AS date, label, badge_class AS badgeClass FROM km_events WHERE id = ?');
+    $stmt->execute([$id]);
+    $row = $stmt->fetch();
+
+    return $row === false ? null : $row;
+}
+
 function km_events_create(PDO $pdo, string $date, string $label, string $badge): void
 {
     km_events_ensure_table($pdo);

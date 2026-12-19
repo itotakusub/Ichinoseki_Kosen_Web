@@ -7,16 +7,52 @@ require __DIR__ . '/_inc/guard.php';
 require_once dirname(__DIR__) . '/lib/logto-management.php';
 require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/profile.php';
+require_once dirname(__DIR__) . '/lib/admin-log.php';
+
+/*
+ * 利用者の停止と再開(2026-12-19、段 53)。書くのは Logto(正本)で、こちらの DB には何も持たない。
+ * CSRF はここで、書き込みの権限は guard.php がまとめて見る。自分と最後の管理者は止められない
+ */
+$suspendErrors = [];
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $suspendTarget = trim((string) ($_POST['user_id'] ?? ''));
+    $suspendTo = ($_POST['form_action'] ?? '') === 'suspend';
+    if (!km_csrf_verify()) {
+        $suspendErrors[] = 'セッションの有効期限が切れています。ページを再読み込みしてからやり直してください。';
+    } elseif (!in_array($_POST['form_action'] ?? '', ['suspend', 'resume'], true)) {
+        $suspendErrors[] = '操作の指定が不正です。';
+    } else {
+        try {
+            $refusal = $suspendTo
+                ? km_logto_suspend_refusal($suspendTarget, (string) ($KM_USER['sub'] ?? ''), km_logto_active_admin_ids())
+                : null;
+            if ($refusal !== null) {
+                $suspendErrors[] = $refusal;
+            } else {
+                km_logto_user_set_suspended($suspendTarget, $suspendTo);
+                // 名前は Logto から(画面から送られた値は、記録には使わない)。画面を開き直す URL には載せない
+                km_admin_log_record('auth', $suspendTo ? 'user.suspend' : 'user.resume', (km_logto_user_display_name($suspendTarget) ?? '名前なし') . ' (' . $suspendTarget . ')');
+                header('Location: ./users.php?' . ($suspendTo ? 'suspended=1' : 'resumed=1'), true, 303);
+                exit;
+            }
+        } catch (Throwable $exception) {
+            error_log('users.php suspend: ' . $exception->getMessage());
+            $suspendErrors[] = km_admin_error_message($exception, $suspendTo ? '停止できませんでした。' : '停止を解けませんでした。');
+        }
+    }
+}
 
 $search = trim((string) ($_GET['q'] ?? ''));
 
 $testNotice = isset($_GET['marked']) ? 'テスト用の印を付けました。そのアカウントで公開ページを開き直すと「テスト中」になります。'
     : (isset($_GET['unmarked']) ? 'テスト用の印を外しました。' : null);
+$suspendNotice = isset($_GET['suspended']) ? ['page.users.suspendedNotice', '停止しました。その人は新しくログインできず、管理画面やアカウントの画面も次の操作から使えなくなります(公開の地図は、ログインしていない人と同じ見え方になります)。']
+    : (isset($_GET['resumed']) ? ['page.users.resumedNotice', '停止を解きました。また今までどおりログインできます。'] : null);
 
 /*
- * ユーザーの正本は Logto なので、ここは読み取り専用の一覧にする。ローカル DB に
+ * ユーザーの正本は Logto なので、ここは Logto から読んだ一覧にする。ローカル DB に
  * ユーザー表を持つと正本が二重化して必ず食い違うため、意図的に作らない。
- * 追加・停止・ロール変更は Logto Console 側で行ってもらう。
+ * 停止と再開だけはここからでき(段 53。上)、追加・ロールの変更は Logto Console で行う。
  */
 $users = [];
 $logtoError = null;
@@ -83,14 +119,20 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php if ($testNotice !== null): ?>
               <div class="alert alert-success" role="alert"><?= km_e($testNotice) ?> <a href="./test-mode.php">テスト用アカウントの画面へ</a></div>
             <?php endif; ?>
+            <?php if ($suspendNotice !== null): ?>
+              <div class="alert alert-success" role="alert" data-i18n="<?= km_e($suspendNotice[0]) ?>"><?= km_e($suspendNotice[1]) ?></div>
+            <?php endif; ?>
+            <?php foreach ($suspendErrors as $suspendError): ?>
+              <div class="alert alert-danger" role="alert"><?= km_e($suspendError) ?></div>
+            <?php endforeach; ?>
             <!--begin::Notice-->
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div>
                 <strong data-i18n="page.users.sourceTitle">ユーザーの正本は Logto です</strong>
                 <div data-i18n="page.users.sourceText">
-                  この一覧は Logto Management API から取得した実データです。追加・停止・ロールの
-                  変更は Logto Console で行ってください(この画面からは変更できません)。
+                  この一覧は Logto から取得した実データです。停止と再開はここでできます(アカウントは消えません)。
+                  追加・ロールの変更は Logto Console で行ってください。
                 </div>
               </div>
             </div>
@@ -140,7 +182,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <!-- /.card-header -->
                   <div class="card-body p-0">
                     <div class="table-responsive">
-                      <table class="table table-hover align-middle mb-0">
+                      <table class="table table-hover align-middle mb-0 km-table-cards">
                         <thead>
                           <tr>
                             <th scope="col" data-i18n="page.users.colUser">ユーザー</th>
@@ -221,6 +263,16 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     <?= $isTest ? 'テスト用 ✓' : 'テスト用にする' ?>
                                   </button>
                                 </form>
+                                <?php if ($KM_ADMIN_CAN_WRITE && $user['id'] !== ($KM_USER['sub'] ?? null)): ?>
+                                  <form method="post" action="./users.php" class="d-inline"
+                                        <?php if (!$user['isSuspended']): ?>data-km-confirm="「<?= km_e($user['name']) ?>」を停止しますか？ ログインできなくなり、管理画面やアカウントの画面も使えなくなります(アカウントは消えず、いつでも再開できます)。" data-km-confirm-i18n="page.users.confirmSuspend" data-km-confirm-name="<?= km_e($user['name']) ?>"<?php endif; ?>>
+                                    <?= km_csrf_field() ?>
+                                    <input type="hidden" name="form_action" value="<?= $user['isSuspended'] ? 'resume' : 'suspend' ?>">
+                                    <input type="hidden" name="user_id" value="<?= km_e($user['id']) ?>">
+                                    <button type="submit" class="btn btn-sm <?= $user['isSuspended'] ? 'btn-success' : 'btn-outline-danger' ?>"
+                                            data-i18n="page.users.<?= $user['isSuspended'] ? 'resume' : 'suspend' ?>"><?= $user['isSuspended'] ? '再開する' : '停止する' ?></button>
+                                  </form>
+                                <?php endif; ?>
                                 <a
                                   href="<?= km_e(km_site_url('logto-admin', '/console/users/' . rawurlencode($user['id']))) ?>"
                                   class="btn btn-sm btn-outline-secondary"

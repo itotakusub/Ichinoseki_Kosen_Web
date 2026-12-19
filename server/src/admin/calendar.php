@@ -7,6 +7,7 @@ require __DIR__ . '/_inc/guard.php';
 require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/events.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
+require_once dirname(__DIR__) . '/lib/edit-guard.php';
 
 $KM_PAGE = [
     'nav' => 'calendar',
@@ -22,6 +23,11 @@ $KM_PAGE = [
 
 $errors = [];
 $notice = null;
+
+// 断ったときに、書きかけを窓へ戻す(段 53)
+$form = null;
+$kmEditConflict = null;
+$kmEditConflictLabels = ['date' => ['page.calendar.fieldDate', '日付'], 'label' => ['page.calendar.fieldLabel', '予定']];
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
     // 副作用を起こす前に弾く
@@ -46,7 +52,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
             exit;
         }
         if ($action === 'update') {
-            km_events_update($pdo, $id, $date, $label, $badge);
+            km_edit_save(
+                $pdo,
+                "event_{$id}",
+                static fn (): ?array => km_events_find($pdo, $id),
+                KM_EVENTS_EDIT_KEYS,
+                (string) ($_POST['base_hash'] ?? ''),
+                static fn () => km_events_update($pdo, $id, $date, $label, $badge)
+            );
             km_admin_log_record('content', 'event.update', $date . ' ' . $label);
             header('Location: ./calendar.php?ym=' . rawurlencode($backTo) . '&updated=1', true, 302);
             exit;
@@ -57,10 +70,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
             header('Location: ./calendar.php?ym=' . rawurlencode($backTo) . '&deleted=1', true, 302);
             exit;
         }
+    } catch (KmEditConflict $conflict) {
+        $kmEditConflict = $conflict;
+        km_admin_log_record('content', 'event.edit_conflict', "#{$id}");
     } catch (Throwable $exception) {
         error_log('calendar.php ' . $action . ' failed: ' . $exception->getMessage());
         // 例外の文面をそのまま出さない(lib/user-error.php)。入力の検証だけはそのまま出る
         $errors[] = km_admin_error_message($exception, '保存できませんでした。');
+    }
+    if (in_array($action, ['create', 'update'], true)) {
+        $gone = $kmEditConflict !== null && $kmEditConflict->current === null;
+        $form = [
+            'mode' => $gone ? 'create' : $action,
+            'id' => $id,
+            'date' => $date,
+            'label' => $label,
+            'badgeClass' => $badge,
+            'base' => $kmEditConflict?->current !== null
+                ? km_edit_hash($kmEditConflict->current, KM_EVENTS_EDIT_KEYS)
+                : (string) ($_POST['base_hash'] ?? ''),
+        ];
     }
 }
 
@@ -126,6 +155,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php foreach ($errors as $error): ?>
               <div class="alert alert-danger" role="alert"><?= km_e($error) ?></div>
             <?php endforeach; ?>
+            <?php require __DIR__ . '/_inc/partials/edit-conflict.php'; ?>
+            <?php if ($form !== null): ?>
+              <p><button type="button" class="btn btn-primary btn-sm" id="km-event-restore" data-km-event="<?= km_e((string) json_encode($form, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>" data-i18n="editGuard.reopen">入力した内容を開く</button></p>
+            <?php endif; ?>
             <?php if ($dbError !== null): ?>
               <div class="alert alert-warning" role="alert" data-i18n="page.calendar.dbError">
                 データベースに接続できないため、予定を表示できません。
@@ -143,11 +176,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <!--begin::Card-->
             <div class="card">
               <div class="card-header d-flex flex-wrap align-items-center gap-2">
-                <a href="?ym=<?= km_e($prevYm) ?>" class="btn btn-sm btn-outline-secondary">
+                <a href="?ym=<?= km_e($prevYm) ?>" class="btn btn-sm btn-outline-secondary" aria-label="前の月" data-i18n-attr="aria-label:page.calendar.prevMonth">
                   <i class="bi bi-chevron-left" aria-hidden="true"></i>
                 </a>
                 <h3 class="card-title mb-0"><?= km_e($firstOfMonth->format('Y') . ' / ' . $firstOfMonth->format('n')) ?></h3>
-                <a href="?ym=<?= km_e($nextYm) ?>" class="btn btn-sm btn-outline-secondary">
+                <a href="?ym=<?= km_e($nextYm) ?>" class="btn btn-sm btn-outline-secondary" aria-label="次の月" data-i18n-attr="aria-label:page.calendar.nextMonth">
                   <i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </a>
                 <a href="./calendar.php" class="btn btn-sm btn-outline-secondary" data-i18n="page.calendar.thisMonth">今月</a>
@@ -188,7 +221,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     class="badge <?= km_e((string) $event['badgeClass']) ?> d-block mt-1 text-wrap w-100 border-0 km-event-edit"
                                     data-bs-toggle="modal"
                                     data-bs-target="#km-event-edit"
-                                    data-km-event="<?= km_e((string) json_encode($event, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>"
+                                    data-km-event="<?= km_e((string) json_encode($event + ['base' => km_edit_hash($event, KM_EVENTS_EDIT_KEYS)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>"
                                   ><?= km_e((string) $event['label']) ?></button>
                                 <?php endforeach; ?>
                               <?php endif; ?>
@@ -222,6 +255,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <input type="hidden" name="ym" value="<?= km_e($yearMonth) ?>" />
                       <?php if ($action === 'update'): ?>
                         <input type="hidden" name="id" id="km-event-edit-id" value="" />
+                        <input type="hidden" name="base_hash" id="km-event-edit-base" value="" />
                       <?php endif; ?>
                       <div class="modal-header">
                         <h5 class="modal-title" data-i18n="<?= km_e($titleKey) ?>"><?= km_e($titleText) ?></h5>
@@ -268,17 +302,31 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <script<?= km_csp_nonce_attr() ?>>
           (() => {
             const editModal = document.getElementById('km-event-edit');
-            editModal?.addEventListener('show.bs.modal', (event) => {
-              let ev = {};
+            const readEvent = (element) => {
               try {
-                ev = JSON.parse(event.relatedTarget?.getAttribute('data-km-event') ?? '{}');
+                return JSON.parse(element?.getAttribute('data-km-event') ?? '{}');
               } catch {
-                ev = {};
+                return {};
               }
+            };
+            const fill = (prefix, ev) => {
+              document.getElementById(`${prefix}-date`).value = ev.date ?? '';
+              document.getElementById(`${prefix}-label`).value = ev.label ?? '';
+              document.getElementById(`${prefix}-badge`).value = ev.badgeClass ?? 'text-bg-info';
+            };
+            editModal?.addEventListener('show.bs.modal', (event) => {
+              const ev = readEvent(event.relatedTarget);
               document.getElementById('km-event-edit-id').value = ev.id ?? '';
-              document.getElementById('km-event-edit-date').value = ev.date ?? '';
-              document.getElementById('km-event-edit-label').value = ev.label ?? '';
-              document.getElementById('km-event-edit-badge').value = ev.badgeClass ?? 'text-bg-info';
+              document.getElementById('km-event-edit-base').value = ev.base ?? '';
+              fill('km-event-edit', ev);
+            });
+            // 保存を断られた書きかけ(段 53)。今の中身を読んでから、押して開く
+            const restore = document.getElementById('km-event-restore');
+            restore?.addEventListener('click', () => {
+              const ev = readEvent(restore);
+              const id = ev.mode === 'update' ? 'km-event-edit' : 'km-event-create';
+              if (id === 'km-event-create') fill(id, ev);
+              window.bootstrap.Modal.getOrCreateInstance(document.getElementById(id)).show(restore);
             });
             // 削除の確かめは削除ボタンの data-km-confirm(共通の受け手。_inc/partials/scripts.php。段 38-1)
           })();

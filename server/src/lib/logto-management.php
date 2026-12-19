@@ -750,6 +750,78 @@ function km_logto_user_snapshot(string $userId): array
     return $memory[$userId] = $snapshot;
 }
 
+/** 60 秒の控えを捨てる(停止・再開をすぐ効かせる。段 53) */
+function km_logto_user_snapshot_forget(string $userId): void
+{
+    $path = km_logto_private_cache_path('kosenmap-logto-user-' . hash('sha256', trim($userId)) . '.json');
+    if ($path !== null && is_file($path)) {
+        @unlink($path);
+    }
+}
+
+/**
+ * 管理者のロールを持ち、停止されていない利用者の id。**読めなければ例外**(数えられないときに「最後の 1 人」を止めさせない)。
+ *
+ * @return list<string>
+ */
+function km_logto_active_admin_ids(string $roleName = 'kosenmap-admin'): array
+{
+    $roleId = null;
+    foreach (km_logto_management_get('roles', ['page' => 1, 'page_size' => 100]) as $role) {
+        if (is_array($role) && ($role['name'] ?? '') === $roleName) {
+            $roleId = (string) ($role['id'] ?? '');
+        }
+    }
+    if ($roleId === null || $roleId === '') {
+        throw new RuntimeException("Logto にロール {$roleName} が見つかりません。");
+    }
+    $ids = [];
+    foreach (km_logto_management_get('roles/' . rawurlencode($roleId) . '/users', ['page' => 1, 'page_size' => 100]) as $user) {
+        if (is_array($user) && isset($user['id']) && ($user['isSuspended'] ?? false) !== true) {
+            $ids[] = (string) $user['id'];
+        }
+    }
+
+    return $ids;
+}
+
+/**
+ * その人を止めてよいか(2026-12-19、段 53)。**純粋関数**。止めてはいけない理由の文か、null(よい)。
+ *
+ * @param list<string> $activeAdminIds 停止されていない管理者の id
+ */
+function km_logto_suspend_refusal(string $targetId, string $selfId, array $activeAdminIds): ?string
+{
+    if ($targetId === '' || $selfId === '') {
+        return '利用者の指定が不正です。';
+    }
+    if ($targetId === $selfId) {
+        return '自分のアカウントは止められません(この画面に入れなくなります)。';
+    }
+    if (in_array($targetId, $activeAdminIds, true) && array_values(array_diff($activeAdminIds, [$targetId])) === []) {
+        return '最後の管理者は止められません。先に、ほかの人を管理者にしてください。';
+    }
+
+    return null;
+}
+
+/**
+ * 利用者を止める・停止を解く(`PATCH /api/users/{id}/is-suspended`)。**止めてよいかは呼ぶ側が先に確かめる。**
+ * アカウントの中身は消えない。止めると新しくログインできなくなり、こちらの画面と口は控えを捨てたので次の操作から断る
+ */
+function km_logto_user_set_suspended(string $userId, bool $suspended): void
+{
+    if (preg_match('/^[0-9A-Za-z_-]{1,64}$/', $userId) !== 1) {
+        throw new InvalidArgumentException('利用者の指定が不正です。');
+    }
+    $result = km_logto_management_patch('users/' . $userId . '/is-suspended', ['isSuspended' => $suspended]);
+    km_logto_user_snapshot_forget($userId);
+    // **変わったことを応答で確かめる。** 200 でも変わっていなければ、止めたと言わない
+    if (($result['isSuspended'] ?? null) !== $suspended) {
+        throw new RuntimeException('Logto の応答で、停止の状態が変わったことを確かめられませんでした。');
+    }
+}
+
 /**
  * 停止されているか。**判定できないときは true**(fail closed)。
  * 呼ぶ側は例外を捕まえて拒否すること。

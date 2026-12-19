@@ -84,13 +84,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <label class="btn btn-outline-success mb-0" for="km-auto-paths-paint">
                 <i class="bi bi-palette me-1" aria-hidden="true"></i>色分けの画像を選ぶ
               </label>
-              <input type="file" class="d-none" id="km-auto-paths-paint" accept="image/png" multiple>
+              <input type="file" class="d-none" id="km-auto-paths-paint" aria-label="色分けの画像" accept="image/png" multiple>
               <button type="button" class="btn btn-outline-secondary" id="km-auto-paths-paint-clear" disabled>画像を外す</button>
               <span class="text-body-secondary fs-7" id="km-auto-paths-status" role="status">読み込み中…</span>
             </div>
             <div class="card mb-4">
               <div class="card-body p-0 table-responsive">
-                <table class="table table-sm table-hover align-middle mb-0">
+                <table class="table table-sm table-hover align-middle mb-0 km-table-cards" data-km-more="40" data-km-more-mobile="6">
                   <thead>
                     <tr>
                       <th>階</th>
@@ -152,7 +152,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   接続 ID が同じ外へ出る扉どうしが、経路の乗り継ぎ(1F と外、別棟と外)になります。名前・英語の名前・接続 ID は、作り直しても近い扉に引き継がれます。
                 </p>
                 <div class="table-responsive">
-                  <table class="table table-sm align-middle mb-0">
+                  <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="40" data-km-more-mobile="8">
                     <thead>
                       <tr><th>種類</th><th>位置</th><th>名前</th><th>英語の名前</th><th>接続 ID</th><th>元</th></tr>
                     </thead>
@@ -163,7 +163,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <h3 class="fs-6 mt-3">乗り継ぎの組の案</h3>
                   <p class="fs-7 text-body-secondary mb-2" id="km-auto-paths-pair-note"></p>
                   <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-2">
+                    <table class="table table-sm align-middle mb-2 km-table-cards">
                       <thead>
                         <tr><th>採る</th><th>階の扉</th><th>外の扉</th><th>決め方</th><th>ずれ</th></tr>
                       </thead>

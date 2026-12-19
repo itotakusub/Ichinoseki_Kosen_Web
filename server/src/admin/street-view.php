@@ -326,7 +326,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <input type="hidden" name="floor_id" value="<?= km_e($point['floor']) ?>">
                             <div>
                               <label class="form-label fs-7 mb-0">360° 写真(JPEG / WebP・<?= KM_PANORAMA_MAX_LABEL ?> まで・横:縦 = 2:1)</label>
-                              <input class="form-control form-control-sm" type="file" name="photo" accept="image/jpeg,image/webp" required>
+                              <input class="form-control form-control-sm" type="file" name="photo" accept="image/jpeg,image/webp" required aria-label="360° の写真">
                             </div>
                             <div>
                               <label class="form-label fs-7 mb-0">向き(度・任意)</label>

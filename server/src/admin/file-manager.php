@@ -177,7 +177,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <form method="post" enctype="multipart/form-data" class="card-tools ms-auto d-flex flex-wrap gap-2 align-items-center">
                   <?= km_csrf_field() ?>
                   <input type="hidden" name="action" value="upload" />
-                  <input type="file" name="file" class="form-control form-control-sm km-w-16" required />
+                  <input type="file" name="file" class="form-control form-control-sm km-w-16" required aria-label="アップロードするファイル" data-i18n-attr="aria-label:page.fileManager.fileField" />
                   <button type="submit" class="btn btn-sm btn-primary">
                     <i class="bi bi-upload me-1" aria-hidden="true"></i>
                     <span data-i18n="page.fileManager.upload">アップロード</span>

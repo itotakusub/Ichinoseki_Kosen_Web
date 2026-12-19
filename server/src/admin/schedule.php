@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/event-schedule.php';
 require_once dirname(__DIR__) . '/lib/posters.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
+require_once dirname(__DIR__) . '/lib/edit-guard.php';
 
 /**
  * スケジュール(2026-10-23、利用者の指示「Website 側でスケジュール表を作成。それを元に、どのノードで何が開催されているか表記。
@@ -27,6 +28,19 @@ $projectPois = [];
 $nodeNames = [];
 $editing = null;
 $form = null;
+// ほかの人が先に直していたとき(段 53)。書きかけは $form に残る
+$kmEditConflict = null;
+$kmEditConflictLabels = [
+    'title' => ['page.schedule.title_', '催しの名前'],
+    'projectNo' => ['page.schedule.projectNo', '企画の番号(場所)'],
+    'organizer' => ['page.schedule.organizer', '団体(任意)'],
+    'startsAt' => ['page.schedule.start', '始まり'],
+    'endsAt' => ['page.schedule.end', '終わり(任意)'],
+    'description' => ['page.posters.description', '説明(任意)'],
+    'venueName' => ['page.schedule.venue', '会場(任意)'],
+    'audienceName' => ['page.schedule.audience', '見せる相手'],
+];
+$kmEditConflictForm = 'schedule-form';
 
 $editId = isset($_GET['edit']) && is_string($_GET['edit']) && ctype_digit($_GET['edit']) ? (int) $_GET['edit'] : null;
 /** 取り込みの確かめ(km_event_schedule_csv_parse の結果)。確かめの画面に出し、セッションに置いて「取り込む」で入れる */
@@ -125,10 +139,28 @@ try {
                 if ($errors !== []) {
                     throw new InvalidArgumentException(array_pop($errors));
                 }
-                $savedId = km_event_schedule_save($pdo, $targetId, km_event_schedule_validate($form));
+                $fields = km_event_schedule_validate($form);
+                $savedId = $targetId === null
+                    ? km_event_schedule_save($pdo, null, $fields)
+                    : km_edit_save(
+                        $pdo,
+                        "schedule_{$targetId}",
+                        static fn (): ?array => km_event_schedule_find($pdo, $targetId),
+                        KM_SCHEDULE_EDIT_KEYS,
+                        (string) ($_POST['base_hash'] ?? ''),
+                        static fn (): int => km_event_schedule_save($pdo, $targetId, $fields)
+                    );
                 km_admin_log_record('content', $targetId === null ? 'schedule.create' : 'schedule.update', trim($form['title']));
                 header('Location: ./schedule.php?saved=' . ($targetId === null ? 'created' : 'updated') . '#schedule-' . $savedId, true, 303);
                 exit;
+            } catch (KmEditConflict $conflict) {
+                // 会場と見せる相手は、人が読む名前にして出す。消されていたときは $editing が null になり「足す」に変わる
+                $kmEditConflict = new KmEditConflict($conflict->current === null ? null : $conflict->current + [
+                    'venueName' => $venueNames[(string) ($conflict->current['venueNodeId'] ?? '')] ?? '',
+                    'audienceName' => KM_SCHEDULE_AUDIENCES[$conflict->current['audience']] ?? '',
+                ]);
+                $editId = $targetId;
+                km_admin_log_record('content', 'schedule.edit_conflict', "#{$targetId}");
             } catch (InvalidArgumentException $exception) {
                 $errors[] = $exception->getMessage();
                 $editId = $targetId;
@@ -227,6 +259,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="alert alert-danger" role="alert"><?= km_e($dbError) ?></div>
             <?php endif; ?>
 
+            <?php require __DIR__ . '/_inc/partials/edit-conflict.php'; ?>
+
             <div class="row g-4">
               <div class="col-xl-8">
                 <div class="card mb-4" id="schedule-list">
@@ -241,8 +275,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php if ($rows === []): ?>
                       <p class="mb-0" data-i18n="page.schedule.empty">まだありません。右の欄から足してください。</p>
                     <?php else: ?>
+                      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <input type="search" class="form-control form-control-sm w-auto" data-km-filter="#schedule-table" placeholder="催し・番号・場所で絞る" aria-label="催し・番号・場所で絞る" data-i18n-attr="placeholder:page.schedule.filter;aria-label:page.schedule.filter">
+                      </div>
+                      <div id="schedule-table">
                       <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
+                        <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="20" data-km-more-mobile="10">
                           <thead><tr><th data-i18n="page.schedule.colTime">日時</th><th data-i18n="page.schedule.colProject">企画</th><th data-i18n="page.schedule.colTitle">催し</th><th data-i18n="page.schedule.colPlace">場所</th><th data-i18n="page.schedule.colPublic">一般</th><th></th></tr></thead>
                           <?php /* 場所: 会場(選んだ地点)を先に、企画の番号の地点を後に。「一般」はスタッフだけのとき札を添える */ ?>
                           <tbody>
@@ -251,11 +289,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <tr id="schedule-<?= (int) $row['id'] ?>"<?= $editing !== null && $editing['id'] === $row['id'] ? ' class="table-active"' : '' ?>>
                                 <td class="fs-7 text-nowrap"><?= km_e($formatTime($row['startsAt'], $row['endsAt'])) ?></td>
                                 <td><?= $row['projectNo'] !== null ? '<span class="badge text-bg-info">' . km_e($row['projectNo']) . '</span>' : '—' ?></td>
-                                <td>
+                                <td class="km-card-wide">
                                   <div class="fw-semibold"><?= km_e($row['title']) ?></div>
                                   <?php if ($row['organizer'] !== ''): ?><div class="fs-7 text-body-secondary"><?= km_e($row['organizer']) ?></div><?php endif; ?>
                                 </td>
-                                <td class="fs-7">
+                                <td class="fs-7 km-card-wide">
                                   <?php if ($row['venueNodeId'] !== null): ?>
                                     <div><span class="badge text-bg-secondary" data-i18n="page.schedule.venueBadge">会場</span> <?= km_e($nodeNames[$row['venueNodeId']] ?? 'この地点は地図にありません') ?></div>
                                   <?php endif; ?>
@@ -295,6 +333,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           </tbody>
                         </table>
                       </div>
+                      </div>
                     <?php endif; ?>
                   </div>
                 </div>
@@ -312,13 +351,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <p class="mb-0" data-i18n="page.schedule.numbersEmpty">まだありません。管理アプリの地点の編集で「企画の番号」を入れ、地図を取り込んでください。</p>
                     <?php else: ?>
                       <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
+                        <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="15" data-km-more-mobile="8">
                           <thead><tr><th data-i18n="page.schedule.colNumber">番号</th><th data-i18n="page.schedule.colNode">地点</th><th data-i18n="page.schedule.listTitle">スケジュール</th></tr></thead>
                           <tbody>
                             <?php foreach ($allNumbers as $number): ?>
                               <tr>
                                 <td><span class="badge text-bg-info"><?= km_e((string) $number) ?></span></td>
-                                <td class="fs-7"><?= km_e($placeLabel((string) $number)) ?></td>
+                                <td class="fs-7 km-card-wide"><?= km_e($placeLabel((string) $number)) ?></td>
                                 <td><?= (int) ($scheduleCount[(string) $number] ?? 0) ?> <span data-i18n="page.schedule.items">件</span></td>
                               </tr>
                             <?php endforeach; ?>
@@ -344,6 +383,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <input type="hidden" name="form_action" value="save">
                         <?php if ($editing !== null): ?>
                           <input type="hidden" name="id" value="<?= (int) $editing['id'] ?>">
+                          <?php /* 開いたときの中身の印(段 53)。入力の誤りで断ったあとは、初めに開いたときの印のまま */ ?>
+                          <input type="hidden" name="base_hash" value="<?= km_e($form !== null && $kmEditConflict === null ? (string) ($_POST['base_hash'] ?? '') : km_edit_hash($editing, KM_SCHEDULE_EDIT_KEYS)) ?>">
                         <?php endif; ?>
                         <div class="mb-3">
                           <label class="form-label" for="km-schedule-title" data-i18n="page.schedule.title_">催しの名前</label>

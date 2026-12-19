@@ -66,6 +66,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
                 km_admin_log_record('auth', 'login_key.revoke', '#' . $id);
                 header('Location: ./login-keys.php?done=revoke', true, 302);
                 exit;
+            case 'delete':
+                // 止めてあるキーだけ(段 53)
+                $deletedName = km_login_key_delete($pdo, $id);
+                if ($deletedName === null) {
+                    throw new KmLoginKeyError('消せるのは、止めたキーだけです。', 409);
+                }
+                km_admin_log_record('auth', 'login_key.delete', '#' . $id . ' ' . $deletedName);
+                header('Location: ./login-keys.php?done=delete', true, 302);
+                exit;
             case 'approve':
                 // 指紋・顔の無い端末の結び付けを承認する(11-28 の 2 回目)
                 if (!km_login_key_approve($pdo, $id)) {
@@ -94,6 +103,7 @@ $doneText = [
     'enable' => 'API キーでのログインを ON にしました。',
     'disable' => 'API キーでのログインを OFF にしました。出した札も通らなくなります。',
     'revoke' => 'キーを止めました。出した札もすぐ通らなくなります。',
+    'delete' => '一覧から消しました。',
     'unbind' => '結び付けを外しました。別の端末で同じキーを入れ直せます。',
     'approve' => '承認しました。その端末で「API キーでログイン」を押すと入れます(そのあとは指紋・顔なしで入れます)。',
 ];
@@ -255,6 +265,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     <input type="hidden" name="action" value="revoke">
                                     <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">止める</button>
+                                  </form>
+                                <?php else: ?>
+                                  <form method="post" class="d-inline km-login-key-form" data-km-confirm="止めたキー「<?= km_e($row['name']) ?>」を一覧から消しますか?(戻せません)">
+                                    <?= km_csrf_field() ?>
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">消す</button>
                                   </form>
                                 <?php endif; ?>
                               </td>

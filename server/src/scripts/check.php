@@ -196,7 +196,7 @@ function km_check_stage41(): void
     check_bool('km_icon: 飾りとして出す(読み上げない)・版つき・名前の外の字は落とす', preg_match('~^<svg class="km-icon" aria-hidden="true" focusable="false"><use href="/Main/icons\.svg\?v=\d+#i-place"></use></svg>$~', km_icon('place')) === 1
         && str_contains(km_icon('pla"ce<'), '#i-place"'));
     $iconSpriteTag = [];
-    foreach (['index.php' => 'Main/i18n.js', 'camera.php' => '/Main/i18n.js', 'html.php' => 'Main/html-host.js', 'admin/map-editor.php' => '/Main/app.js'] as $iconPage => $iconBefore) {
+    foreach (['index.php' => 'Main/i18n.js', 'camera.php' => '/Main/i18n.js', 'html.php' => 'Main/html-host.js', 'admin/map-editor.php' => 'Main/app.js'] as $iconPage => $iconBefore) {
         $iconHtml = $iconRead($iconPage);
         $iconAt = preg_match('~<script[^\n]*Main/icons\.js\'\)[^\n]*data-km-sprite="[^\n]*km_icon_sprite\(\)[^\n]*></script>~', $iconHtml, $iconTag, PREG_OFFSET_CAPTURE) === 1 ? $iconTag[0][1] : PHP_INT_MAX;
         preg_match('~<script[^\n]*' . preg_quote($iconBefore, '~') . '~', $iconHtml, $iconNext, PREG_OFFSET_CAPTURE);
@@ -737,7 +737,7 @@ function km_check_map_review_7(): void
     check_bool('表は別に持ち Web が正本(アプリの地図の取り込みは触らない)・地図データに付ける', str_contains($lib, 'CREATE TABLE IF NOT EXISTS km_map_node_display (')
         && !str_contains($sync, 'km_map_node_display') && str_contains($mapData, 'km_map_node_display_apply_web($nodesById, $uuidOfNode, km_map_node_display_all($pdo), $forAdmin);'));
     check_bool('地図エディタ: 別の操作 node.display で保存(CSRF は API の入口で 1 か所)・欄と出入口の候補・名前の保存で値を落とさない', str_contains($api, "case 'node.display': {")
-        && str_contains($api, "'drawAsRoom' => (string) \$displayNode['type'] === 'facility' && (\$input['drawAsRoom'] ?? false),") && str_contains($editorPage, 'id="km-node-display"')
+        && str_contains($api, "'drawAsRoom' => \$displayType === 'facility' && (\$input['drawAsRoom'] ?? false),") && str_contains($editorPage, 'id="km-node-display"')
         && str_contains($editorPage, 'id="km-node-entrances" multiple') && str_contains($editorJs, "action: 'node.display',") && str_contains($editorJs, 'Object.assign(body.node, keptDisplay)'));
 
     $app = km_check_repo_file('src/Main/app.js');
@@ -787,7 +787,7 @@ function km_check_map_review_7(): void
     check_bool('同じ名前の組から、出入口(検索に出ない)と地図に出さない地点を外す', km_map_check_duplicates($dups) === [['w1', 'w2']]);
     $page = km_check_repo_file('src/admin/map-check.php');
     check_bool('点検の画面: 設定を uuid で引いて渡す・「点検を外した地点」の欄に理由', str_contains($page, '$reach = km_map_check_route_split($nodes, $edges, $autoPaths);')
-        && str_contains($page, '$displayByUuid = km_map_node_display_all($pdo);') && str_contains($page, '点検を外した地点 <span') && str_contains($page, "km_e(\$reach['skipped'][\$id])"));
+        && str_contains($page, '$displayByUuid = km_map_node_display_all($pdo);') && str_contains($page, '点検を外した地点</h3> <span') && str_contains($page, "km_e(\$reach['skipped'][\$id])"));
 
     km_check_heading('段 7-3: アプリへ同じ設定を配る・診断(アプリの中身は Test の単体試験 NodeDisplayTest・MapDiagnosticsTest)');
     $map = new stdClass();
@@ -833,7 +833,7 @@ function km_check_map_review_7(): void
     $tag = "<script src=\"<?= km_e(km_asset('./assets/js/map-file-unlock.js')) ?>\"></script>";
     check_bool('画面: 3 つのファイル欄に data-km-unlock・2 つの画面で map-file-unlock.js を読む', str_contains($syncPage, 'name="map_json"' . "\n" . '                           accept="application/json,.json" required data-km-unlock>')
         && str_contains($publishPage, 'accept="application/json,.json" required data-km-unlock>')
-        && str_contains(km_check_repo_file('src/admin/_inc/partials/event-import.php'), 'name="event_file" accept=".json,application/json" required data-km-unlock>')
+        && str_contains(km_check_repo_file('src/admin/_inc/partials/event-import.php'), 'name="event_file" aria-label="イベントの地図ファイル(JSON)" accept=".json,application/json" required data-km-unlock>')
         && str_contains($syncPage, $tag) && str_contains($publishPage, $tag));
     $unlockJs = km_check_repo_file('src/admin/assets/js/map-file-unlock.js');
     // 段 7-7 から fetch が 1 つある(書き出しを受け取る同じオリジンの GET。URL は名前の付いた欄だけ = パスワードを含まない)
@@ -6676,8 +6676,8 @@ function km_check_staff_nodes(): void
     // 2026-10-23(利用者の指示): 札の ID・座標・先生の名前を切り替える。既定は全部 ON・手元に覚える・app.js の札がそれに従う
     $editorJs = $src('admin/assets/js/map-editor.js');
     $appJsForLabels = $src('Main/app.js');
-    check_bool('地図編集: 札の ID・座標・先生の名前を切り替えられる', substr_count($src('admin/map-editor.php'), 'class="form-check-input km-label-pref"') === 3
-        && str_contains($editorJs, "const labelPrefs = { id: true, xy: true, names: true };") && str_contains($editorJs, 'window.kmAdminLabelPrefs = labelPrefs;')
+    check_bool('地図編集: 札の ID・座標・先生の名前を切り替えられる', substr_count($src('admin/map-editor.php'), 'class="form-check-input km-label-pref"') === 4
+        && str_contains($editorJs, "const labelPrefs = { id: true, xy: true, names: true, all: false };") && str_contains($editorJs, 'window.kmAdminLabelPrefs = labelPrefs;')
         && str_contains($appJsForLabels, 'const prefs = window.kmAdminLabelPrefs || { id: true, xy: true, names: true };')
         && str_contains($appJsForLabels, 'const name = prefs.names ? displayNameFor(node) : (node.alias || node.name);'));
     $legal = $src('lib/legal.php');
@@ -7711,6 +7711,95 @@ function km_check_hardening(): void
     check_bool('段 52: 人狼の「待機中」は 1 つの関数で決める(管理の 3 画面と見物の口)', $jinro52 === '' || (str_contains($jinro52, 'function phase_state_name(array $state): string')
         && str_contains((string) $file('jinro/public/admin/config.php'), 'phase_state_name($state)') && str_contains((string) $file('jinro/public/admin/cpu.php'), 'phase_state_name($state)')
         && str_contains((string) $file('jinro/public/admin/dashboard.php'), 'phase_state_name($state)') && str_contains((string) $file('jinro/src/Spectator.php'), 'phase_state_name($state)')));
+    /*
+     * 段 53(2026-12-19、UI の調査): 管理画面。
+     * 同時の編集: 先の人の直しを黙って消さない。違えば 1 文字も書かず、今の中身を返す
+     */
+    require_once __DIR__ . '/../lib/edit-guard.php';
+    $guard53 = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $locks53 = [];
+    $guard53->sqliteCreateFunction('GET_LOCK', static function (string $name) use (&$locks53): int {
+        $locks53[] = '+' . $name;
+        return $name === 'km_edit_busy' ? 0 : 1;
+    });
+    $guard53->sqliteCreateFunction('RELEASE_LOCK', static function (string $name) use (&$locks53): int {
+        $locks53[] = '-' . $name;
+        return 1;
+    });
+    $row53 = ['q' => "a\r\nb", 'public' => true, 'note' => null, 'order' => 3];
+    $keys53 = ['q', 'public', 'note'];
+    check('段 53: 中身のハッシュは改行の違い・null と空・並び順(フォームに無い値)では変わらず、中身が違えば変わる', [true, true, false, false], [
+        km_edit_hash($row53, $keys53) === km_edit_hash(['q' => "a\nb", 'public' => '1', 'note' => ''], $keys53),
+        km_edit_hash($row53, $keys53) === km_edit_hash(['order' => 9] + $row53, $keys53),
+        km_edit_hash($row53, $keys53) === km_edit_hash(['q' => 'a b'] + $row53, $keys53),
+        km_edit_hash($row53, $keys53) === km_edit_hash(['public' => false] + $row53, $keys53),
+    ]);
+    $saved53 = 0;
+    $try53 = static function (string $lock, ?array $current, string $base) use ($guard53, $keys53, &$saved53): string {
+        try {
+            km_edit_save($guard53, $lock, static fn (): ?array => $current, $keys53, $base, static function () use (&$saved53): void {
+                $saved53++;
+            });
+            return '保存';
+        } catch (KmEditConflict $conflict) {
+            return $conflict->current === null ? '消えていた' : '違った';
+        } catch (InvalidArgumentException) {
+            return '待つ';
+        }
+    };
+    check('段 53: 開いたときと同じなら保存・違う / 消えた / 印が無い / ほかの人が保存中なら書かない・鍵は必ず外す', [['保存', '違った', '消えていた', '違った', '待つ'], 1, 4, 5], [
+        [$try53('a', $row53, km_edit_hash($row53, $keys53)), $try53('a', ['q' => 'x'] + $row53, km_edit_hash($row53, $keys53)), $try53('a', null, km_edit_hash($row53, $keys53)), $try53('a', $row53, ''), $try53('busy', $row53, km_edit_hash($row53, $keys53))],
+        $saved53, count(preg_grep('/^-/', $locks53) ?: []), count(preg_grep('/^\+/', $locks53) ?: []),
+    ]);
+    $noBase53 = [];
+    foreach (['faq', 'legal', 'schedule', 'calendar'] as $page53) {
+        $code53 = (string) $file("src/admin/{$page53}.php");
+        if (!str_contains($code53, 'km_edit_save(') || !str_contains($code53, 'name="base_hash"') || !str_contains($code53, 'catch (KmEditConflict $conflict)') || !str_contains($code53, '/_inc/partials/edit-conflict.php')) {
+            $noBase53[] = $page53;
+        }
+    }
+    check('段 53: 4 つの編集の画面は、開いたときの印を送り、断ったら今の中身を見せる', [], $noBase53);
+    $mapEdit53 = (string) $file('src/admin/api/map-edit.php');
+    $mapJs53 = (string) $file('src/admin/assets/js/map-editor.js');
+    check_bool('段 53: 地点は、直した組だけを開いたときの値と一緒に送る(名前・氏名・見せ方・移動)・違えば 409・断ったあとは今の中身と比べる',
+        str_contains($mapEdit53, '} catch (KmEditConflict $conflict) {') && str_contains($mapEdit53, '], 409);') && substr_count($mapJs53, 'base: ') >= 4
+        && str_contains($mapJs53, 'if (nameChanged) {') && str_contains($mapJs53, 'opened.nameFields = nameOf(node);') && str_contains($mapJs53, 'opened.displayFields = displayOf(node);'));
+    // 利用者の停止
+    require_once __DIR__ . '/../lib/logto-management.php';
+    check('段 53: 自分・最後の管理者・指定なしは止められない(ほかの管理者・ふつうの人は止められる)', [false, false, false, true, true], [
+        km_logto_suspend_refusal('me', 'me', ['me', 'b']) === null, km_logto_suspend_refusal('b', 'me', ['b']) === null, km_logto_suspend_refusal('', 'me', ['me']) === null,
+        km_logto_suspend_refusal('b', 'me', ['me', 'b']) === null, km_logto_suspend_refusal('c', 'me', ['me']) === null,
+    ]);
+    $users53 = (string) $file('src/admin/users.php');
+    check_bool('段 53: 停止は CSRF を見てから・記録の名前は Logto から(画面から送られた値は使わない)・読むだけの人には出さない',
+        strpos($users53, '!km_csrf_verify()') !== false && strpos($users53, '!km_csrf_verify()') < strpos($users53, 'km_logto_user_set_suspended($suspendTarget')
+        && str_contains($users53, "km_logto_user_display_name(\$suspendTarget) ?? '名前なし'") && !str_contains($users53, "\$_POST['label']")
+        && str_contains($users53, "if (\$KM_ADMIN_CAN_WRITE && \$user['id'] !== (\$KM_USER['sub'] ?? null)):"));
+    // 止めたものだけを消す(使えるものは消さない)
+    check_bool('段 53: 消せるのは、止めた埋め込みの札と、止めたログイン API キーだけ',
+        str_contains((string) $file('src/lib/map-embed.php'), 'WHERE id = ? AND enabled = 0 FOR UPDATE') && str_contains((string) $file('src/lib/login-keys.php'), 'DELETE FROM km_login_keys WHERE id = ? AND revoked_at IS NOT NULL'));
+    // 長いページと狭い画面
+    $layout53 = (string) $file('src/admin/assets/js/km-layout.js');
+    check_bool('段 53: 折りたたみと絞り込みは見せないだけ(欄を外さない・止めない。隠れた欄の値も送られる)', str_contains((string) $file('src/admin/_inc/partials/scripts.php'), "km_asset('./assets/js/km-layout.js')")
+        && !str_contains($layout53, '.remove()') && !str_contains($layout53, 'disabled') && !str_contains($layout53, '.style.'));
+    $editorPage53 = (string) $file('src/admin/map-editor.php');
+    check('段 53: 地図編集は、公開の地図と共通の台本と見た目を版つきで読む(版が無いと 30 日は古いものが残る)', [0, 6], [
+        preg_match_all('#(?:src|href)="/Main/#', $editorPage53), substr_count($editorPage53, "km_public_asset('Main/"),
+    ]);
+    $noName53 = [];
+    foreach (glob(__DIR__ . '/../admin/{,_inc/partials/}*.php', GLOB_BRACE) ?: [] as $path53) {
+        $code53 = (string) file_get_contents($path53);
+        preg_match_all('/<input\b(?:[^<>]|<\?.*?\?>)*type="file"(?:[^<>]|<\?.*?\?>)*>/s', $code53, $files53);
+        foreach ($files53[0] as $input53) {
+            if (!str_contains($input53, 'aria-label=') && (preg_match('/\bid="([^"]+)"/', $input53, $id53) !== 1 || !str_contains($code53, 'for="' . $id53[1] . '"'))) {
+                $noName53[] = basename($path53);
+            }
+        }
+    }
+    check('段 53: ファイルの欄には、読み上げの名前がある', [], $noName53);
+    $jinroUi53 = (string) $file('jinro/public/assets/js/ui_enhancements.js');
+    check_bool('段 53: 人狼のスマホ: 「テーマ切替」は重ねない・役職と投票をタブの下に出す', $jinroUi53 === '' || (str_contains($jinroUi53, "document.querySelector('.mobile-status')")
+        && str_contains((string) $file('jinro/public/game_main.php'), 'data-tab-jump="info"') && str_contains((string) $file('jinro/public/assets/js/game_loop.js'), "'[data-tab-jump]'")));
     $notFound48 = (string) $file('src/404.html');
     check_bool('段 48: 無いページは日本語の静的な画面(地図へ戻る)・Apache の版を出さない(security.conf に負けない所で消す)',
         preg_match('/^ErrorDocument 404 \/404\.html$/m', $apache) === 1 && preg_match('/<Directory "\/var\/www\/html">\s+ServerSignature Off\s+<\/Directory>/', $apache) === 1
@@ -8804,7 +8893,7 @@ function km_check_hardening(): void
     check_bool('読み込み: 公開の地図と地図編集で app.js より先に',
         strpos($indexPano, "<script defer src=\"<?= km_home_e(km_public_asset('Main/panorama-viewer.js')) ?>\"></script>") !== false
         && strpos($indexPano, "km_public_asset('Main/panorama-viewer.js')") < strpos($indexPano, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js')) ?>\"></script>")
-        && strpos($editorPano, '/Main/panorama-viewer.js') !== false && strpos($editorPano, '/Main/panorama-viewer.js') < strpos($editorPano, '/Main/app.js'));
+        && strpos($editorPano, "km_public_asset('Main/panorama-viewer.js')") !== false && strpos($editorPano, "km_public_asset('Main/panorama-viewer.js')") < strpos($editorPano, "km_public_asset('Main/app.js')"));
     $appPano = (string) file_get_contents(__DIR__ . '/../Main/app.js');
     check_bool('地点の詳細: 写真があるときだけ「360°」・押してから開く',
         str_contains($appPano, 'const pano = panoCount > 0 && window.KmPanorama') && str_contains($appPano, "event.target.closest('[data-km-pano]')"));
@@ -14376,7 +14465,7 @@ function km_check_layout(): void
         && str_contains($autoPageJs, 'doorInfo = auto.assignDoorIds(result, floor, doorsByFloor[floor.floor] || [], entrances, newUuid);')
         && str_contains($autoPageJs, '...(b.doorList ? { doors: b.doorList } : {})')
         && str_contains($autoPageJs, '色分けの画像なしで作った網を置くと、扉はすべて消えます。')
-        && str_contains($autoPage, '<input type="file" class="d-none" id="km-auto-paths-paint" accept="image/png" multiple>')
+        && str_contains($autoPage, '<input type="file" class="d-none" id="km-auto-paths-paint" aria-label="色分けの画像" accept="image/png" multiple>')
         && str_contains($autoPage, 'id="km-auto-paths-door-card"'));
     // 12-06 の手元の確かめで見つけた 4 つ(外の大きな施設の扉 9 つで断られた・直した画像を選び直せなかった・廊下の無い棟が「つながらない」と出た・並んだ扉の組が入れ替わった)
     check_bool('段 33-4: つなぎの経由の上限は JS と PHP で同じ(32)・同じ選択の中だけ重なりで比べ、前に選んだ画像は新しい方に替える・廊下の無い棟は扉でつながると出す・組の案は 2 組の入れ替えで合計のずれを減らす', [
@@ -14607,7 +14696,7 @@ function km_check_layout(): void
     check_bool('段 27-2b: 管理画面は CSRF・POST だけで変える・キーは転送せずこの応答だけで見せる・操作は記録に残す・サイドバーと訳',
         str_contains($lkPage, "require __DIR__ . '/_inc/guard.php';") && str_contains($lkPage, '!km_csrf_verify()')
         && str_contains($lkPage, '// キーを URL に載せないため、転送せずにこの応答で見せる')
-        && substr_count($lkPage, "km_admin_log_record(") === 6
+        && substr_count($lkPage, "km_admin_log_record(") === 7
         // 確かめの窓は共通の scripts.php が出す。ページでも出すと 2 回聞かれる(11-28 に利用者が見つけた)
         && !str_contains($lkPage, 'window.confirm(') && str_contains((string) file_get_contents(__DIR__ . '/../admin/_inc/partials/scripts.php'), 'form.dataset.kmConfirm')
         && str_contains((string) file_get_contents(__DIR__ . '/../admin/_inc/partials/sidebar.php'), "['loginKeys', './login-keys.php', 'bi-key', 'side.loginKeys', 'ログイン API キー'],")

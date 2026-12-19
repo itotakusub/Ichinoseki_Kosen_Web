@@ -91,6 +91,7 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'schedule.create' => 'がスケジュールに催しを足しました',
     'schedule.update' => 'がスケジュールの催しを直しました',
     'schedule.delete' => 'がスケジュールから催しを消しました',
+    'schedule.edit_conflict' => 'がスケジュールの催しを保存しようとしましたが、ほかの人が先に直していたため止めました',
     'schedule.public' => 'がスケジュールの「一般に出す」を切り替えました',
     'schedule.export' => 'がスケジュールを CSV に書き出しました',
     'schedule.import' => 'がスケジュールに CSV を取り込みました',
@@ -143,6 +144,9 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'guest.tables_unlock' => 'がお試しの閲覧の表の読み取り専用を外しました',
     // 実行者(公開ページの利用者)を頭に置く前提なので「が」から始める
     'map.unlock_failed' => 'が教職員氏名のパスワード解除に失敗しました',
+    // 利用者の停止と再開(段 53。admin/users.php)
+    'user.suspend' => 'が利用者を停止しました',
+    'user.resume' => 'が利用者の停止を解きました',
     'task.create' => 'がタスクを追加しました',
     'task.update' => 'がタスクを更新しました',
     'task.delete' => 'がタスクを削除しました',
@@ -150,6 +154,7 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'event.create' => 'が予定を追加しました',
     'event.update' => 'が予定を更新しました',
     'event.delete' => 'が予定を削除しました',
+    'event.edit_conflict' => 'が予定を保存しようとしましたが、ほかの人が先に直していたため止めました',
     'faq.create' => 'がよくある質問を追加しました',
     'notice.create' => 'がお知らせを足しました',
     'notice.update' => 'がお知らせを直しました',
@@ -165,6 +170,7 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'embed-site.update' => 'が地図を埋め込むサイトを直しました',
     'embed-site.enable' => 'が地図を埋め込むサイトを使えるようにしました',
     'embed-site.disable' => 'が地図を埋め込むサイトを止めました',
+    'embed-site.delete' => 'が止めてあった埋め込みのサイトを消しました',
     'embed-site.show-locked' => 'が地図を埋め込むサイトの「錠の間も出す」を変えました',
     'qr_link.create' => 'が QR のリンク集にリンクを足しました',
     'qr_link.update' => 'が QR のリンク集のリンクを直しました',
@@ -172,11 +178,13 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'qr_link.move' => 'が QR のリンク集の並びを変えました',
     'faq.update' => 'がよくある質問を編集しました',
     'faq.delete' => 'がよくある質問を削除しました',
+    'faq.edit_conflict' => 'がよくある質問を保存しようとしましたが、ほかの人が先に直していたため止めました',
     'faq.move' => 'がよくある質問の並び順を変えました',
     // 規約とポリシーへ足した章(本文はコードのまま。admin/legal.php を参照)
     'legal.create' => 'が規約・ポリシーに章を足しました',
     'legal.update' => 'が規約・ポリシーの章を編集しました',
     'legal.delete' => 'が規約・ポリシーの章を削除しました',
+    'legal.edit_conflict' => 'が規約・ポリシーの章を保存しようとしましたが、ほかの人が先に直していたため止めました',
     'legal.move' => 'が規約・ポリシーの章の並び順を変えました',
     'form.submit' => 'が問い合わせを送信しました',
     'form.delete' => 'が問い合わせを削除しました',
@@ -209,6 +217,7 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'login_key.revoke' => 'がログイン API キーを止めました',
     'login_key.unbind' => 'がログイン API キーの端末の結び付けを外しました',
     'login_key.bind' => 'がログイン API キーを端末に結び付けました',
+    'login_key.delete' => 'が止めたログイン API キーを一覧から消しました',
     'login_key.approve' => 'が指紋・顔の無い端末のログイン API キーを承認しました',
     // Web 中継(段 17。lib/relay.php・admin/relay.php。2026-11-19)。detail は利用者 ID か CIDR
     'relay.user_added' => 'が Web 中継を使える人を足しました',
@@ -263,6 +272,8 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     // 元に戻す / やり直す(段 44。lib/map-edit-history.php)
     'map.history_undo' => 'が地図編集を 1 手元に戻しました',
     'map.history_redo' => 'が地図編集を 1 手やり直しました',
+    // 開いたあとにほかの人が直していて、保存を断った(段 53。lib/edit-guard.php)
+    'map.edit_conflict' => 'が地図の地点を保存しようとしましたが、ほかの人が先に直していたため止めました',
     'map.history_conflict' => 'が地図編集を戻そうとしましたが、ほかの変更と食い違ったため戻しませんでした',
     'map.node_display' => 'が地図の地点の見せ方(非表示・優先度など)を変えました',
     'map.node_display_import' => 'が地図の地点の見せ方を CSV で取り込みました',
@@ -653,6 +664,58 @@ function km_admin_log_for_actor(PDO $pdo, string $actorId, int $limit = 20): arr
     $stmt->execute();
 
     return $stmt->fetchAll();
+}
+
+/**
+ * 記録の中の地点の番号(32 桁の 16 進など)を、読める名前に置き換える(2026-12-19、段 53)。**表の中身は変えない**(出すときだけ)。
+ *
+ * - 地図に在る地点は「名前(1F)」
+ * - もう無い地点は、地図の操作の記録だけ「無くなった地点 1a2b3c4d…」に縮める(ほかの記録の 16 進は地点とは限らないので触らない)
+ *
+ * @param array<int, array<string, mixed>> $entries
+ * @return array<int, array<string, mixed>>
+ */
+function km_admin_log_name_nodes(PDO $pdo, array $entries): array
+{
+    $pattern = '/\b(?:n_[0-9a-f]{24}|[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b/';
+    $ids = [];
+    foreach ($entries as $entry) {
+        if (preg_match_all($pattern, (string) ($entry['detail'] ?? ''), $matches) > 0) {
+            foreach ($matches[0] as $id) {
+                $ids[$id] = true;
+            }
+        }
+    }
+    if ($ids === []) {
+        return $entries;
+    }
+
+    $names = [];
+    foreach (array_chunk(array_keys($ids), 200) as $chunk) {
+        $marks = implode(',', array_fill(0, count($chunk), '?'));
+        $statement = $pdo->prepare("SELECT id, name, floor_id FROM km_map_nodes WHERE id IN ({$marks})");
+        $statement->execute($chunk);
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $floor = (string) $row['floor_id'];
+            $floorLabel = $floor === 'outside' ? '外' : (ctype_digit($floor) ? $floor . 'F' : $floor);
+            $names[(string) $row['id']] = trim((string) $row['name']) . "({$floorLabel})";
+        }
+    }
+
+    foreach ($entries as &$entry) {
+        if (($entry['detail'] ?? null) === null) {
+            continue;
+        }
+        $isMap = str_starts_with((string) ($entry['action'] ?? ''), 'map.');
+        $entry['detail'] = preg_replace_callback(
+            $pattern,
+            static fn (array $m): string => $names[$m[0]] ?? ($isMap ? '無くなった地点 ' . substr($m[0], 0, 8) . '…' : $m[0]),
+            (string) $entry['detail']
+        );
+    }
+    unset($entry);
+
+    return $entries;
 }
 
 /** 直近 $days 日の記録件数。ダッシュボードのタイル用。 */

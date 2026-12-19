@@ -7,6 +7,7 @@ require __DIR__ . '/_inc/guard.php';
 require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/faq.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
+require_once dirname(__DIR__) . '/lib/edit-guard.php';
 
 /*
  * よくある質問の編集画面。
@@ -33,6 +34,11 @@ $KM_PAGE = [
 
 $errors = [];
 $notice = null;
+// 断ったときに、書きかけをフォームへ戻す(段 53)。null なら空の「追加」
+$form = null;
+$kmEditConflict = null;
+$kmEditConflictLabels = ['question' => ['page.faq.fieldQuestion', '質問'], 'answer' => ['page.faq.fieldAnswer', '回答']];
+$kmEditConflictForm = 'km-faq-form';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
     // 副作用を起こす前に弾く
@@ -56,7 +62,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
             exit;
         }
         if ($action === 'update') {
-            km_faq_update($pdo, $id, $question, $answer, $isPublic);
+            km_edit_save(
+                $pdo,
+                "faq_{$id}",
+                static fn (): ?array => km_faq_find($pdo, $id),
+                KM_FAQ_EDIT_KEYS,
+                (string) ($_POST['base_hash'] ?? ''),
+                static fn () => km_faq_update($pdo, $id, $question, $answer, $isPublic)
+            );
             km_admin_log_record('content', 'faq.update', $question);
             header('Location: ./faq.php?updated=1', true, 302);
             exit;
@@ -74,10 +87,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
             header('Location: ./faq.php?moved=1', true, 302);
             exit;
         }
+    } catch (KmEditConflict $conflict) {
+        // 2 人が同時に直した(段 53)。書きかけを残し、次の保存は今の中身を見たうえでの保存になる
+        $kmEditConflict = $conflict;
+        km_admin_log_record('content', 'faq.edit_conflict', "#{$id}");
     } catch (Throwable $exception) {
         error_log('faq.php ' . $action . ' failed: ' . $exception->getMessage());
         // 例外の文面をそのまま出さない(lib/user-error.php)。入力の検証だけはそのまま出る
         $errors[] = km_admin_error_message($exception, '保存できませんでした。');
+    }
+    if (in_array($action, ['create', 'update'], true)) {
+        // 消されていたときは「追加」として残す
+        $gone = $kmEditConflict !== null && $kmEditConflict->current === null;
+        $form = [
+            'action' => $gone ? 'create' : $action,
+            'id' => $gone ? '' : (string) $id,
+            'question' => $question,
+            'answer' => $answer,
+            'isPublic' => $isPublic,
+            'base' => $kmEditConflict?->current !== null
+                ? km_edit_hash($kmEditConflict->current, KM_FAQ_EDIT_KEYS)
+                : (string) ($_POST['base_hash'] ?? ''),
+        ];
     }
 }
 
@@ -123,6 +154,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php foreach ($errors as $message): ?>
               <div class="alert alert-danger" role="alert"><?= km_e($message) ?></div>
             <?php endforeach; ?>
+
+            <?php require __DIR__ . '/_inc/partials/edit-conflict.php'; ?>
 
             <?php if ($notice !== null): ?>
               <div class="alert alert-success" role="alert" data-i18n="page.faq.<?= km_e($notice) ?>">保存しました。</div>
@@ -190,6 +223,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     data-question="<?= km_e((string) $row['question']) ?>"
                                     data-answer="<?= km_e((string) $row['answer']) ?>"
                                     data-public="<?= (int) $row['isPublic'] ?>"
+                                    data-base="<?= km_e(km_edit_hash($row, KM_FAQ_EDIT_KEYS)) ?>"
                                   >
                                     <i class="bi bi-pencil me-1" aria-hidden="true"></i>
                                     <span data-i18n="common.edit">編集</span>
@@ -239,22 +273,24 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="card-header">
                     <h3 class="card-title" id="km-faq-form-title" data-i18n="page.faq.addTitle">質問を追加</h3>
                   </div>
-                  <form method="post" id="km-faq-form">
+                  <form method="post" id="km-faq-form" data-mode="<?= km_e($form['action'] ?? 'create') ?>">
                     <div class="card-body">
                       <?= km_csrf_field() ?>
-                      <input type="hidden" name="action" id="km-faq-action" value="create" />
-                      <input type="hidden" name="id" id="km-faq-id" value="" />
+                      <input type="hidden" name="action" id="km-faq-action" value="<?= km_e($form['action'] ?? 'create') ?>" />
+                      <input type="hidden" name="id" id="km-faq-id" value="<?= km_e($form['id'] ?? '') ?>" />
+                      <?php // 開いたときの中身の印(段 53。違っていたら保存を断る) ?>
+                      <input type="hidden" name="base_hash" id="km-faq-base" value="<?= km_e($form['base'] ?? '') ?>" />
 
                       <div class="mb-3">
                         <label class="form-label" for="km-faq-question" data-i18n="page.faq.fieldQuestion">質問</label>
-                        <input type="text" class="form-control" id="km-faq-question" name="question" maxlength="255" required />
+                        <input type="text" class="form-control" id="km-faq-question" name="question" maxlength="255" required value="<?= km_e($form['question'] ?? '') ?>" />
                       </div>
                       <div class="mb-3">
                         <label class="form-label" for="km-faq-answer" data-i18n="page.faq.fieldAnswer">回答</label>
-                        <textarea class="form-control" id="km-faq-answer" name="answer" rows="6" maxlength="5000" required></textarea>
+                        <textarea class="form-control" id="km-faq-answer" name="answer" rows="6" maxlength="5000" required><?= km_e($form['answer'] ?? '') ?></textarea>
                       </div>
                       <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="km-faq-public" name="is_public" value="1" />
+                        <input class="form-check-input" type="checkbox" id="km-faq-public" name="is_public" value="1"<?= ($form['isPublic'] ?? false) ? ' checked' : '' ?> />
                         <label class="form-check-label" for="km-faq-public" data-i18n="page.faq.fieldPublic">
                           公開ページにも出す
                         </label>
@@ -302,6 +338,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             const toCreate = () => {
               document.getElementById('km-faq-action').value = 'create';
               document.getElementById('km-faq-id').value = '';
+              document.getElementById('km-faq-base').value = '';
               document.getElementById('km-faq-question').value = '';
               document.getElementById('km-faq-answer').value = '';
               document.getElementById('km-faq-public').checked = false;
@@ -311,6 +348,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
               del.classList.add('d-none');
             };
 
+            const showEdit = () => {
+              title.dataset.i18n = 'page.faq.editTitle';
+              title.textContent = t('page.faq.editTitle', '質問を編集');
+              cancel.classList.remove('d-none');
+              del.classList.remove('d-none');
+            };
+
             document.querySelectorAll('.km-faq-edit').forEach((button) => {
               button.addEventListener('click', () => {
                 document.getElementById('km-faq-action').value = 'update';
@@ -318,15 +362,15 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 document.getElementById('km-faq-question').value = button.dataset.question;
                 document.getElementById('km-faq-answer').value = button.dataset.answer;
                 document.getElementById('km-faq-public').checked = button.dataset.public === '1';
-                title.dataset.i18n = 'page.faq.editTitle';
-                title.textContent = t('page.faq.editTitle', '質問を編集');
-                cancel.classList.remove('d-none');
-                del.classList.remove('d-none');
+                document.getElementById('km-faq-base').value = button.dataset.base;
+                showEdit();
                 form.scrollIntoView({ behavior: 'smooth', block: 'center' });
               });
             });
 
             cancel.addEventListener('click', toCreate);
+            // 保存を断られて書きかけが残っているとき(段 53)
+            if (form.dataset.mode === 'update') showEdit();
             // 削除の確かめは削除ボタンの data-km-confirm(共通の受け手。_inc/partials/scripts.php。段 48)
           })();
         </script>

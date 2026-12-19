@@ -517,6 +517,7 @@
 ## src/admin/_inc/partials/
 
 - `app-tabs.php` — アプリまわりの 2 つの画面の頭(2026-12-18、段 45「アプリまわりの管理画面の統合」)。
+- `edit-conflict.php` — 同時の編集を断ったときに、今の中身を見せる箱(2026-12-19、段 53)。
 - `event-import.php`
 - `footer.php`
 - `head.php` — 直接叩かれた場合は存在しないことにする。
@@ -561,6 +562,7 @@
 
 - `bench.js` — ベンチマーク(2026-11-06。タスクマネージャーの「ベンチマーク」タブ。口は ../api/bench.php、中身は lib/bench.php)。
 - `i18n.js` — KosenMap Admin — 言語切り替え (日本語 / English) AdminLTE には一切手を入れず、adminlte.js の ColorMode と同じ流儀で実装する。
+- `km-layout.js` — 管理画面の長いページと狭い画面の手当て(2026-12-19、段 53)。
 - `km-notice.js` — 管理画面のお知らせを ✗ で閉じる(2026-10-05、利用者の指示)。
 - `map-areas.js` — 地図の色分け(admin/map-areas.php。2026-10-30)。
 - `map-auto-paths.js` — 通路の網(admin/map-auto-paths.php。2026-11-27、段 25-1)。
@@ -696,6 +698,7 @@
 - `device-mark.php` — 端末(ブラウザ)の印。
 - `display-defaults.php` — アプリの表示調整の既定を配る(2026-10-23、利用者の指示「Android で設定した表示調整の既定も配れるように」)。
 - `distributables.php` — 配布物(Android アプリ)の差し替え。
+- `edit-guard.php` — 2 人が同じものを同時に直したとき、先の人の直しを黙って消さない(2026-12-19、段 53)。
 - `editor-projects.php` — Web Code Editor のプロジェクトをサーバーに預かる(段 10-B。2026-11-08、利用者の指示「サインインしてサーバーにも」)。
 - `editor-snippets.default.json`
 - `editor-snippets.php` — エディタの雛形(/editor/ と /code/ の候補に出る「a — リンク」「for」など)を JSON で取り込む(段 14-4。2026-11-13)。

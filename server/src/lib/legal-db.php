@@ -116,6 +116,9 @@ function km_legal_db_all(PDO $pdo, ?string $document = null, bool $publicOnly = 
     return $stmt->fetchAll();
 }
 
+/** 編集のフォームに出す値(同時の編集を見分ける。lib/edit-guard.php)。並び順は入れない */
+const KM_LEGAL_EDIT_KEYS = ['heading', 'body', 'isPublic'];
+
 function km_legal_db_find(PDO $pdo, int $id): ?array
 {
     km_legal_db_ensure_table($pdo);

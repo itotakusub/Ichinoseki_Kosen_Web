@@ -48,7 +48,7 @@ $kmAppFlowWaiting = $kmAppFlow['inbox']['waiting'];
 </ul>
 
 <div class="km-app-flow d-flex flex-wrap align-items-center column-gap-2 row-gap-1 fs-7 mb-3" role="group" aria-label="地図とアプリの流れ" data-i18n-attr="aria-label:page.appFlow.label">
-  <span class="text-nowrap">
+  <span>
     <span class="fw-semibold" data-i18n="page.appFlow.map">地図</span>:
     <a href="./map-editor.php" data-i18n="page.appFlow.mapEdit">地図編集</a>
     <span aria-hidden="true">→</span>
@@ -63,8 +63,8 @@ $kmAppFlowWaiting = $kmAppFlow['inbox']['waiting'];
       <?php endif; ?>
     </span>
   </span>
-  <span class="text-body-secondary" aria-hidden="true">|</span>
-  <span class="text-nowrap">
+  <span class="text-body-secondary km-app-flow-sep" aria-hidden="true">|</span>
+  <span>
     <span class="fw-semibold" data-i18n="page.appFlow.app">アプリ</span>:
     <span data-i18n="page.appFlow.build">PC で組み立て</span> <code>build-release.ps1 -Push</code>
     <span aria-hidden="true">→</span>

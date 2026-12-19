@@ -10,6 +10,8 @@ require_once dirname(__DIR__, 2) . '/lib/map-events.php';
 require_once dirname(__DIR__, 2) . '/lib/admin-log.php';
 // 元に戻す / やり直す(段 44)。恒久データの 7 つの操作だけを記録する
 require_once dirname(__DIR__, 2) . '/lib/map-edit-history.php';
+// 2 人が同じ地点を同時に直したとき、先の人の直しを黙って消さない(段 53)
+require_once dirname(__DIR__, 2) . '/lib/edit-guard.php';
 
 /**
  * 地図編集(admin/map-editor.php)の保存先。
@@ -33,6 +35,39 @@ function km_map_edit_respond(array $body, int $status = 200): never
     http_response_code($status);
     echo json_encode($body, JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+/**
+ * 地点の値を、画面が開いたときの値(base)と比べられる形にそろえる。**純粋関数**。
+ * 名前は画面と同じく title が無ければ name。座標は列と同じ小数 2 桁
+ */
+function km_map_edit_comparable(array $node): array
+{
+    return [
+        'title' => $node['title'] ?? $node['name'] ?? '',
+        'subtitle' => $node['subtitle'] ?? '',
+        'type' => $node['type'] ?? '',
+        'occupantName' => $node['occupantName'] ?? '',
+        'x' => is_numeric($node['x'] ?? null) ? sprintf('%.2f', (float) $node['x']) : '',
+        'y' => is_numeric($node['y'] ?? null) ? sprintf('%.2f', (float) $node['y']) : '',
+    ];
+}
+
+/** 見せ方の設定を比べられる形にそろえる。**純粋関数**。部屋の大きさと出入口は建物だけ・出入口は順番と uuid の書き方を見ない */
+function km_map_edit_comparable_display(array $display, string $type): array
+{
+    $display = km_map_node_display_normalize($display);
+    $entrances = [];
+    if ($type === 'facility') {
+        foreach ($display['entrances'] as $uuid) {
+            $entrances[] = strtolower(str_replace('-', '', $uuid));
+        }
+        sort($entrances);
+    }
+    $display['drawAsRoom'] = $type === 'facility' && $display['drawAsRoom'];
+    $display['entrances'] = implode(',', $entrances);
+
+    return $display;
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -81,6 +116,23 @@ try {
     $nodeLabel = static function (string $id) use ($pdo): string {
         $node = km_map_node_find($pdo, $id);
         return $node === null ? $id : (string) (($node['title'] ?? '') !== '' ? $node['title'] : $node['name']);
+    };
+
+    /*
+     * 画面が開いたときの値(base)と今の値が同じときだけ保存する(段 53。lib/edit-guard.php)。違えば KmEditConflict → 409。
+     * base の無い要求(配備の前から開いていた画面)は今までどおり通す
+     */
+    $guarded = static function (string $id, array $keys, callable $save) use ($pdo, $input): mixed {
+        $base = $input['base'] ?? null;
+        if (!is_array($base)) {
+            return $save();
+        }
+        $current = static function () use ($pdo, $id): ?array {
+            $node = km_map_node_find($pdo, $id);
+            return $node === null ? null : km_map_edit_comparable($node);
+        };
+
+        return km_edit_save($pdo, 'node_' . $id, $current, $keys, km_edit_hash(km_map_edit_comparable($base), $keys), $save);
     };
 
     switch ($action) {
@@ -136,8 +188,11 @@ try {
              * Website が正本へ戻った(2026-09-03)いまも、書くのは `node.occupant` だけ。
              */
             $updateSpec = km_map_history_spec([$str('id')]);
-            $updateBefore = km_map_history_capture($pdo, $updateSpec);
-            km_map_node_update($pdo, $str('id'), $str('title'), $str('subtitle'), $str('type'));
+            $updateBefore = $guarded($str('id'), ['title', 'subtitle', 'type'], static function () use ($pdo, $updateSpec, $str): array {
+                $before = km_map_history_capture($pdo, $updateSpec);
+                km_map_node_update($pdo, $str('id'), $str('title'), $str('subtitle'), $str('type'));
+                return $before;
+            });
             km_admin_log_record('content', 'map.node_update', $str('title'));
             km_map_history_record($pdo, 'node.update', $str('title'), $updateSpec, $updateBefore);
             km_map_edit_respond($withHistory(['success' => true, 'node' => km_map_node_find($pdo, $str('id'))]));
@@ -147,7 +202,11 @@ try {
              * 教職員氏名。**専用の操作にしてある** ——
              * 名前や種類と一緒に送れる形にすると、うっかり空で上書きできてしまう。
              */
-            km_map_node_set_occupant($pdo, $str('id'), $input['occupantName'] ?? null);
+            $guarded(
+                $str('id'),
+                ['occupantName'],
+                static fn () => km_map_node_set_occupant($pdo, $str('id'), $input['occupantName'] ?? null)
+            );
             // **氏名そのものは記録に残さない。**誰の名前を入れたかは監査の目的ではない
             km_admin_log_record('content', 'map.node_occupant', $str('id'));
             km_map_edit_respond(['success' => true, 'node' => km_map_node_find($pdo, $str('id'))]);
@@ -179,15 +238,26 @@ try {
                     $entranceUuids[] = km_map_door_dashed_uuid($door['uuid']);
                 }
             }
-            $display = km_map_node_display_save($pdo, $displayUuid, [
+            $displayType = (string) $displayNode['type'];
+            $displaySave = static fn (): array => km_map_node_display_save($pdo, $displayUuid, [
                 'hidden' => $input['hidden'] ?? false,
                 'priority' => $input['priority'] ?? KM_MAP_DISPLAY_PRIORITY_NORMAL,
                 // 部屋の大きさで描くのは建物だけ
-                'drawAsRoom' => (string) $displayNode['type'] === 'facility' && ($input['drawAsRoom'] ?? false),
+                'drawAsRoom' => $displayType === 'facility' && ($input['drawAsRoom'] ?? false),
                 'skipRouteCheck' => $input['skipRouteCheck'] ?? false,
                 'skipReason' => $str('skipReason'),
-                'entrances' => (string) $displayNode['type'] === 'facility' ? $entranceUuids : [],
+                'entrances' => $displayType === 'facility' ? $entranceUuids : [],
             ]);
+            $displayBase = $input['base'] ?? null;
+            $displayKeys = array_keys(km_map_node_display_default());
+            $display = !is_array($displayBase) ? $displaySave() : km_edit_save(
+                $pdo,
+                'node_' . $str('id'),
+                static fn (): array => km_map_edit_comparable_display(km_map_node_display_get($pdo, $displayUuid), $displayType),
+                $displayKeys,
+                km_edit_hash(km_map_edit_comparable_display($displayBase, $displayType), $displayKeys),
+                $displaySave
+            );
             km_admin_log_record('content', 'map.node_display', $str('id'));
             km_map_edit_respond(['success' => true, 'display' => $display]);
         }
@@ -197,8 +267,11 @@ try {
             $moveX = $coord('x');
             $moveY = $coord('y');
             $moveSpec = km_map_history_spec([$moveId]);
-            $moveBefore = km_map_history_capture($pdo, $moveSpec);
-            km_map_node_move($pdo, $moveId, $moveX, $moveY);
+            $moveBefore = $guarded($moveId, ['x', 'y'], static function () use ($pdo, $moveSpec, $moveId, $moveX, $moveY): array {
+                $before = km_map_history_capture($pdo, $moveSpec);
+                km_map_node_move($pdo, $moveId, $moveX, $moveY);
+                return $before;
+            });
             km_admin_log_record('content', 'map.node_move', "{$moveId} ({$moveX}, {$moveY})");
             km_map_history_record($pdo, 'node.move', $nodeLabel($moveId), $moveSpec, $moveBefore);
             km_map_edit_respond($withHistory(['success' => true, 'node' => km_map_node_find($pdo, $moveId)]));
@@ -209,7 +282,8 @@ try {
             $deleteBefore = km_map_history_capture($pdo, $deleteSpec);
             $deleteLabel = $nodeLabel($str('id'));
             $removedEdges = km_map_node_delete($pdo, $str('id'));
-            km_admin_log_record('content', 'map.node_delete', $str('id'));
+            // 消したあとは番号から名前を引けないので、名前で残す(段 53)
+            km_admin_log_record('content', 'map.node_delete', $deleteLabel);
             km_map_history_record($pdo, 'node.delete', $deleteLabel, $deleteSpec, $deleteBefore);
             km_map_edit_respond($withHistory(['success' => true, 'removedEdges' => $removedEdges]));
 
@@ -325,6 +399,23 @@ try {
         default:
             km_map_edit_respond(['error' => '操作の指定が不正です。'], 400);
     }
+} catch (KmEditConflict $conflict) {
+    /*
+     * 開いたあとに、ほかの人(か別のタブ)が同じ地点を直していた(段 53)。**何も書いていない。**
+     * 今の中身を返し、画面はそれを見せたうえで、もう一度保存するかを人に決めさせる
+     */
+    km_admin_log_record('content', 'map.edit_conflict', $nodeLabel($str('id')));
+    $conflictNode = $conflict->current === null ? null : km_map_node_find($pdo, $str('id'));
+    km_map_edit_respond([
+        'error' => $conflictNode === null
+            ? '開いたあとに、ほかの人がこの地点を消していました。ページを再読み込みしてください。'
+            : '開いたあとに、ほかの人がこの地点を直していました。まだ保存していません。',
+        'conflict' => true,
+        'node' => $conflictNode,
+        'display' => $conflictNode !== null && $action === 'node.display'
+            ? km_map_node_display_get($pdo, (string) ($conflictNode['uuid'] ?? ''))
+            : null,
+    ], 409);
 } catch (InvalidArgumentException $exception) {
     // 入力が悪いだけ。利用者に見せてよい内容なのでそのまま返す
     km_map_edit_respond(['error' => $exception->getMessage()], 400);
