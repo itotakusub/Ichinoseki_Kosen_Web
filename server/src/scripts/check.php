@@ -624,7 +624,7 @@ function km_check_map_review_8(): void
     $rankJs = (string) file_get_contents($main . 'search-rank.js');
     // 試験は src/scripts/js/search-rank.test.js(「1号棟」・「1号棟 階段」・「男WC 管理・教育棟」の並びをそのまま)
     check_bool('#16・N5: 同じ名前は組にまとめ、いまの階に関わらず階の順(組どうしは 点 → いまの階を含む → 短さ → 50 音)',
-        str_contains($rankJs, 'const groups = new Map();') && str_contains($rankJs, 'if (ag.here !== bg.here) return ag.here ? -1 : 1;')
+        str_contains($rankJs, 'const groups = new Map();') && str_contains($rankJs, 'if (ag.gap !== bg.gap) return ag.gap - bg.gap;')
         && str_contains($rankJs, 'const byFloor = searchFloorOrder(a.item.floor) - searchFloorOrder(b.item.floor);'));
     check_bool('検索の候補では外を階の後ろに(ジャンルの一覧の floorOrder は外が先頭のまま)', str_contains($rankJs, 'function searchFloorOrder(floor) {')
         && str_contains($rankJs, "if (key === 'outside') return 0;") && str_contains($rankJs, 'if (n === 0) return 900;'));
@@ -11735,6 +11735,35 @@ function km_check_layout(): void
     check_bool('段 49: イベントの案内の文の説明は、実際に出る所を言う(地図の上の帯は 2026-10-23 に外した。2026-12-19 に利用者が「帯は出さず説明を直す」を選んだ)',
         !str_contains((string) file_get_contents(__DIR__ . '/../admin/map-events.php'), '公開ページの上部に出ます') && !str_contains((string) file_get_contents(__DIR__ . '/../admin/event-setup.php'), '地図の上の帯の文')
         && str_contains((string) file_get_contents(__DIR__ . '/../admin/event-setup.php'), 'メニュー「アプリと案内」の中'));
+    /*
+     * 段 50(2026-12-19): 印・検索・階(出入口のピン・F025・F026・F027・ほかの階のボタン・検索を近い順に)
+     */
+    $rank50 = (string) file_get_contents(__DIR__ . '/../Main/search-rank.js');
+    $style50 = (string) file_get_contents(__DIR__ . '/../Main/map-style.js');
+    $embed50 = (string) file_get_contents(__DIR__ . '/../Main/embed.css');
+    check_bool('段 50: 出入口は 1.5 倍から出す(建物名は今までどおり引いても出す)', str_contains($style50, 'const ENTRANCE_SCALE = (MEDIUM_SCALE + HIGH_SCALE) / 2;')
+        && str_contains($style50, "if (type === 'entrance') return ENTRANCE_SCALE;") && str_contains($style50, "if (type === 'facility') return 0;"));
+    check_bool('段 50: 経路が通る出入口は引いても出す(編集画面は今までどおり全部)', str_contains($appJs, 'function syncRouteEntrances(ids) {')
+        && substr_count($appJs, 'if (window.kmSyncRouteEntrances) window.kmSyncRouteEntrances();') === 2 && str_contains($appJs, "mapStyle.eventVisible(tuning, 'entrance', zoom, floor)"));
+    check_bool('段 50: 選んだ場所の赤いピンは、その場所の階でだけ出す', str_contains($appJs, 'if (window.kmSyncSelectedPin) window.kmSyncSelectedPin();') && str_contains($css49, '.km-dest-pin.is-other-floor { display: none; }'));
+    check_bool('段 50: 建物の階の帯に、同じ建物の階のボタン', str_contains($appJs, 'function buildingSiblingFloors(floor) {') && str_contains($appJs, 'if (siblings.length > 1) {') && str_contains($css49, '.km-building-bar-floor.is-current {'));
+    check_bool('段 50: 検索は点が同じものだけ近い順(今いる場所か開いている階)', str_contains($rank50, 'if (ag.distance !== bg.distance) return ag.distance - bg.distance;') && str_contains($appJs, 'floor: at ? at.floor : String(window.currentFloor), at: at, pointOf: itemPoint')
+        && strpos($rank50, 'if (bg.score !== ag.score) return bg.score - ag.score;') < strpos($rank50, 'if (ag.gap !== bg.gap)'));
+    check_bool('段 50: 検索の窓は上の端を固定・0 件のとき「ジャンルから探す」', str_contains($ui49, "el('div', 'km-appui-modal is-search')") && str_contains($css49, '.km-appui-modal.is-search { align-items: flex-start;')
+        && substr_count($ui49, 'body.appendChild(genreButton());') === 2 && str_contains((string) file_get_contents(__DIR__ . '/../Main/entry.js'), "else if (step === 'genres') genres();"));
+    check_bool('段 50: 引き出しが開いている間の階の列は、残った高さに収める', str_contains($ui49, 'function placeFloors() {') && str_contains($css49, 'max-height: var(--km-rail-room,') && str_contains($css49, '.floor-nav.is-two-col .floor-scroll { display: grid;'));
+    // 種類の札(白い字)は地との比 4.5 以上(F026)
+    $chipRatio = static function (string $hex): float {
+        $l = 0.0;
+        foreach ([[0, 0.2126], [2, 0.7152], [4, 0.0722]] as [$at, $weight]) {
+            $c = hexdec(substr($hex, $at, 2)) / 255;
+            $l += $weight * ($c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4);
+        }
+        return 1.05 / ($l + 0.05);
+    };
+    preg_match_all('/\.km-chip-[a-z_]+[^{]*\{ background: #([0-9A-Fa-f]{6}); \}/', $css49, $chips);
+    check_bool('段 50: 種類の札の白い字は、地との比が 4.5 以上(' . count($chips[1]) . ' 色)', count($chips[1]) >= 6 && min(array_map($chipRatio, $chips[1])) >= 4.5);
+    check_bool('段 50: 埋め込みの階のボタンは高さ 44px', str_contains($embed50, "min-width: 48px;\n    min-height: 44px;"));
     check_bool('経路は帯とパネルを避けて収める', str_contains($appJs, 'const padding = mapFitPadding();') && str_contains($appJs, 'fitBounds(pathBoundsGroup.getBounds(), padding)'));
 
     km_check_heading('layout: ダウンロード・設定は横から(2026-09-25)');

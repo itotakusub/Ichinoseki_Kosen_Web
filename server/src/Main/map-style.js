@@ -91,6 +91,12 @@
     /** アプリの medium / high 閾値(倍率)。 */
     const MEDIUM_SCALE = 1;
     const HIGH_SCALE = 2;
+    /*
+     * 出入口を出し始める倍率(2026-12-19、段 50。利用者の決め「拡大で出す」)。中と高の真ん中(アプリの defaultNodeTypeZoomThreshold と同じ)。
+     * 外の図の 35 個は、引いた所で 30 個・1 倍で 12 個・1.5 倍で 8 個が隣と重なる。1.5 倍で残るのは同じ玄関の隣り合う扉だけ。
+     * 経路が通る出入口は引いていても出す(app.js の syncRouteEntrances)
+     */
+    const ENTRANCE_SCALE = (MEDIUM_SCALE + HIGH_SCALE) / 2;
 
     /*
      * ## 端末の実の画素でアプリと同じにする(2026-11-23、段 8-1。利用者の指示「Android に揃えてください」「札の文字も Android に」)
@@ -154,11 +160,12 @@
     /**
      * 種類ごとの「表示を始める倍率」。`defaultNodeTypeZoomThreshold()` と同じ。
      *
-     * - 出入口は縮小しても出す(建物の入口が分からないと案内が始められない)
+     * - 出入口は少し寄ってから出す(段 50。それまでは縮小しても出していて、外の図で重なっていた)
      * - 建物名は縮小時から出し、拡大すると部屋名へ入れ替わる(下の hideScale)
      */
     function defaultShowScale(type) {
-        if (type === 'entrance' || type === 'facility') return 0;
+        if (type === 'facility') return 0;
+        if (type === 'entrance') return ENTRANCE_SCALE;
         // 段 33-8 の「外の図の部屋は縮小時から」は段 34(2026-12-07、利用者「Outside のノードの例外を全て撤廃」)で外した。部屋はどの階も同じ
         if (type === 'room') return HIGH_SCALE;
         return MEDIUM_SCALE;

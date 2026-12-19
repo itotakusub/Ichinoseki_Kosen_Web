@@ -102,6 +102,11 @@
         return b;
     }
 
+    /** 何も当たらなかったときの次の手(2026-12-19、段 50。調査の F027)。最初の画面の「ジャンルから探す」を開く */
+    function genreButton() {
+        return button('ジャンルから探す', () => { closeSearch(); if (window.kmEntry) window.kmEntry.open('genres'); }, 'km-appui-outline km-appui-genre');
+    }
+
     function renderResults(input, body) {
         const entry = window.kmEntryApi;
         body.replaceChildren();
@@ -125,10 +130,12 @@
             const guess = typeof entry.suggest === 'function' ? entry.suggest(query) : null;
             if (!guess) {
                 body.appendChild(el('p', 'km-appui-hint', '見つかりませんでした。'));
+                body.appendChild(genreButton());
                 return;
             }
             body.appendChild(el('p', 'km-appui-hint', '見つかりませんでした。もしかして、こちらですか？'));
             body.appendChild(resultButton(guess, query, entry));
+            body.appendChild(genreButton());
             return;
         }
         const list = el('div', 'km-appui-results');
@@ -145,7 +152,8 @@
     /** 検索の窓を開く。initial があれば言葉を入れた形で(履歴の「検索した言葉」。段 41 までは上の検索の窓に入れていた) */
     function openSearch(initial) {
         if (dialog) return;
-        dialog = el('div', 'km-appui-modal');
+        // is-search: 窓の上の端を決めた所に置く(段 50。真ん中に置いていたので、候補が出入りするたびに入力の欄が上下に動いた)
+        dialog = el('div', 'km-appui-modal is-search');
         const scrim = el('div', 'km-appui-scrim');
         scrim.addEventListener('click', closeSearch);
         const box = el('div', 'km-appui-dialog');
@@ -491,7 +499,40 @@
      */
     let card = null;
 
+    /*
+     * スマホで引き出しが開いている間の、右の階の列(2026-12-19、段 50。調査の F025)。引き出しの上から、上にある物(右上のアカウント・使う階・
+     * 案内のカード)の下までに収める。縦 1 列で入らなければ 2 列にする(4F・5F が送らないと見えず、「外」が案内のカードに重なっていた)。
+     * 高さは CSS の --km-rail-room、2 列は .is-two-col
+     */
+    function placeFloors() {
+        const nav = document.getElementById('floor-nav');
+        if (!nav) return;
+        const sheet = window.KmSheet && window.KmSheet.isOpen() && window.KmSheet.element ? window.KmSheet.element() : null;
+        const narrow = !!sheet && window.innerWidth <= 768 && !sheet.classList.contains('is-expanded');
+        if (!narrow) {
+            nav.classList.remove('is-two-col');
+            nav.style.removeProperty('--km-rail-room');
+            return;
+        }
+        const tops = [document.querySelector('.km-account-summary'), document.getElementById('km-route-floors'), card, document.querySelector('.km-building-bar')]
+            .filter((n) => n && !n.hidden && n.getClientRects().length > 0)
+            .map((n) => n.getBoundingClientRect())
+            .filter((r) => r.height > 0 && r.right > window.innerWidth - 120 && r.top < window.innerHeight * 0.4)
+            .map((r) => r.bottom);
+        // 引き出しの上の端は、動いている途中の位置でなく高さから(高さは CSS で決まっている)
+        const room = Math.max(44, window.innerHeight - sheet.offsetHeight - 8 - (tops.length > 0 ? Math.max(...tops) : 0) - 8);
+        const count = nav.querySelectorAll('.floor-btn').length;
+        // 1 つ 44px と間 6px、上下の余り 16px(styles.css の body.km-sheet-open .floor-nav と同じ数)
+        nav.classList.toggle('is-two-col', count * 50 - 6 + 16 > room);
+        nav.style.setProperty('--km-rail-room', Math.round(room) + 'px');
+    }
+
     function placeCard() {
+        placeCardBox();
+        placeFloors();
+    }
+
+    function placeCardBox() {
         if (!card || card.hidden) return;
         const floors = document.getElementById('km-route-floors');
         // 「使う階」は position: fixed なので offsetParent は使えない(いつも null)。描かれているかは getClientRects と大きさで見る
@@ -517,6 +558,7 @@
         const info = on() && ui && typeof ui.cardInfo === 'function' ? ui.cardInfo() : null;
         if (!info) {
             if (card) card.hidden = true;
+            placeFloors();
             return;
         }
         if (!card) {

@@ -29,8 +29,9 @@ html, body.km-embed {
     display: none;
 }
 .km-embed-floor {
-    min-width: 44px;
-    min-height: 32px;
+    /* 指で押せる大きさ(段 50。調査の P14。それまでは高さ 32px) */
+    min-width: 48px;
+    min-height: 44px;
     padding: 4px 10px;
     border: 1px solid #cbd5e1;
     border-radius: 6px;
@@ -45,6 +46,10 @@ html, body.km-embed {
     background: #0d6efd;
     border-color: #0d6efd;
     color: #ffffff;
+}
+/* 低い枠では縦に入らないので横に並べる */
+@media (max-height: 380px) {
+    .km-embed-floors { flex-direction: row; flex-wrap: wrap; max-width: calc(100% - 16px); }
 }
 .km-embed-floor:focus-visible {
     outline: 3px solid #93c5fd;

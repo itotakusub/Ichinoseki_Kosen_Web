@@ -78,8 +78,11 @@ check('段 34: 外の部屋名も 1F と同じく引くと出ない・寄ると�
     ['outside', '1'].map((floor) => [-1, 0, 1].map((z) => style.isVisible(tuning, 'room', z, floor))));
 check('段 34: defaultShowScale は階を見ない(部屋は寄ってから)', [true, true], [style.defaultShowScale('room') > 0, style.defaultShowScale('facility') === 0]);
 check('寄ると建物名は消える', false, style.isVisible(tuning, 'facility', 1));
-// 出入口は縮小しても出す(建物の入口が分からないと案内が始められない)
-check('出入口は引いても出る', true, style.isVisible(tuning, 'entrance', -1));
+// 出入口は少し寄ってから(段 50、2026-12-19。それまでは引いても出していた)。始まりは中と高の真ん中の 1.5 倍
+check('段 50: 出入口は引くと出ない・1.5 倍から出る・寄っても消えない', [false, false, true, true], [-1, 0, Math.log2(1.5), 3].map((z) => style.isVisible(tuning, 'entrance', z)));
+check('段 50: 経路が通る出入口は引いても出せる(eventVisible)。種類を外した人には出さない', [true, false],
+    [style.eventVisible(tuning, 'entrance', -2, '1'), style.eventVisible(Object.assign({}, tuning, { types: { entrance: { visible: false } } }), 'entrance', -2, '1')]);
+check('段 50: 自分で倍率を決めた人はその倍率のまま', true, style.isVisible(Object.assign({}, tuning, { types: { entrance: { showScale: 0 } } }), 'entrance', -2));
 // 通路の点と Wi-Fi ルーターは既定で伏せる(従来の Website も管理者だけだった)
 check('通路の点は既定で出さない', false, style.isVisible(tuning, 'road', 3));
 check('ルーターは既定で出さない', false, style.isVisible(tuning, 'wifi_router', 3));

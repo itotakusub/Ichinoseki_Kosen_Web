@@ -37,7 +37,9 @@
 | 公開の地図の画面(HTML) | `src/index.php`(パネル・帯・ボタンの並び) |
 | 地図の動き全般 | `src/Main/app.js`(大きい。下の 4 章の表を見る) |
 | 経路の線・曲がり角の言葉 | `src/Main/app.js` の `drawPath` ほか・`src/Main/route-view.js`・`src/Main/dijkstra.js` |
-| 場所の検索の並び | `src/Main/search-rank.js`(一致率)と `app.js` の `attachSearch` |
+| 場所の検索の並び(一致率 → 近い順。段 50) | `src/Main/search-rank.js`(`rank`・`floorGap`)と `app.js` の `kmEntryApi.search`。アプリは Test の `NodeSearch.kt`(`sortByNearness`) |
+| 印を出し始める倍率・経路が通る出入口は引いても出す(段 50) | `src/Main/map-style.js` の `defaultShowScale`・`app.js` の `syncRouteEntrances`。アプリは Test の `GeneralMapNodeRenderer.kt` の `defaultNodeTypeZoomThreshold`・`withRouteEntrances` |
+| 建物の階の帯「○○ の中 / 1F 2F / 外へ戻る」 | `app.js` の `renderBuildingBar`・`buildingSiblingFloors`(建物と階の一覧は `lib/building-floors.php`) |
 | ジャンル(トイレ・食べる など) | `app.js` の `KM_GENRES`(アプリは `Test` の `EntryGenres.kt`。同じ決まり) |
 | 最初の画面(段 43 から検索の窓 + 2 列のタイル。近く・履歴・ブックマーク・QR) | `src/Main/entry.js`(`searchBox`・`saved`・`nearby`・`window.kmEntry.open('nearby')`)・近い順の計算 `src/Main/nearby.js`(試験 `scripts/js/nearby.test.js`)・地点の側 `Main/app.js` の `kmEntryApi.item`・`nearby`。アプリは `EntryScreen.kt`・`EntryNearby.kt`(試験 `EntryNearbyTest.kt`) |
 | 左下の帯(探す・検索・メニュー)と地図のメニュー(段 43) | `src/Main/map-menu.js`(帯のほかのボタンは**隠すだけ**で、タイルから押す。帯にボタンを足せばメニューの後ろに出る)・見た目は `Main/styles.css` の `.km-has-menu`・`.km-menu-*`・経路の設定は `KmAppUi.openRouteOptions()`。アプリは `MapMenuSheet.kt`(タイル・経路の設定)と `MapScreen.kt` の帯 |

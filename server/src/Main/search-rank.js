@@ -13,7 +13,7 @@
  *   別名(イベント中の名前・ポスターの見出し・部屋番号・分類・企画の番号)は、それぞれ 150 低い
  * 空白で区切った言葉は**全部**どこかに当たること(AND)。点はいちばん低い言葉の点。
  * 同じ名前は 1 つの組にまとめ、組の中は階の順(1F → 2F → …→ 外。段 8-3)。
- * 組どうしは いちばん高い点 → いまの階を含む組 → 名前の短い方 → 50 音順。
+ * 組どうしは いちばん高い点 → いまの階に近い組 → 今いる場所に近い組 → 名前の短い方 → 50 音順(段 50、2026-12-19。点の高いものは下げない)。
  *
  * ## 番号で探す(2026-10-30、振り返りのフェーズ 4 の 3)
  * 言葉が 1 つで、企画の番号(item.numbers)とそっくり同じなら 1100(名前の完全一致より上)。
@@ -130,10 +130,24 @@
     }
 
     /**
+     * from の階から to の階までの遠さ(段 50)。同じ階 0・校舎の階どうしは階の差・外からは 1F が近い。
+     * 外と建物の階は別の建物なので、ほかの階から見るとどれも遠い(100)
+     */
+    function floorGap(from, to) {
+        const a = String(from);
+        const b = String(to);
+        if (a === b) return 0;
+        if (!/^\d+$/.test(b)) return 100;
+        if (a === 'outside') return Number(b);
+        return /^\d+$/.test(a) ? Math.abs(Number(a) - Number(b)) : 100;
+    }
+
+    /**
      * 一致率の順に並べる。当たらないものは外す。
      * @param {Array<{name: string, extras?: string[], floor?: string}>} items
      * @param {string} query
-     * @param {{floor?: string, limit?: number}} [options]
+     * @param {{floor?: string, at?: {floor: string, x: number, y: number}, pointOf?: Function, limit?: number}} [options]
+     *   floor は近さのもとの階。at(今いる場所)と pointOf(候補 → 図の上の位置)があれば、同じ階の中は近い順
      * @returns {Array} 並べた item(元の要素。score を足した写しではない)
      */
     function rank(items, query, options) {
@@ -150,15 +164,18 @@
          * **同じ名前はまとめて階の順**(2026-11-23、段 8-3。再検証 #16・#36・N5)。
          * それまでは「いまの階」と「名前の短さ」を先に比べていたので、同じ名前の地点が「1号棟」2F・外・1F・3F、
          * 「男WC 管理・教育棟」3F・1F・2F のように、いまの階のものだけ先に出て、残りが離れていた。
-         * 名前ごとの組にして、組どうしは「いちばん高い点 → いまの階を含むか → 名前の短さ → 50 音」で比べ、
+         * 名前ごとの組にして、組どうしは「いちばん高い点 → いまの階への近さ → 今いる場所への近さ → 名前の短さ → 50 音」で比べ、
          * 組の中は 1F → 2F → …→ 建物の階 → 外 の順にする(外は建物そのものなので、階の並びの後ろ)
          */
+        const at = opts.at && typeof opts.pointOf === 'function' ? opts.at : null;
         const groups = new Map();
         scored.forEach(function (entry) {
             const key = normalize(entry.item.name);
-            const g = groups.get(key) || { score: 0, here: false };
+            const g = groups.get(key) || { score: 0, gap: floor === null ? 0 : Infinity, distance: Infinity };
             g.score = Math.max(g.score, entry.score);
-            if (floor !== null && String(entry.item.floor) === floor) g.here = true;
+            if (floor !== null) g.gap = Math.min(g.gap, floorGap(floor, entry.item.floor));
+            const point = at ? opts.pointOf(entry.item) : null;
+            if (point && String(point.floor) === String(at.floor)) g.distance = Math.min(g.distance, Math.hypot(point.x - at.x, point.y - at.y));
             groups.set(key, g);
         });
         scored.sort(function (a, b) {
@@ -168,7 +185,8 @@
                 const ag = groups.get(ak);
                 const bg = groups.get(bk);
                 if (bg.score !== ag.score) return bg.score - ag.score;
-                if (ag.here !== bg.here) return ag.here ? -1 : 1;
+                if (ag.gap !== bg.gap) return ag.gap - bg.gap;
+                if (ag.distance !== bg.distance) return ag.distance - bg.distance;
                 if (ak.length !== bk.length) return ak.length - bk.length;
                 const byName = String(a.item.name).localeCompare(String(b.item.name), 'ja');
                 if (byName !== 0) return byName;

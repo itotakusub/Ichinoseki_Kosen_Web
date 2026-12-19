@@ -220,6 +220,7 @@
         '出入り口': 'Entrance',
         '外': 'Outside',
         '外へ戻る': 'Back outside',
+        'この建物の階': 'Floors of this building',
         '受付': 'Reception',
         '受付・保健室': 'Reception / nurse',
         '救護': 'First aid',

@@ -1838,12 +1838,13 @@ body.km-map-unavailable .floor-nav {
 .km-detail-meta { display: flex; gap: 0.4rem; align-items: center; margin: 0.35rem 0 0.5rem; }
 .km-detail-chip {
     font-size: 0.68rem; font-weight: 700; color: #fff;
-    padding: 1px 8px; border-radius: 999px; background: #94a3b8;
+    /* 地は白い字との比が 4.5 以上の濃さ(段 50。調査の F026。地図の印の色より濃い) */
+    padding: 1px 8px; border-radius: 999px; background: #64748B;
 }
-.km-chip-room, .km-chip-facility { background: #06B6D4; }
-.km-chip-stairs { background: #8B5CF6; }
-.km-chip-road { background: #F59E0B; }
-.km-chip-entrance { background: #10B981; }
+.km-chip-room, .km-chip-facility { background: #0E7490; }
+.km-chip-stairs { background: #7C3AED; }
+.km-chip-road { background: #B45309; }
+.km-chip-entrance { background: #047857; }
 .km-chip-wall { background: #64748B; }
 .km-chip-wifi_router { background: #2563EB; }
 .km-detail-floor { font-size: 0.72rem; color: var(--secondary); font-weight: 700; }
@@ -2269,6 +2270,26 @@ a.icon-btn { text-decoration: none; color: inherit; }
     font-weight: 700;
     cursor: pointer;
 }
+/* 同じ建物の階のボタン(段 50) */
+.km-building-bar-floors { display: inline-flex; flex: 0 0 auto; gap: 4px; }
+.km-building-bar-floor {
+    min-width: var(--km-touch);
+    min-height: var(--km-touch);
+    padding: 0 0.6rem;
+    border: 2px solid var(--primary);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font-weight: 700;
+    cursor: pointer;
+}
+.km-building-bar-floor.is-current { background: var(--primary); color: #fff; cursor: default; }
+.km-building-bar-floor:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 768px) {
+    /* 狭い幅では、名前の下の段にボタンを並べる */
+    .km-building-bar { flex-wrap: wrap; justify-content: center; row-gap: 2px; padding: 0.35rem 0.5rem; border-radius: 20px; }
+    .km-building-bar-text { flex: 1 1 100%; text-align: center; }
+}
 .km-building-bar-back:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer-events: none; }
 /* PC で左の引き出しが開いている間は、引き出しの右の残りの真ん中へ(2026-11-23、本番で確かめた。半分が引き出しの裏に入っていた) */
@@ -2639,6 +2660,8 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
  * 選んだ場所のピン(app.js の markSelected)と、到着の点の脈打つ輪(2026-10-30)。
  * 輪は指す点を中心に広がって消える。動きを減らす設定の人には輪を止めて、薄い輪だけ残す
  */
+/* 別の階を見ている間は出さない(段 50。app.js の syncSelectedPin) */
+.km-dest-pin.is-other-floor { display: none; }
 .km-dest-pin { position: relative; }
 .km-dest-head {
     position: absolute;
@@ -3312,7 +3335,7 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
 
 /* 臨時の地点(一時地点)の札と吹き出しの種類(2026-10-23。部屋と同じ形。色は Android の一時地点と同じ桃色) */
 .km-label-poi { border-color: #EC4899 !important; --km-lead-color: #EC4899; }
-.km-chip-poi { background: #EC4899; }
+.km-chip-poi { background: #BE185D; }
 
 /* ======== 場所の検索・左の引き出し・共有・♡ ========(2026-10-23、利用者の指示「Google マップのように」)
  *
@@ -3644,7 +3667,8 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
         top: auto;
         bottom: calc(52vh + 8px);
         transform: none;
-        max-height: max(var(--km-touch), calc(48vh - 160px));
+        /* 高さは Main/app-ui.js の placeFloors が測って入れる(段 50)。測る前は前からの 48vh - 160px */
+        max-height: var(--km-rail-room, max(var(--km-touch), calc(48vh - 160px)));
     }
 }
 
@@ -4786,6 +4810,12 @@ body.km-pano-open { overflow: hidden; }
     font-weight: 700;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3);
 }
+/* スマホで引き出しが開いている間は、残った高さに収める(段 50。app-ui.js の placeFloors が 1 列か 2 列かを決める) */
+@media (max-width: 768px) and (min-height: 601px) {
+    body.km-sheet-open .floor-nav .floor-scroll { gap: 6px; }
+    body.km-sheet-open .floor-nav .floor-btn { width: 44px; height: 44px; max-width: 44px; }
+    body.km-sheet-open .floor-nav.is-two-col .floor-scroll { display: grid; grid-template-columns: repeat(2, auto); }
+}
 [data-km-app-ui] .floor-nav .floor-btn:hover { background: #F1F5F9; }
 [data-km-app-ui] .floor-nav .floor-btn.active {
     background: #1D4ED8;
@@ -5044,6 +5074,10 @@ body.km-pano-open { overflow: hidden; }
     color: #0F172A;
     box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35);
 }
+/* 検索の窓は上の端を決めた所に置く(段 50)。候補が増えても入力の欄が動かない */
+.km-appui-modal.is-search { align-items: flex-start; padding-top: clamp(16px, 8vh, 72px); }
+.km-appui-modal.is-search .km-appui-dialog { max-height: min(640px, calc(100dvh - clamp(16px, 8vh, 72px) - 16px)); }
+.km-appui-genre { align-self: flex-start; margin-top: 8px; }
 .km-appui-title { margin: 0; font-size: 22px; font-weight: 600; }
 .km-appui-field { display: flex; flex-direction: column; gap: 4px; }
 .km-appui-field-label { font-size: 12px; color: #475569; }

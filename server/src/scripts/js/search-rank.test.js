@@ -75,6 +75,18 @@ const wc = [{ name: '男WC 管理・教育棟', floor: '3' }, { name: '男WC 管
 check('いまの階が 3F でも 1F → 2F → 3F', ['1', '2', '3'], fl(rank.rank(wc, '男WC', { floor: '3' })));
 // 組どうしでは、いまの階を含む組が先(同じ点のとき)
 const groupsHere = [{ name: '女WC 1号棟', floor: '1' }, { name: '女WC 2号棟', floor: '3' }, { name: '女WC 2号棟', floor: '1' }];
+// 段 50(2026-12-19): 点が同じ組どうしは近い順
+{
+    const far = [{ name: '女WC A棟', floor: '5' }, { name: '女WC 管理・教育棟', floor: '2' }, { name: '女WC 体育館', floor: 'outside' }, { name: '女WC 図書館', floor: 'bldg_library_1f' }];
+    check('段 50: 開いている階に近い組が先(外と建物の階はどちらも後ろ。その中は名前の順)', ['2', '5', 'bldg_library_1f', 'outside'], fl(rank.rank(far, '女WC', { floor: '1' })));
+    const spots = { '男WC 東': { floor: '1', x: 900, y: 0 }, '男WC 西の端': { floor: '1', x: 100, y: 0 }, '男WC 上': { floor: '2', x: 0, y: 0 } };
+    const same = Object.keys(spots).map((name) => ({ name: name, floor: spots[name].floor }));
+    const pointOf = (item) => spots[item.name];
+    check('段 50: 今いる場所があれば、同じ階の中は近い順', ['男WC 西の端', '男WC 東', '男WC 上'], names(rank.rank(same, '男WC', { floor: '1', at: { floor: '1', x: 0, y: 0 }, pointOf: pointOf })));
+    check('段 50: 今いる場所が無ければ名前の短い方(今までどおり)', ['男WC 東', '男WC 西の端', '男WC 上'], names(rank.rank(same, '男WC', { floor: '1' })));
+    const exact = [{ name: '実習室', floor: '5' }, { name: '実習室 準備', floor: '1' }];
+    check('段 50: 遠くても、よく当たる方が先', ['実習室', '実習室 準備'], names(rank.rank(exact, '実習室', { floor: '1' })));
+}
 check('組どうしは いまの階を含む組が先', ['女WC 2号棟', '女WC 2号棟', '女WC 1号棟'], names(rank.rank(groupsHere, '女WC', { floor: '3' })));
 check('検索の階の順は外が後ろ(ジャンルの一覧の floorOrder は外が先頭のまま)', [1, 3, 900, 999], [rank.searchFloorOrder('1'), rank.searchFloorOrder('bldg_x_3f'), rank.searchFloorOrder('outside'), rank.searchFloorOrder('roof')]);
 

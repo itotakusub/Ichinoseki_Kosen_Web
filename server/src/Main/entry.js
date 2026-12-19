@@ -586,14 +586,14 @@
         });
     }
 
-    /** step が 'nearby' なら「近く」から(地図のメニュー)。ほかは最初の画面 */
+    /** step が 'nearby' なら「近く」から(地図のメニュー)・'genres' なら「ジャンルから探す」から(検索の 0 件。段 50)。ほかは最初の画面 */
     function open(step) {
         if (!window.kmEntryApi || document.body.classList.contains('km-map-unavailable')) return;
         if (!layer) build();
         lastFocus = document.activeElement;
         layer.hidden = false;
         document.body.classList.add('km-entry-open');
-        if (step === 'nearby') nearby(null); else home();
+        if (step === 'nearby') nearby(null); else if (step === 'genres') genres(); else home();
     }
 
     /** 閉じる。toMap は「すぐ地図へ」「✕」(行き先を選ばずに閉じた)。そのときだけ広告を出す */

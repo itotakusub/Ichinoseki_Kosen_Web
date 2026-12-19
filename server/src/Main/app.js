@@ -4374,7 +4374,10 @@ document.addEventListener('DOMContentLoaded', async () => {
          */
         const unchanged = wanted.length === activeMarkerGroups.length
             && wanted.every((group, i) => group === activeMarkerGroups[i]);
-        if (unchanged) return;
+        if (unchanged) {
+            if (window.kmSyncRouteEntrances) window.kmSyncRouteEntrances();
+            return;
+        }
 
         activeMarkerGroups.forEach(group => {
             if (!wanted.includes(group)) window.map.removeLayer(group);
@@ -4383,6 +4386,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!window.map.hasLayer(group)) group.addTo(window.map);
         });
         activeMarkerGroups = wanted;
+        if (window.kmSyncRouteEntrances) window.kmSyncRouteEntrances();
         // 地図へ載せ直した印は作り直されるので、案内中の「濃く出す」印を付け直す(下の markRouteNodes)
         if (window.kmReapplyRouteMarks) window.kmReapplyRouteMarks();
     }
@@ -4889,6 +4893,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (window.kmRenderRouteFloors) window.kmRenderRouteFloors();
         // 片方だけ決めた地点の仮の印は、その地点の階でだけ出す(検証 #29。下の placePendingPin)
         if (window.kmPlacePendingPin) window.kmPlacePendingPin();
+        if (window.kmSyncSelectedPin) window.kmSyncSelectedPin();
         // 建物の階なら「建物名 の中・外へ戻る」の帯(検証 #6。下の renderBuildingBar)
         if (window.kmRenderBuildingBar) window.kmRenderBuildingBar();
         // 階が変わったことを知らせる(段 36-1。経路のデバッグの線を描き直す。Main/route-debug.js)
@@ -5299,7 +5304,38 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /** 案内中に濃く出す地点(経路の地点と目印)。前に付けた印は外す */
     let routeMarkedIds = new Set();
+    /*
+     * 経路が通る出入口は、引いていても出す(2026-12-19、段 50)。出入口は少し寄ってから出すようにしたので、そのままだと
+     * 案内に「出入り口から 外 へ」とあるのに印が無い。種類の束はそのままで、経路の分の印だけを直に地図へ載せる。
+     * 表示調整で出入口を外した人には出さない(mapStyle.eventVisible = 表示を始める倍率だけを無視する)
+     */
+    const forcedEntrances = new Set();
+    function syncRouteEntrances(ids) {
+        const wanted = new Set();
+        if (!window.isAdmin) {
+            const floor = String(window.currentFloor);
+            const tuning = mapStyle.load();
+            const zoom = window.map.getZoom();
+            (ids || routeMarkedIds).forEach((id) => {
+                const node = graphData.nodes[id];
+                const marker = node && node.type === 'entrance' && String(node.floor) === floor ? markersById.get(id) : null;
+                if (marker && mapStyle.eventVisible(tuning, 'entrance', zoom, floor)) wanted.add(marker);
+            });
+        }
+        forcedEntrances.forEach((marker) => {
+            if (wanted.has(marker)) return;
+            forcedEntrances.delete(marker);
+            if (!activeMarkerGroups.some((group) => group.hasLayer(marker))) window.map.removeLayer(marker);
+        });
+        wanted.forEach((marker) => {
+            if (window.map.hasLayer(marker)) return;
+            marker.addTo(window.map);
+            forcedEntrances.add(marker);
+        });
+    }
+    window.kmSyncRouteEntrances = () => syncRouteEntrances();
     function markRouteNodes(ids) {
+        syncRouteEntrances(ids);
         const apply = (id, on) => {
             // 'poi:<番号>' は一時地点の印(出発地・目的地に選んだとき)
             const marker = String(id).startsWith('poi:') ? poiMarkers.get(Number(String(id).slice(4))) : markersById.get(id);
@@ -6296,8 +6332,16 @@ document.addEventListener('DOMContentLoaded', async () => {
      * 選んだ場所には大きな赤いピンと脈打つ輪(2026-10-30、高齢の方の声「どこを選んだか分からない」)。
      * それまでは青い輪(半径 15px)で、地点の印と見分けにくかった。ピンの先が場所を指す(iconAnchor は下の真ん中)
      */
-    function markSelected(latlng) {
+    let selectionFloor = '';
+    /** 選んだ場所のピンは、その場所の階でだけ出す(2026-12-19、段 50。別の階へ移っても同じ座標に残り、違う部屋を指していた) */
+    function syncSelectedPin() {
+        const icon = selectionRing && selectionRing.getElement();
+        if (icon) icon.classList.toggle('is-other-floor', selectionFloor !== String(window.currentFloor));
+    }
+    window.kmSyncSelectedPin = syncSelectedPin;
+    function markSelected(latlng, floor) {
         clearSelected();
+        selectionFloor = String(floor);
         selectionRing = L.marker(latlng, {
             pane: 'kmSelect',
             interactive: false,
@@ -6309,6 +6353,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 iconAnchor: [22, 48],
             }),
         }).addTo(window.map);
+        syncSelectedPin();
         // 選んだ場所の札は隠さない(declutterLabels の keep)。重なりで隠れていたら出す
         // Beta「地図を動かしても札を動かさない」(段 26-2b)では、ほかの札は動かさず、選んだ札だけを出す
         if (kmBeta('betaFixedLabels')) showSelectedLabelOnly(latlng);
@@ -6386,6 +6431,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         let html;
         let title;
         let latlng;
+        let placeFloor;
         if (target.poiId !== undefined && target.poiId !== null) {
             const poi = (graphData.eventPois || []).find(p => Number(p.id) === Number(target.poiId));
             if (!poi) return false;
@@ -6393,6 +6439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             html = poiDetailHtml(poi, shown);
             title = shown.name;
             latlng = [poi.y, poi.x];
+            placeFloor = poi.floor;
             testLog('detail', { node: poi.anchorNodeId || '', text: 'poi:' + poi.id, floor: String(poi.floor) });
         } else {
             const id = target.nodeId;
@@ -6404,6 +6451,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             title = node.type === 'road' ? roadStartLabel(node) : (project ? project.name : displayNameFor(node));
             const at = displayPointOf(id, node);
             latlng = [at.y, at.x];
+            placeFloor = node.floor;
             testLog('detail', { node: id, floor: String(window.currentFloor) });
         }
         const content = document.createElement('div');
@@ -6418,7 +6466,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.KmRoomMemo.attach(content, target);
         }
         sheet.open({ key: 'place', title: title, content: content, onClose: clearSelected, focus: false });
-        markSelected(latlng);
+        markSelected(latlng, placeFloor);
         // ポスターの ♡ の数と、この端末が押したか
         const likeIds = Array.from(content.querySelectorAll('[data-km-poster-like]')).map(b => Number(b.dataset.kmPosterLike));
         likeIds.forEach(posterId => {
@@ -6528,6 +6576,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         return buildingOfFloor.get(String(floor)) || null;
     }
+    /** 同じ建物の平面図の階(手がかりの先頭が同じもの。lib/building-floors.php の並び = 下の階から)。図の無い階は外す */
+    function buildingSiblingFloors(floor) {
+        const all = graphData.buildingFloors || [];
+        const own = all.find((f) => String(f.id) === floor);
+        const word = own && Array.isArray(own.keywords) ? own.keywords[0] : '';
+        if (!word) return [];
+        return all.filter((f) => (f.keywords || [])[0] === word && floorImages[String(f.id)]).map((f) => String(f.id));
+    }
     function renderBuildingBar() {
         if (window.isAdmin) return;
         const floor = String(window.currentFloor);
@@ -6549,6 +6605,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         const facility = facilityId ? graphData.nodes[facilityId] : null;
         window.kmIconText(text, 'apartment', `${plainFloorLabel(floor)} の中`);
         buildingBar.appendChild(text);
+        /*
+         * 同じ建物の階のボタン(2026-12-19、段 50。アプリの帯と同じ)。右の階の列は校舎の階(外・1F〜5F)だけなので、
+         * 萩友会館 1F から 2F へは、一度外へ戻って建物を選び直すしかなかった。階が 1 つの建物では出さない
+         */
+        const siblings = buildingSiblingFloors(floor);
+        if (siblings.length > 1) {
+            const group = document.createElement('span');
+            group.className = 'km-building-bar-floors';
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', 'この建物の階');
+            siblings.forEach((id) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'km-building-bar-floor' + (id === floor ? ' is-current' : '');
+                const short = id.match(/_(\d+f)$/i);
+                b.textContent = short ? short[1].toUpperCase() : plainFloorLabel(id);
+                b.setAttribute('aria-label', `${plainFloorLabel(id)}を見る`);
+                if (id === floor) b.setAttribute('aria-current', 'true');
+                b.addEventListener('click', () => { if (id !== String(window.currentFloor)) changeFloor(id); });
+                group.appendChild(b);
+            });
+            buildingBar.appendChild(group);
+        }
         if (facility && floorImages.outside) {
             const back = document.createElement('button');
             back.type = 'button';
@@ -6688,7 +6767,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!rankApi || String(query || '').trim() === '') return [];
             if (!searchItems) searchItems = buildSearchItems();
             const pool = searchItems.filter(item => (!o.onlyRoutable || item.routable) && (!o.types || o.types.indexOf(item.type) >= 0));
-            return rankApi.rank(pool, String(query).trim(), { floor: String(window.currentFloor), limit: o.limit || 12 });
+            // 同じ点の候補は、今いる場所(選んでいれば)か、開いている階に近い順(段 50)
+            const here = window.kmHere();
+            const at = here ? itemPoint(here) : null;
+            return rankApi.rank(pool, String(query).trim(), {
+                floor: at ? at.floor : String(window.currentFloor), at: at, pointOf: itemPoint, limit: o.limit || 12,
+            });
         },
         /** 当たらないときの「もしかして」(1 件か null) */
         suggest(query, opts) {
