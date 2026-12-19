@@ -23,6 +23,7 @@
     let dialog = null;
     let hintText = '';
     let hintError = false;
+    let hintNear = null;
     let missing = null;
     let lastRouteKey = '';
 
@@ -296,6 +297,8 @@
             const p = el('p', 'km-appui-route-note' + (hintError ? ' is-error' : ''), note);
             p.setAttribute('role', 'status');
             box.appendChild(p);
+            const near = note === hintText ? nearButton() : null;
+            if (near) box.appendChild(near);
         }
         if (info.active && info.note) box.appendChild(el('p', 'km-appui-route-note', info.note));
 
@@ -416,6 +419,8 @@
         if (info.active) {
             missing = null;
             hintText = '';
+            hintNear = null;
+            hideNotice();
         }
         const key = info.active ? [info.startId, info.endId, info.vias.length, info.directions.length, Math.round(info.meters)].join('|') : '';
         const isNew = info.active && key !== lastRouteKey;
@@ -423,6 +428,58 @@
         if (refreshOpenSheet()) return;
         // 経路を描いたのに詳細が開いていない(検索の窓や履歴から引いた)ときは「経路」の引き出しを開く。階を移っただけでは開き直さない
         if (isNew && event && event.detail && event.detail.active) openRouteSheet();
+    }
+
+    /*
+     * ---------- 経路を出せなかったときの知らせ(2026-12-19、段 49。調査の F001) ----------
+     * 理由は経路の節の一言に出すが、詳細が閉じていると(共有のリンクから来たとき・最初の画面から引いたとき)何も出ず、壊れたように見えた。
+     * 閉じているときだけ、左下のボタンの上に理由を出す。**自分では消えない**(読む前に消えると同じことになる)。× か、経路が出る・詳細を開くと消える。
+     * 行けない目的地の近くに行ける場所があれば「近くまで案内」のボタンも出す(候補は app.js の nearbyReachable)
+     */
+    let notice = null;
+
+    function nearButton() {
+        if (!hintNear || !hintNear.id) return null;
+        const target = hintNear;
+        const b = button('', () => window.setAsLocation(target.id, 'end'), 'popup-btn km-appui-near');
+        b.appendChild(el('span', 'km-appui-near-name', '近くまで案内: ' + target.name));
+        b.appendChild(el('span', 'km-appui-near-sub', '目的地から約 ' + target.meters + ' m'));
+        return b;
+    }
+
+    function hideNotice() {
+        if (notice) notice.hidden = true;
+    }
+
+    /** 左下のボタンの上に置く。収集の許可の箱や、下から出る引き出しが出ていれば、その上 */
+    function placeNotice() {
+        if (!notice || notice.hidden) return;
+        const sheet = window.KmSheet && window.KmSheet.isOpen() && window.KmSheet.element ? window.KmSheet.element() : null;
+        const tops = [document.getElementById('km-action-bar'), document.getElementById('km-collect-bar'), window.innerWidth <= 768 ? sheet : null]
+            .filter((n) => n && n.getClientRects().length > 0)
+            .map((n) => n.getBoundingClientRect())
+            .filter((r) => r.height > 0 && r.top > 0 && r.top < window.innerHeight)
+            .map((r) => r.top);
+        const top = tops.length > 0 ? Math.min(...tops) : window.innerHeight - 16;
+        // 上が足りない所まで押し上げない(知らせの頭が画面の外へ出ない)
+        notice.style.bottom = Math.max(8, Math.min(window.innerHeight - top + 8, window.innerHeight - notice.offsetHeight - 8)) + 'px';
+    }
+
+    function showNotice() {
+        if (!notice) {
+            notice = el('div', 'km-route-notice');
+            notice.setAttribute('role', 'alert');
+            document.body.appendChild(notice);
+        }
+        const close = button('×', hideNotice, 'km-route-notice-close');
+        close.setAttribute('aria-label', '閉じる');
+        const near = nearButton();
+        const body = el('div', 'km-route-notice-body');
+        body.appendChild(el('p', 'km-route-notice-text', hintText));
+        if (near) body.appendChild(near);
+        notice.replaceChildren(body, close);
+        notice.hidden = false;
+        placeNotice();
     }
 
     /*
@@ -502,26 +559,32 @@
 
     function boot() {
         ensureSearchButton();
-        window.addEventListener('km:node-opened', () => { if (on()) refreshOpenSheet(); });
+        window.addEventListener('km:node-opened', () => { if (on() && refreshOpenSheet()) hideNotice(); });
         window.addEventListener('km:route-render', onRouteRender);
         window.addEventListener('km:app-ui-route', (event) => {
             missing = event.detail && event.detail.missing === 'start' ? 'start' : 'end';
             hintText = '';
             hintError = false;
+            hintNear = null;
+            hideNotice();
             if (!refreshOpenSheet() && on()) openRouteSheet();
         });
         window.addEventListener('km:route-hint', (event) => {
             const d = event.detail || {};
             hintText = String(d.text || '');
             hintError = !!d.error;
-            if (on()) refreshOpenSheet();
+            hintNear = d.near || null;
+            if (!on()) return;
+            const shown = refreshOpenSheet();
+            if (hintText && hintError && !shown) showNotice();
+            else hideNotice();
         });
         // 段 38-5 で正式にしたので、Beta の切り替え(km:beta-change の betaAppUi)で元に戻す受け手は外した
         // 経路の上の案内のカード(段 38-5)。案内の文を組み直すたびに app.js が km:route-card を出す
         window.addEventListener('km:route-card', renderCard);
-        window.addEventListener('resize', placeCard);
+        window.addEventListener('resize', () => { placeCard(); placeNotice(); });
         // 引き出しの開け閉めで置き直す(開く動きが終わってからもう一度)
-        window.addEventListener('km:sheet', () => { placeCard(); window.setTimeout(placeCard, 320); });
+        window.addEventListener('km:sheet', () => { placeCard(); placeNotice(); window.setTimeout(() => { placeCard(); placeNotice(); }, 320); });
         const sheetEl = window.KmSheet && window.KmSheet.element ? window.KmSheet.element() : null;
         if (sheetEl) sheetEl.addEventListener('transitionend', placeCard);
         renderCard();

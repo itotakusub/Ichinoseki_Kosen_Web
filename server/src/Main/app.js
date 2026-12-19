@@ -1975,11 +1975,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             bottom = Math.max(bottom, height - actionBar.getBoundingClientRect().top + PANEL_GAP);
         }
 
-        // 「使う階」の列(2026-11-23、段 8-5。再検証 U6: 「出発」の印と経路の始まりがこの列の裏に入っていた)
-        const routeFloorsBox = document.getElementById('km-route-floors');
-        if (routeFloorsBox && !routeFloorsBox.hidden && isPanelVisible(routeFloorsBox)) {
-            bottom = Math.max(bottom, height - routeFloorsBox.getBoundingClientRect().top + PANEL_GAP);
-        }
+        /*
+         * 「使う階」の列と、その下の案内のカード(2026-11-23、段 8-5。再検証 U6: 「出発」の印と経路の始まりがこの列の裏に入っていた)。
+         * 列は段 38-5 で**上の真ん中**へ移ったのに下の辺として数え続け、カードは数えていなかった(2026-12-19、段 49。F003)。
+         * どちらの辺かは決め打ちにせず、画面の上半分に在るかで決める
+         */
+        [document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach((box) => {
+            if (!box || box.hidden || !isPanelVisible(box)) return;
+            const rect = box.getBoundingClientRect();
+            if (rect.top + rect.height / 2 < height / 2) top = Math.max(top, rect.bottom + PANEL_GAP);
+            else bottom = Math.max(bottom, height - rect.top + PANEL_GAP);
+        });
 
         /*
          * 余白が画面を食い尽くすと Leaflet が破綻する(縦横が 0 以下になる)。
@@ -3634,7 +3640,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // 経由地を通らなければ引ける(経由地への道が無い)
                 showRouteFailure('経由地を通る経路が見つかりませんでした。経由地を変えるか、空にしてください');
             } else {
-                showRouteFailure(routeFailureMessage(startNode, endNode));
+                showRouteFailure(routeFailureMessage(startNode, endNode), stops.length === 0 ? nearbyReachable(startNode, endNode) : null);
             }
         }
     }
@@ -3691,12 +3697,36 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
     /**
-     * 経路を出せなかったとき(2026-11-22、検証 #28・#31)。前の経路と帯を消し、理由を出す(詳細の下の経路の行。Main/app-ui.js)。
-     * 出発地・目的地は残す(選び直せるように)
+     * 経路を出せなかったとき(2026-11-22、検証 #28・#31)。前の経路と帯を消し、理由を出す(詳細の下の経路の行。詳細が閉じていれば画面の下の知らせ。Main/app-ui.js)。
+     * 出発地・目的地は残す(選び直せるように)。near は代わりに行ける近い場所(nearbyReachable。無ければ null)
      */
-    function showRouteFailure(text) {
+    function showRouteFailure(text, near) {
         clearRoute();
-        setRouteHint(String(text).replace(/\*\*/g, ''), true);
+        setRouteHint(String(text).replace(/\*\*/g, ''), true, near || null);
+    }
+
+    /** 「近くまで案内」で勧める、目的地からの直線の長さの上限(地図の座標。10 = 1 m) */
+    const KM_NEAR_GOAL_MAX_PX = 600;
+
+    /**
+     * 行けない目的地の近くで、出発地から行ける場所(2026-12-19、段 49。利用者の選んだ機能「近い場所の候補」)。{id, name, meters} か null。
+     * 目的地と同じ階の、行き先にできる地点だけ(階が違えば、地図の上で近くても近くない)。見取り図の網と今の網のどちらかで行ければよい(runRoute と同じ)
+     */
+    function nearbyReachable(startId, endId) {
+        const view = window.KmRouteView;
+        const goal = graphData.nodes[endId];
+        if (!goal || !view || !view.nearestCandidate) return null;
+        const finders = [autoDijkstra, dijkstra].filter(Boolean).map((d) => ({ d: d, seen: d.reachableFrom(startId) }));
+        const candidates = Object.keys(graphData.nodes)
+            .filter((id) => {
+                const node = graphData.nodes[id];
+                return id !== String(startId) && id !== String(endId) && isRoutableNode(node) && !node.displayHidden && !node.closed
+                    && String(node.floor) === String(goal.floor) && finders.some((f) => f.d.canReach(f.seen, id));
+            })
+            .map((id) => ({ id: id, x: graphData.nodes[id].x, y: graphData.nodes[id].y }));
+        const best = view.nearestCandidate(goal, candidates, KM_NEAR_GOAL_MAX_PX);
+        if (!best) return null;
+        return { id: best.item.id, name: getLabelForNode(best.item.id, graphData.nodes[best.item.id]), meters: Math.max(1, Math.round(best.distance / KM_ROUTE_PX_PER_M)) };
     }
 
     /** 経路を解除(出発地・目的地・経由地も外す)。アプリと同じ画面の「経路を解除」(kmAppUiApi.resetRoute) */
@@ -3714,10 +3744,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /*
      * 経路の一言(2026-10-23)。片方だけ選んだときの「出発地を選んでください」・引けなかった理由。
-     * 段 41(2026-12-14)から出すのは詳細の下の経路の行だけ(Main/app-ui.js が km:route-hint を受ける。経路の欄は外した)
+     * 段 41(2026-12-14)から詳細の下の経路の行に出す(Main/app-ui.js が km:route-hint を受ける。経路の欄は外した)。
+     * 詳細が閉じていると失敗が見えなかったので、引けなかった理由だけは画面の下にも出す(段 49。F001)。near は「近くまで案内」の候補
      */
-    function setRouteHint(text, isError = false) {
-        window.dispatchEvent(new CustomEvent('km:route-hint', { detail: { text: String(text || ''), error: !!isError } }));
+    function setRouteHint(text, isError = false, near = null) {
+        window.dispatchEvent(new CustomEvent('km:route-hint', { detail: { text: String(text || ''), error: !!isError, near: near } }));
     }
 
     /*
@@ -5104,6 +5135,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 text: step.kind === 'goal' ? goalMoveText(node) : transferMoveText(step, routeSteps[k + 1]),
             });
         });
+        // 経由地に着く手(段 49。F019: 道順に経由地の行が無く、どこで寄るのか分からなかった)
+        if (view && view.viaArrivalText) {
+            const floors = path.every((id) => graphData.nodes[id]) ? routeFloorsOf(path) : null;
+            routeViaIndexes.forEach((at, n) => {
+                const node = graphData.nodes[path[at]];
+                if (!node) return;
+                const stop = routeViaStops[n];
+                moves.push({
+                    index: at, floor: String(floors ? floors[at] : node.floor), kind: 'via',
+                    text: view.viaArrivalText(n + 1, routeViaIndexes.length, stop && stop.label ? stop.label : routeNodeLabel(node)),
+                });
+            });
+        }
         return view && view.orderRouteMoves ? view.orderRouteMoves(moves) : moves.sort((a, b) => a.index - b.index);
     }
 
@@ -5589,7 +5633,18 @@ document.addEventListener('DOMContentLoaded', async () => {
              */
             const padding = mapFitPadding();
             // 出発・到着の吹き出しは点の**上へ 56px** 伸びる。そのぶん上を空けないと検索の窓の裏に潜る
-            padding.paddingTopLeft = padding.paddingTopLeft.add([0, 64]);
+            // (背の低い画面では、上下の余白だけで地図が無くならないぶんに止める。段 49)
+            /*
+             * スマホの下から出る引き出しは画面の半分ほどあり、mapFitPadding の 40% の頭打ちでは足りない。経路を引くと引き出しが開くので、
+             * 出発か到着の印がいつも裏に入っていた(写しで 4 組中 4 組)。地図が 96px 以上残るなら、引き出しの高さそのもので空ける
+             */
+            const routeSheet = document.getElementById('km-sheet');
+            if (window.innerWidth <= 768 && routeSheet && routeSheet.classList.contains('is-open')) {
+                const covered = routeSheet.offsetHeight + PANEL_GAP;
+                if (window.innerHeight - padding.paddingTopLeft.y - covered >= 96) padding.paddingBottomRight = L.point(padding.paddingBottomRight.x, Math.max(padding.paddingBottomRight.y, covered));
+            }
+            const pinRoom = window.innerHeight * 0.88 - padding.paddingTopLeft.y - padding.paddingBottomRight.y;
+            padding.paddingTopLeft = padding.paddingTopLeft.add([0, Math.round(Math.max(0, Math.min(64, pinRoom)))]);
             // 近すぎる経路で寄りすぎない(2026-11-22、検証 #32。隣の部屋への経路で、周りが何も見えないほど寄っていた)
             if (floorFitZoom !== null) padding.maxZoom = floorFitZoom + KM_ROUTE_FIT_MAX_STEPS;
             window.map.fitBounds(pathBoundsGroup.getBounds(), padding);

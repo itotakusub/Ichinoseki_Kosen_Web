@@ -203,6 +203,14 @@ check('方面看板: 外へ出るのは →', '→ 出入口から 外 へ(体�
 check('方面看板: 乗り継ぐ所が無ければ行き先だけ', '▲ 2F へ', view.transferSignText('1', '2', '', '2F', ''));
 check('着いたら: 旗と到着', '🏁 講義室1に到着', view.arrivalText('講義室1'));
 check('着いたら: 名前が無ければ目的地', '🏁 目的地に到着', view.arrivalText(''));
+// 段 49(2026-12-19): 道順の経由地の行(F019)と、行けない目的地の近くの場所
+check('経由地に着く手: 2 か所以上は番号・1 か所は番号なし・名前が無ければ「経由地」', ['経由地 2: 図書館に到着', '経由地: 図書館に到着', '経由地: 経由地に到着'],
+    [view.viaArrivalText(2, 3, '図書館'), view.viaArrivalText(1, 1, ' 図書館 '), view.viaArrivalText(1, 1, '')]);
+check('手の並び: 経由地に着いてから曲がる・乗り継ぐ', ['via', 'turn', 'transfer', 'goal'],
+    view.orderRouteMoves([{ index: 4, kind: 'goal' }, { index: 4, kind: 'transfer' }, { index: 4, kind: 'turn' }, { index: 4, kind: 'via' }]).map((m) => m.kind));
+const nearList = [{ id: 'a', x: 50, y: 0 }, { id: 'b', x: 0, y: 30 }, { id: 'c', x: 30, y: 0 }, { id: 'bad', x: 'x', y: 0 }];
+check('近い場所: いちばん近いもの(同じ長さなら先)', ['b', 30], (() => { const r = view.nearestCandidate({ x: 0, y: 0 }, nearList, 100); return [r.item.id, r.distance]; })());
+check('近い場所: 上限より遠い・候補なし・目的地なしは null', [null, null, null], [view.nearestCandidate({ x: 0, y: 0 }, nearList, 29), view.nearestCandidate({ x: 0, y: 0 }, null, 100), view.nearestCandidate(null, nearList, 100)]);
 const inside = [{ name: '廊下' }, { name: '女子更衣室', subtitle: '専攻科・教育棟' }];
 check('今いる建物: 副題が建物名', true, view.landmarkIsCurrentBuilding('専攻科・教育棟', inside));
 check('今いる建物: 名前の後ろに建物名(エレベーター …)', true, view.landmarkIsCurrentBuilding('専攻科・教育棟', [{ name: 'エレベーター 専攻科・教育棟' }]));

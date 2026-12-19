@@ -463,7 +463,7 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                                value="<?= km_e($editing['bannerText'] ?? '') ?>"
                                placeholder="高専祭 開催中！順路にご協力ください">
                         <div class="text-body-secondary fs-7" data-i18n="page.mapEvents.bannerHint">
-                          公開ページの上部に出ます。空欄ならイベント名を出します。
+                          公開の地図のメニュー「アプリと案内」の中の、イベント名の下に出ます(地図の上には出ません)。空欄なら、決まった案内の文を出します。
                         </div>
                       </div>
 

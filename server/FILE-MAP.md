@@ -70,6 +70,7 @@
 | アプリへの配信 | `admin/map-publish.php`・`lib/app-map-publish.php`(組み立ては `km_app_map_build_release`)・`api/app-map.php` |
 | アプリの地図の取り込み・Website からの書き出し | `admin/map-sync.php`(書き出しは `?export=1`)・`lib/app-map-sync.php`・`lib/app-map-publish.php` の `km_app_map_export`・パスワードの包み(開く・付ける)は `admin/assets/js/map-file-unlock.js`(アプリの `BackupCrypto.kt` と同じ形) |
 | アプリとの変換 | `lib/app-map-convert.php`(両方向) |
+| 経路を出せないときの知らせと「近くまで案内」(段 49) | 理由と候補は `Main/app.js` の `runRoute`・`routeFailureMessage`・`nearbyReachable`、行けるかは `Main/dijkstra.js` の `reachableFrom`・`canReach`、画面は `Main/app-ui.js` の `showNotice`(詳細が開いていれば経路の節)。地図の余白は `app.js` の `mapFitPadding` と `drawPath` |
 | ログアウト(地図と管理画面の両方から出す)・出たあと「戻る」で見せない(段 48) | 印は `lib/device-mark.php`(Cookie `__Secure-KMDEV`・出た印のファイル `kmout_*` はセッションの置き場)・見るのは `lib/session.php` の `km_session_start`・置くのは `sign-out.php` と `account.php`。「戻る」は `Main/back-refresh.js` + `api/session-state.php`(試験 `scripts/js/back-refresh.test.js`)。私的な画面には `km_device_private_page_tags()` を入れる。無いページの画面は `src/404.html` + `docker/php/apache-km.conf` |
 | イベントモード(通行止め・一時地点) | `lib/map-events.php`・`admin/map-events.php` |
 | 現在地の QR | `lib/here-qr.php`・`admin/map-here-qr.php`・地図側は `app.js` の `hereFromUrl` |

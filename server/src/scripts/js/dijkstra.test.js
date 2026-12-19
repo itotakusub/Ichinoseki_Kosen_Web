@@ -468,6 +468,29 @@ check('自動で選ぶのは距離 100 以内の出入口だけ(寮からほか�
 const lonely = Object.assign({}, campus, { F: Object.assign({}, campus.F, { floor: 'bldg_x' }) });
 check('同じ階に出入口が無ければ見つからない(null)', null, new Dijkstra(lonely, campusEdges, plain).findRoute('S', 'F'));
 
+/*
+ * 行ける地点の集まり(2026-12-19、段 49。「近くまで案内」の候補)。**findRoute が引けるかと同じ答え**になること
+ */
+heading('行ける地点の集まり(段 49)');
+const reachNodes = {
+    s: { type: 'room', floor: '1', x: 0, y: 0 }, r1: { type: 'road', floor: '1', x: 10, y: 0 }, r2: { type: 'road', floor: '1', x: 20, y: 0 },
+    hall: { type: 'room', floor: '1', x: 30, y: 0 }, behindHall: { type: 'room', floor: '1', x: 40, y: 0 },
+    shut: { type: 'room', floor: '1', x: 20, y: 10, passThrough: false }, behindShut: { type: 'room', floor: '1', x: 20, y: 20 },
+    island: { type: 'room', floor: '1', x: 90, y: 90 }, closedRoom: { type: 'room', floor: '1', x: 10, y: 10, closed: true },
+    bldg: { type: 'facility', floor: 'outside', x: 0, y: 0, entrances: ['door'] }, door: { type: 'entrance', floor: 'outside', x: 5, y: 0, transferGroupId: 'g' },
+    doorIn: { type: 'entrance', floor: '1', x: 0, y: 10, transferGroupId: 'g' }, outRoad: { type: 'road', floor: 'outside', x: 15, y: 0 },
+};
+const edge = (a, b, extra) => Object.assign({ source: a, target: b, distance: 10 }, extra);
+const reachGraph = new Dijkstra(reachNodes, [edge('s', 'r1'), edge('r1', 'r2'), edge('r2', 'hall'), edge('hall', 'behindHall'), edge('r2', 'shut'), edge('shut', 'behindShut'),
+    edge('r1', 'closedRoom'), edge('r1', 'island', { closed: true }), edge('r1', 'doorIn'), edge('door', 'outRoad')], plain);
+const reachIds = Object.keys(reachNodes);
+check('通り抜け禁止の部屋は入れるが先へは行けない・通行止めの先と閉じた部屋は行けない・建物は出入口で着く', ['r1', 'r2', 'hall', 'behindHall', 'shut', 'bldg', 'door', 'doorIn', 'outRoad'],
+    reachIds.filter((id) => id !== 's' && reachGraph.canReach(reachGraph.reachableFrom('s'), id)));
+check('どの出発地からも findRoute と同じ答え', [], reachIds.flatMap((from) => {
+    const seen = reachGraph.reachableFrom(from);
+    return reachIds.filter((to) => to !== from && reachGraph.canReach(seen, to) !== (reachGraph.findRoute(from, to) !== null)).map((to) => from + '→' + to);
+}));
+
 console.log('');
 if (failures === 0) {
     console.log(`すべて通過 (${count} 件)`);

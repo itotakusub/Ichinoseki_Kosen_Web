@@ -475,6 +475,35 @@ class Dijkstra {
         return { path: path, cost: bestCost, pass: best.pass };
     }
 
+    /**
+     * 出発地から行ける点の集まり(2026-12-19、段 49。経路が無いときに「近くまで案内」を探す)。長さは見ない。
+     * findRoute が引けるかと同じ決まり: 建物は出入口から始める・「通り抜け」を禁じた部屋は、入れるがその先へは進まない
+     * @returns {Set<string>}
+     */
+    reachableFrom(startNodeId) {
+        const seen = new Set();
+        const stack = [];
+        this.endpointDoors(startNodeId).doors.forEach((d) => {
+            const id = String(d.node);
+            if (this.adjacencyList[id] && !seen.has(id)) { seen.add(id); stack.push(id); }
+        });
+        const starts = new Set(seen);
+        while (stack.length > 0) {
+            const id = stack.pop();
+            if (!starts.has(id) && this.isAvoidedRoom(id, false)) continue;
+            this.adjacencyList[id].forEach((edge) => {
+                const next = String(edge.node);
+                if (!seen.has(next)) { seen.add(next); stack.push(next); }
+            });
+        }
+        return seen;
+    }
+
+    /** reachableFrom の集まりから、その地点を行き先にできるか(建物は出入口のどれかに着ければよい) */
+    canReach(reachable, nodeId) {
+        return this.endpointDoors(nodeId).doors.some((d) => reachable.has(String(d.node)));
+    }
+
     /** 部屋か(B の判定)。 */
     isRoom(nodeId) {
         const node = this.nodes[nodeId];

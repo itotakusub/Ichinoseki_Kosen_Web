@@ -376,11 +376,12 @@
     }
 
     /**
-     * 手(曲がる所・乗り継ぎ・到着)を経路の順に並べる。同じ地点なら 曲がる所 → 乗り継ぎ → 到着 の順(道順の一覧と同じ)。
-     * moves は [{index, kind: 'turn' | 'transfer' | 'goal', …}]。元の並びは変えずに新しい配列を返す
+     * 手(経由地・曲がる所・乗り継ぎ・到着)を経路の順に並べる。同じ地点なら 経由地 → 曲がる所 → 乗り継ぎ → 到着 の順(道順の一覧と同じ)。
+     * 経由地は段 49(2026-12-19)から: 着いてから次へ曲がるので、曲がる所より前。
+     * moves は [{index, kind: 'via' | 'turn' | 'transfer' | 'goal', …}]。元の並びは変えずに新しい配列を返す
      */
     function orderRouteMoves(moves) {
-        const rank = { turn: 0, transfer: 1, goal: 2 };
+        const rank = { via: 0, turn: 1, transfer: 2, goal: 3 };
         return (Array.isArray(moves) ? moves : [])
             .filter(function (m) { return m && typeof m.index === 'number' && Number.isFinite(m.index); })
             .map(function (m, i) { return { m: m, i: i }; })
@@ -452,6 +453,26 @@
     /** 到着の手の文(N-4)。「🏁 講義室1に到着」 */
     function arrivalText(goalName) {
         return '🏁 ' + String(goalName || '目的地').trim() + 'に到着';
+    }
+
+    /** 経由地に着く手の文(段 49。F019)。「経由地 1: 図書館に到着」。1 か所だけなら番号を付けない(地図の印「経由」と同じ) */
+    function viaArrivalText(no, count, name) {
+        return '経由地' + (count > 1 ? ' ' + no : '') + ': ' + (String(name || '').trim() || '経由地') + 'に到着';
+    }
+
+    /**
+     * goal({x, y})にいちばん近い候補と、そこまでの直線の長さ(段 49。経路が無いときの「近くまで案内」)。
+     * maxDist より遠いものしか無ければ null(「近く」と言えない所は勧めない)。同じ長さなら先の候補
+     * @return {{item: object, distance: number}|null}
+     */
+    function nearestCandidate(goal, candidates, maxDist) {
+        let best = null;
+        (Array.isArray(candidates) ? candidates : []).forEach(function (c) {
+            const d = goal && c ? Math.hypot(Number(c.x) - Number(goal.x), Number(c.y) - Number(goal.y)) : NaN;
+            if (!Number.isFinite(d) || d > maxDist) return;
+            if (best === null || d < best.distance) best = { item: c, distance: d };
+        });
+        return best;
     }
 
     /**
@@ -656,6 +677,8 @@
         distanceTimeText: distanceTimeText,
         transferSignText: transferSignText,
         arrivalText: arrivalText,
+        viaArrivalText: viaArrivalText,
+        nearestCandidate: nearestCandidate,
         landmarkIsCurrentBuilding: landmarkIsCurrentBuilding,
         floorNumber: floorNumber,
         floorRangeLabel: floorRangeLabel,

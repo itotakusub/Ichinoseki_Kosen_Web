@@ -657,7 +657,7 @@ function km_check_map_review_8(): void
     check_bool('#8・U7・U8: 薄く出した建物名は「出発」「到着」の印・案内の札・操作に掛かるなら隠す', str_contains($app, "el.classList.toggle('km-label-hidden', blocked.some(function (b) { return layoutApi.overlaps(r, b, 2); }));"));
     check_bool('#10・U15: 地図の左右の端からはみ出す案内の札は内側へ寄せる', str_contains($app, "target.style.setProperty('--km-pin-shift', Math.round(shift) + 'px');")
         && str_contains($css, '.km-pin-chip { translate: var(--km-pin-shift, 0px) 0; }'));
-    check_bool('U6: 収めの余白に帯の上の「使う階」の列も入れる', str_contains($app, "const routeFloorsBox = document.getElementById('km-route-floors');"));
+    check_bool('U6: 収めの余白に帯の上の「使う階」の列も入れる', str_contains($app, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach("));
     check_bool('#43: 建物を選んだときは囲みを広め(0.3)にし、上は建物名の札の分も空ける', str_contains($app, 'window.map.fitBounds(L.latLngBounds(points).pad(0.3), padding);')
         && str_contains($app, 'padding.paddingTopLeft = padding.paddingTopLeft.add([0, 40]);'));
     check_bool('#43(本番で確かめて直した): 建物の囲みには地点の設定で結んだ出入口も入れる(「1号棟」は名前で結べる地点が無かった)',
@@ -1264,9 +1264,9 @@ function km_check_map_review_1(): void
     $history = km_check_repo_file('src/Main/user-history.js');
     $i18n = km_check_repo_file('src/Main/i18n.js');
     // #1・44・48(経路の欄へのフォーカスの予約・欄の候補)は、段 41 で経路の欄ごと外した
-    check_bool('#28・31: 経路を出せないときは alert をやめ、前の経路を消して欄に理由を出す', str_contains($app, 'function showRouteFailure(text) {')
-        && str_contains($app, 'showRouteFailure(routeFailureMessage(startNode, endNode));') && !str_contains($app, "alert('出発地と目的地が同じです。')")
-        && !str_contains($app, 'alert(routeFailureMessage(') && (bool) preg_match('/function showRouteFailure\(text\) \{\s*clearRoute\(\);/', $app));
+    check_bool('#28・31: 経路を出せないときは alert をやめ、前の経路を消して欄に理由を出す', str_contains($app, 'function showRouteFailure(text, near) {')
+        && str_contains($app, 'showRouteFailure(routeFailureMessage(startNode, endNode), ') && !str_contains($app, "alert('出発地と目的地が同じです。')")
+        && !str_contains($app, 'alert(routeFailureMessage(') && (bool) preg_match('/function showRouteFailure\(text, near\) \{\s*clearRoute\(\);/', $app));
     check_bool('#29: 片方だけ決めたら、その階へ移って仮の印を置く(経路を描く・消すときに外す)', str_contains($app, 'showPendingEndpoint(nodeId, type);')
         && (bool) preg_match('/function drawPath\(pathNodeIds\) \{\s*clearPendingEndpoint\(\);/', $app) && (bool) preg_match('/function clearRoute\(\) \{\s*clearPendingEndpoint\(\);/', $app)
         && str_contains($app, 'var pendingEndpoint = null;'));
@@ -11714,7 +11714,27 @@ function km_check_layout(): void
     check_bool('「使う階」の列は帯と同じ入れ物に積む', preg_match('/class="km-route-dock">\s*(<\?php[^?]*\?>\s*)?<div id="km-route-floors"/', $index) === 1);
     check_bool('表示調整は帯の上へ逃げる', str_contains($css, '.km-tuning { margin-bottom: var(--km-route-lift); }'));
     // 収めの余白は段 41 から帯ではなく「使う階」の列を数える(帯は外した)
-    check_bool('収まりの計算が「使う階」の列を数える', str_contains($appJs, "const routeFloorsBox = document.getElementById('km-route-floors');") && !str_contains($appJs, "getElementById('km-route-bar')"));
+    check_bool('収まりの計算が「使う階」の列を数える', str_contains($appJs, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach(") && !str_contains($appJs, "getElementById('km-route-bar')"));
+    /*
+     * 段 49(2026-12-19): 経路と案内(調査の F001・F003・F007・F008・F019 と「近い場所の候補」)
+     */
+    $ui49 = (string) file_get_contents(__DIR__ . '/../Main/app-ui.js');
+    $css49 = (string) file_get_contents(__DIR__ . '/../Main/styles.css');
+    check_bool('段 49: 経路を出せない理由は、詳細が閉じていれば画面の下に出す(自分では消えない・経路が出る・詳細を開くと消える)',
+        str_contains($ui49, "if (hintText && hintError && !shown) showNotice();\n            else hideNotice();") && str_contains($ui49, "notice.setAttribute('role', 'alert');")
+        && str_contains($ui49, 'if (on() && refreshOpenSheet()) hideNotice();') && str_contains($css49, ".km-route-notice[hidden] { display: none; }"));
+    check_bool('段 49: 行けない目的地の近くで行ける場所を勧める(同じ階・行き先にできる地点・経由地があるときは出さない)',
+        str_contains($appJs, 'stops.length === 0 ? nearbyReachable(startNode, endNode) : null);') && str_contains($appJs, 'String(node.floor) === String(goal.floor) && finders.some((f) => f.d.canReach(f.seen, id));')
+        && str_contains($ui49, "window.setAsLocation(target.id, 'end')"));
+    check_bool('段 49: 「使う階」の列と案内のカードは、在る側の余白に数える(上に在るのに下の辺として数えていた)',
+        str_contains($appJs, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach(") && str_contains($appJs, 'if (rect.top + rect.height / 2 < height / 2) top = Math.max(top, rect.bottom + PANEL_GAP);'));
+    check_bool('段 49: 経路を収めるとき、スマホの引き出しの高さそのもので空ける(地図が 96px 残るなら)',
+        str_contains($appJs, 'const covered = routeSheet.offsetHeight + PANEL_GAP;') && str_contains($appJs, 'if (window.innerHeight - padding.paddingTopLeft.y - covered >= 96)'));
+    check_bool('段 49: 収集の許可の箱は、左下のボタンの上に置く', preg_match('/\.km-collect-bar \{[^}]*bottom: calc\(var\(--km-bottom\) \+ var\(--km-action-bar-height, var\(--km-touch\)\) \+ 8px\);/', $css49) === 1);
+    check_bool('段 49: 道順に経由地へ着く行', str_contains($appJs, "kind: 'via',") && str_contains($appJs, 'view.viaArrivalText(n + 1, routeViaIndexes.length,'));
+    check_bool('段 49: イベントの案内の文の説明は、実際に出る所を言う(地図の上の帯は 2026-10-23 に外した。2026-12-19 に利用者が「帯は出さず説明を直す」を選んだ)',
+        !str_contains((string) file_get_contents(__DIR__ . '/../admin/map-events.php'), '公開ページの上部に出ます') && !str_contains((string) file_get_contents(__DIR__ . '/../admin/event-setup.php'), '地図の上の帯の文')
+        && str_contains((string) file_get_contents(__DIR__ . '/../admin/event-setup.php'), 'メニュー「アプリと案内」の中'));
     check_bool('経路は帯とパネルを避けて収める', str_contains($appJs, 'const padding = mapFitPadding();') && str_contains($appJs, 'fitBounds(pathBoundsGroup.getBounds(), padding)'));
 
     km_check_heading('layout: ダウンロード・設定は横から(2026-09-25)');

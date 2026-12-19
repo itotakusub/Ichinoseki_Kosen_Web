@@ -2971,9 +2971,12 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
 .km-collect-bar {
     position: fixed;
     left: 50%;
-    bottom: 20px;
+    /* 左下の「探す・検索・メニュー」の上に置く(2026-12-19、段 49。F007: スマホで 3 つとも隠していた)。高さは app.js が測る */
+    bottom: calc(var(--km-bottom) + var(--km-action-bar-height, var(--km-touch)) + 8px);
     transform: translateX(-50%);
     z-index: 1300;
+    max-height: calc(100vh - var(--km-bottom) - var(--km-action-bar-height, var(--km-touch)) - 24px);
+    overflow-y: auto;
     width: min(620px, calc(100vw - 32px));
     padding: 14px 16px;
     background: rgba(255, 255, 255, 0.98);
@@ -4888,6 +4891,49 @@ body.km-pano-open { overflow: hidden; }
 @media (max-width: 560px) {
     .km-appui-stepcard { left: 8px; right: 8px; width: auto; min-width: 0; transform: none; }
 }
+
+/*
+ * 経路を出せなかったときの知らせ(2026-12-19、段 49。F001。Main/app-ui.js の showNotice)。下からの位置は JS が測る。
+ * 引き出し(1200)と収集の許可の箱(1300)より上、最初の画面・「はじめに」より下
+ */
+.km-route-notice {
+    position: fixed;
+    left: 50%;
+    bottom: 80px;
+    transform: translateX(-50%);
+    z-index: 1400;
+    width: min(460px, calc(100vw - 24px));
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 8px 12px 14px;
+    border: 1px solid var(--border);
+    border-left: 5px solid #dc2626;
+    border-radius: 14px;
+    background: var(--glass-heavy);
+    color: var(--text);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.28);
+}
+.km-route-notice[hidden] { display: none; }
+.km-route-notice-body { flex: 1 1 auto; min-width: 0; }
+.km-route-notice-text { margin: 0; font-weight: 700; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.km-route-notice-close {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    margin: -8px 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+.km-route-notice-close:focus-visible { outline: 3px solid #3B82F6; outline-offset: -3px; }
+.km-appui-near { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 48px; margin-top: 8px; padding: 8px 12px; text-align: left; }
+.km-appui-near-name { font-weight: 700; overflow-wrap: anywhere; }
+.km-appui-near-sub { font-size: 0.8rem; }
 
 /* 地点の詳細のボタン(アプリと同じ: 目的地にする・ここから出発は塗り / 経由地にするは 1 行 / 共有・経路を解除は縁取り) */
 [data-km-app-ui] .km-place .km-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

@@ -460,12 +460,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <input type="hidden" name="form_action" value="step5">
                         <fieldset <?= $canWrite ? '' : 'disabled' ?>>
                           <div class="mb-3">
-                            <label class="form-label" for="km-setup-banner" data-i18n="page.eventSetup.s5Banner">地図の上の帯の文</label>
+                            <label class="form-label" for="km-setup-banner" data-i18n="page.eventSetup.s5Banner">案内の文言</label>
                             <input class="form-control" id="km-setup-banner" name="banner_text" maxlength="255" value="<?= km_e((string) ($event['bannerText'] ?? '')) ?>" placeholder="高専祭 開催中!順路にご協力ください" data-i18n-attr="placeholder:page.eventSetup.s5BannerPlaceholder">
-                            <div class="form-text" data-i18n="page.eventSetup.s5BannerHint">空欄ならイベント名を出します。</div>
+                            <div class="form-text" data-i18n="page.eventSetup.s5BannerHint">公開の地図のメニュー「アプリと案内」の中の、イベント名の下に出ます(地図の上には出ません)。空欄なら、決まった案内の文を出します。</div>
                           </div>
                           <div class="mb-3">
-                            <label class="form-label" for="km-setup-banner-url" data-i18n="page.eventSetup.s5Url">帯のリンク</label>
+                            <label class="form-label" for="km-setup-banner-url" data-i18n="page.eventSetup.s5Url">案内のリンク</label>
                             <input class="form-control" id="km-setup-banner-url" name="banner_url" maxlength="255" value="<?= km_e((string) ($event['bannerUrl'] ?? '')) ?>" placeholder="/schedule.php">
                             <div class="form-text" data-i18n="page.eventSetup.s5UrlHint">このサイトの中のパスだけ(/ で始まるもの)。</div>
                           </div>
