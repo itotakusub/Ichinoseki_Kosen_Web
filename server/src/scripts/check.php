@@ -7588,10 +7588,87 @@ function km_check_hardening(): void
     $homeForBack = (string) $file('src/index.php');
     check_bool('戻るボタン: 描いたときの状態の印・メモリから戻ったときだけ聞いて違えば読み直す', str_contains($homeForBack, '<meta name="km-logged-in" content="<?= $loggedIn ? \'1\' : \'0\' ?>">')
         && str_contains($homeForBack, "km_public_asset('Main/back-refresh.js')")
-        && str_contains($backJs, 'if (!event.persisted) return;') && str_contains($backJs, 'data.loggedIn !== shown') && str_contains($backJs, 'window.location.reload();'));
+        && str_contains($backJs, 'if (!event.persisted) return;') && str_contains($backJs, 'if (loggedIn !== shown) {') && str_contains($backJs, 'window.location.reload();'));
     check_bool('戻るボタン: 状態の口は Logto に問い合わせない・Cookie の無い人にセッションを作らない・真偽だけ返す', !str_contains($stateApi, 'logto-client.php') && !str_contains($stateApi, 'new KmLogtoClient')
         && strpos($stateApi, 'if (!km_session_cookie_present()) {') < strpos($stateApi, 'km_session_start();')
         && str_contains($stateApi, "respond(['success' => true, 'loggedIn' => is_string(\$idToken) && \$idToken !== '']);"));
+    /*
+     * 段 48(2026-12-19): 地図と管理画面のどちらで出ても両方から出す(調査の F033)・出たあと「戻る」で見せない(F032・F040)・
+     * 無いページの画面(F005)・空の通行止め(F024)
+     */
+    km_check_heading('段 48: 両方からのログアウト・「戻る」で見せない・404 の画面・空の通行止め');
+    require_once __DIR__ . '/../lib/device-mark.php';
+    $markDir = sys_get_temp_dir() . '/km-device-check-' . bin2hex(random_bytes(6));
+    mkdir($markDir, 0700);
+    $tokenA = str_repeat('a1', 32);
+    $hashA = hash('sha256', $tokenA);
+    $idKey = KM_DEVICE_ID_TOKEN_KEY;
+    $map48 = [$idKey => 'x', 'km_map_unlocked' => true];
+    $admin48 = [$idKey => 'y', 'km_gate_ok' => 9];
+    $phone48 = [$idKey => 'z', KM_DEVICE_SESSION_KEY => hash('sha256', str_repeat('b2', 32))];
+    $guest48 = ['km_map_unlocked' => true];
+    check('段 48: 印の結び付け(初めては新しい印・同じブラウザの Cookie で結ぶ・入っていない人には付けない・壊れた Cookie は使わない)',
+        ['issue', 'joined', 'joined', 'kept', 'none', 'issue'],
+        [
+            (static function () use ($map48, $markDir): string { $s = $map48; return km_device_reconcile($s, null, $markDir); })(),
+            km_device_reconcile($map48, $tokenA, $markDir),
+            km_device_reconcile($admin48, $tokenA, $markDir),
+            km_device_reconcile($map48, null, $markDir),
+            km_device_reconcile($guest48, $tokenA, $markDir),
+            (static function () use ($idKey, $markDir): string { $s = [$idKey => 'x']; return km_device_reconcile($s, '../../etc/passwd', $markDir); })(),
+        ]);
+    check_bool('段 48: 地図と管理画面のセッションは同じ印を覚え、Cookie の値そのものは覚えない', $map48[KM_DEVICE_SESSION_KEY] === $hashA && $admin48[KM_DEVICE_SESSION_KEY] === $hashA && !in_array($tokenA, $admin48, true));
+    $recorded48 = km_device_record_sign_out($markDir, $hashA, time());
+    $again48 = [$idKey => 'new'];
+    check('段 48: 片方で出ると、もう片方は Cookie が無くても空になる・ほかの端末は残る・古い印の Cookie では結び直さない(入り直せる)',
+        [true, 'cleared', [], 'kept', 'issue'],
+        [$recorded48, km_device_reconcile($admin48, null, $markDir), $admin48, km_device_reconcile($phone48, null, $markDir), km_device_reconcile($again48, $tokenA, $markDir)]);
+    touch($markDir . '/' . KM_DEVICE_FILE_PREFIX . $hashA, time() - KM_DEVICE_KEEP_SECONDS - 10);
+    file_put_contents($markDir . '/sess_keep', 'x');
+    $sweep48 = [km_device_sweep($markDir, time()), is_file($markDir . '/sess_keep'), km_device_record_sign_out($markDir, '', time()), KM_DEVICE_KEEP_SECONDS > KM_SESSION_LIFETIME_SECONDS * 2];
+    check('段 48: 古い印だけを消し、セッションには触らない・印が無ければ何も置かない・セッションの寿命より十分長く残す', [1, true, false, true], $sweep48);
+    @unlink($markDir . '/sess_keep');
+    @rmdir($markDir);
+    check('段 48: Cookie の Domain は管理用のホストが本体の下のときだけ', ['ito4.jp', '', '', ''], [
+        km_device_cookie_domain('ito4.jp', 'admin.ito4.jp'), km_device_cookie_domain('ito4.jp', 'ito4.jp'),
+        km_device_cookie_domain('ito4.jp', 'admin.example.jp'), km_device_cookie_domain('ito4.jp', 'evilito4.jp'),
+    ]);
+    $deviceLib = (string) $file('src/lib/device-mark.php');
+    $sessionLib48 = (string) $file('src/lib/session.php');
+    $signOut48 = (string) $file('src/sign-out.php');
+    $storageKey48 = (string) $file('src/vendor/logto/sdk/src/Storage/StorageKey.php');
+    check_bool('段 48: サインインの印の鍵は SDK と同じ', $storageKey48 === '' || str_contains($storageKey48, "case idToken = '" . KM_DEVICE_ID_TOKEN_KEY . "';"));
+    check_bool('段 48: Cookie は Secure・HttpOnly・Lax', str_contains($deviceLib, "'secure' => true,") && str_contains($deviceLib, "'httponly' => true,") && str_contains($deviceLib, "'samesite' => 'Lax',") && str_starts_with(KM_DEVICE_COOKIE, '__Secure-'));
+    check_bool('段 48: どのページもセッションを開いた直後に印を見る・ゲートの口では新しい印を出さない', strpos($sessionLib48, "    session_start();\n") < strpos($sessionLib48, 'km_device_on_session_start(!$suppressCacheHeaders);'));
+    check_bool('段 48: サインアウトは、入っている人の操作でだけ、合言葉のあと・Logto から出る前に印を置く(アカウントの削除でも)',
+        strpos($signOut48, 'km_test_signout_decide(') < strpos($signOut48, "if (\$signingOutUser) {\n    km_device_sign_out();") && strpos($signOut48, "if (\$signingOutUser) {\n    km_device_sign_out();") < strpos($signOut48, '$client->signOut(')
+        && strpos((string) $file('src/account.php'), 'km_device_sign_out();') < strpos((string) $file('src/account.php'), "header('Location: /?account_deleted=1'"));
+    check_bool('段 48: 出たあと「戻る」で見せない(管理画面・アカウント設定・HTML 展開。確かめるまで隠し、入ったままなら読み直さない)',
+        str_contains((string) $file('src/admin/_inc/partials/head.php'), '<?= km_device_private_page_tags() ?>') && str_contains((string) $file('src/account.php'), '<?= km_device_private_page_tags() ?>')
+        && str_contains((string) $file('src/html.php'), '<?= km_device_private_page_tags() ?>') && str_contains($backJs, 'if (event.persisted && isPrivate(pageMeta())) hide(true);')
+        && str_contains($backJs, 'if (guarded) hide(false);') && str_contains($backJs, 'if (loggedIn === false) window.location.reload();')
+        && is_file(__DIR__ . '/js/back-refresh.test.js'));
+    $notFound48 = (string) $file('src/404.html');
+    check_bool('段 48: 無いページは日本語の静的な画面(地図へ戻る)・Apache の版を出さない(security.conf に負けない所で消す)',
+        preg_match('/^ErrorDocument 404 \/404\.html$/m', $apache) === 1 && preg_match('/<Directory "\/var\/www\/html">\s+ServerSignature Off\s+<\/Directory>/', $apache) === 1
+        && str_contains($notFound48, '<a href="/" class="km-doc-link">地図へ戻る</a>') && !str_contains($notFound48, '<?php') && !str_contains($notFound48, 'style='));
+    require_once __DIR__ . '/../lib/map-events.php';
+    $closure48 = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $closure48->exec("CREATE TABLE km_map_nodes (id TEXT PRIMARY KEY)");
+    $closure48->exec("INSERT INTO km_map_nodes (id) VALUES ('n1'), ('n2'), ('')");
+    $closureTry = static function (array $ids) use ($closure48): string {
+        try {
+            km_map_event_closure_require_nodes($closure48, $ids);
+            return 'ok';
+        } catch (InvalidArgumentException) {
+            return '断る';
+        }
+    };
+    check('段 48: 通行止めは在る地点だけ(空・無い番号は断る)', ['ok', '断る', '断る', '断る'], [$closureTry(['n1', 'n2']), $closureTry(['n1', '']), $closureTry(['', '']), $closureTry(['n1', 'zz'])]);
+    $eventsLib48 = (string) $file('src/lib/map-events.php');
+    check_bool('段 48: 在るかを確かめるのは足すときだけ(消えた地点の古い通行止めも外せる)', substr_count($eventsLib48, 'km_map_event_closure_require_nodes($pdo, [') === 2
+        && strpos($eventsLib48, "DELETE FROM km_map_event_closures WHERE id = ?')->execute([\$existing]);") < strpos($eventsLib48, 'km_map_event_closure_require_nodes($pdo, [$from, $to]);'));
+
     check_bool('セッションは 12 時間残す(99-limits.ini と lib/session.php が同じ値・開始より前に決める)', KM_SESSION_LIFETIME_SECONDS === 43200
         && preg_match('/^session\.gc_maxlifetime = ' . KM_SESSION_LIFETIME_SECONDS . '$/m', $limitsIni) === 1
         && strpos((string) $file('src/lib/session.php'), "ini_set('session.gc_maxlifetime', (string) KM_SESSION_LIFETIME_SECONDS);")
@@ -8337,7 +8414,7 @@ function km_check_hardening(): void
         && str_contains($releaseJs, 'TEXT.dirty') && str_contains($releaseJs, 'rememberDismissed(release);') && str_contains($releaseJs, 'const CHECK_MS = 5 * 60 * 1000;')
         && str_contains($releaseJs, "fetch('/api/release.php'") && !str_contains($releaseJs, 'innerHTML') && !str_contains($releaseJs, "setAttribute('style'"));
     // panorama は段 20-C(2026-11-24)。地図編集の 360° 写真と写真の特徴づくりが管理用のホストから読む
-    check_bool('管理用のホストでも /api/release.php・/api/panorama.php と /Main/ を返す($km_leave_admin_host)', str_contains($nginx, 'api/(map-data|floor-image|download|release|panorama)\.php$') && str_contains($nginx, '"~^admin:/(admin/|Main/|'));
+    check_bool('管理用のホストでも /api/release.php・/api/panorama.php と /Main/ を返す($km_leave_admin_host)', str_contains($nginx, 'api/(map-data|floor-image|download|release|panorama|session-state)\.php$') && str_contains($nginx, '"~^admin:/(admin/|Main/|'));
 
     /*
      * 無理に置かれた項目を的確な場所へ(2026-11-02、利用者の指示)。先にあり、元に無いこと
@@ -12258,7 +12335,7 @@ function km_check_layout(): void
     check_bool('段 20-C: 英語(カメラのページの文言・候補の近さ)', str_contains($i18n20b, "'この景色で探す': 'Search with this view',")
         && str_contains($i18n20b, "[/^近さ (\\d+)%\$/, (m) => 'Similarity ' + m[1] + '%'],") && str_contains($i18n20b, "'景色で今いる場所を探す(Beta)': 'Find where you are from the view (Beta)',")
         && str_contains($cameraPage20c, '<title>カメラで今いる場所 | 高専マップ案内</title>') && str_contains($i18n20b, "'カメラで今いる場所 | 高専マップ案内': 'Find where you are with the camera | Kosen Campus Map',"));
-    check_bool('段 20-C: 管理用のホストでも写真(/api/panorama.php)を返す(地図編集の 360° 写真と特徴づくりが読む)', str_contains($nginx20c, '|api/(map-data|floor-image|download|release|panorama)\.php$|'));
+    check_bool('段 20-C: 管理用のホストでも写真(/api/panorama.php)を返す(地図編集の 360° 写真と特徴づくりが読む)', str_contains($nginx20c, '|api/(map-data|floor-image|download|release|panorama|session-state)\.php$|'));
     check_bool('段 20-B: メモは Beta のときだけ・端末の中だけ(room-memo.js は fetch も sendBeacon も XMLHttpRequest も使わない)・app.js より前に読む',
         str_contains($appJs20b, "if (kmBeta('betaMemo') && window.KmRoomMemo &&") && str_contains($memoJs20b, "const STORAGE_KEY = 'km-room-memos-v1';")
         && preg_match('/\b(fetch|sendBeacon|XMLHttpRequest|WebSocket)\b\s*\(/', $memoJs20b) === 0 && !str_contains($memoJs20b, 'new XMLHttpRequest')
@@ -17878,7 +17955,7 @@ function km_check_event_setup(): void
     check_bool('地図の配信: 停止のボタンに確認がある(再開には無い)', str_contains(substr($releasesPartial, $pauseAt, 400), 'data-km-confirm-i18n="page.downloads.mapReleasePauseConfirm"') && !str_contains(substr($releasesPartial, (int) strpos($releasesPartial, 'value="resume"'), 200), 'data-km-confirm'));
     $snippetsPage = $read('admin/editor-snippets.php');
     check_bool('エディタの雛形: 同梱に戻す・取り込むに確認がある', substr_count($snippetsPage, 'data-km-confirm="') >= 2 && str_contains($snippetsPage, '同梱の雛形に戻しますか?'));
-    foreach (['calendar' => 'page.calendar.confirmDelete', 'mailbox' => 'page.mailbox.confirmDelete'] as $page => $key) {
+    foreach (['calendar' => 'page.calendar.confirmDelete', 'mailbox' => 'page.mailbox.confirmDelete', 'faq' => 'page.faq.confirmDelete', 'legal' => 'page.legal.confirmDelete'] as $page => $key) {
         $src = $read('admin/' . $page . '.php');
         check_bool($page . ': 削除の確認は共通の受け手(window.confirm を自分で出さない)', !str_contains($src, 'window.confirm') && str_contains($src, 'data-km-confirm-i18n="' . $key . '"'));
     }

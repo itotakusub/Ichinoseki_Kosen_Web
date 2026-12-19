@@ -161,6 +161,9 @@ $limits = [
     <?php endif; ?>
     <?php // 配備のあとに「ページを更新してください」と出す(2026-11-02。lib/release.php・Main/release-watch.js) ?>
     <?= km_release_tags() ?>
+    <?php if ($signedIn): // 出たあとに「戻る」で見せない(段 48。lib/device-mark.php) ?>
+        <?= km_device_private_page_tags() ?>
+    <?php endif; ?>
 </head>
 
 <body>

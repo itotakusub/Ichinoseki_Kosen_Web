@@ -190,6 +190,15 @@ unset($_SESSION['km_map_unlocked'], $_SESSION['km_map_admin'], $_SESSION['km_map
 // 教職員の印(docs/15 段 D)も。共用の端末でサインアウトしたあとに教職員として見え続けないように
 unset($_SESSION['km_map_teacher_until']);
 
+/*
+ * **地図と管理画面の両方から出す**(2026-12-19、段 48。調査の F033。lib/device-mark.php)。
+ * 2 つは別のホストで、ここで消せるのは自分のホストのセッションだけ。もう片方は、次に開いたときに印を見て空になる。
+ * サインインしている人の操作でだけ印を置く(誰でも置けると、空のファイルをいくらでも作れる)
+ */
+if ($signingOutUser) {
+    km_device_sign_out();
+}
+
 $postLogoutRedirectUri = $appUrl . '/';
 $location = $client->signOut($postLogoutRedirectUri);
 
@@ -227,7 +236,7 @@ $locationHtml = htmlspecialchars($location, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'
     </header>
     <main class="km-doc-main">
         <section class="km-doc-section">
-            <p>このサイトからはサインアウトしました。自動で切り替わらないときは、下のリンクを押してください。</p>
+            <p>地図と管理画面の両方からサインアウトしました。自動で切り替わらないときは、下のリンクを押してください。</p>
             <p><a href="<?= $locationHtml ?>" class="km-doc-link">サインアウトを完了する</a></p>
         </section>
     </main>

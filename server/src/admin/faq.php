@@ -272,6 +272,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         class="btn btn-outline-danger ms-auto d-none"
                         id="km-faq-delete"
                         formnovalidate
+                        data-km-confirm="この質問を削除しますか?元に戻せません。"
+                        data-km-confirm-i18n="page.faq.confirmDelete"
                         data-i18n="common.delete"
                       >削除</button>
                     </div>
@@ -325,11 +327,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             });
 
             cancel.addEventListener('click', toCreate);
-            del.addEventListener('click', (event) => {
-              if (!window.confirm(t('page.faq.confirmDelete', 'この質問を削除しますか?'))) {
-                event.preventDefault();
-              }
-            });
+            // 削除の確かめは削除ボタンの data-km-confirm(共通の受け手。_inc/partials/scripts.php。段 48)
           })();
         </script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

@@ -44,7 +44,7 @@ require_once __DIR__ . '/privacy-retention.php';
 require_once __DIR__ . '/editor-projects.php';
 
 /** 最終改定日。**本文を変えたらここも変える。** 読む人が変更に気づく唯一の手がかり。 */
-const KM_LEGAL_UPDATED = '2026-12-16';
+const KM_LEGAL_UPDATED = '2026-12-19';
 
 /**
  * 運営者の情報。**ここを埋めてから公開すること。**
@@ -533,6 +533,8 @@ function km_legal_privacy(): array
             'paragraphs' => [
                 '本サービスが使う Cookie は、**サインイン状態と地図の解除状態を保つための'
                     . 'ものだけ**です。広告や行動解析のための Cookie は使用していません。',
+                // 2026-12-19(段 48。lib/device-mark.php の __Secure-KMDEV)
+                'このうち 1 つは、サインアウトしたときに、同じブラウザの地図と管理画面の両方から出るためのものです。',
                 'ブラウザを閉じると無効になります。Cookie を無効にすると、'
                     . 'サインインとパスワードによる解除が利用できません。',
                 // 2026-11-05(lib/html-host.php の __Host-KMHV)。見せる側のアドレスにだけ置く

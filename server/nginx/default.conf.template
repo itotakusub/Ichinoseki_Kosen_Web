@@ -225,9 +225,11 @@ map "$km_admin_split$km_on_admin_host" $km_host_role {
 #   /api/panorama.php  ストリートビューの写真(?h=<ハッシュ>。2026-11-24、段 20-C)。地図編集の「360° 写真を見る」(Main/panorama-viewer.js)と
 #                      写真の特徴づくり(admin/panorama-embed.php)が読む。足すまでは公開側へ飛ばされ、connect-src・img-src の 'self' で止まっていた
 #                      (本番の写真が 0 枚だったので表に出ていなかった)。上げる・消すは Bearer の管理者だけ(api/panorama.php)のまま
+#   /api/session-state.php いまサインインしているか(2026-12-19、段 48。ログアウトのあと「戻る」で画面を見せない。Main/back-refresh.js)。
+#                      **公開側へ飛ばすと別のホストのセッションを答える**ので、必ずこちらで返す
 #   /__km_maintenance  メンテナンス中の画面(km/maintenance.conf。内部の移動なので、飛ばすと 404 になる)
 map "$km_host_role:$uri" $km_leave_admin_host {
-    "~^admin:/(admin/|Main/|vendor-web/|sign-in\.php$|sign-out\.php$|callback\.php$|favicon\.svg$|api/(map-data|floor-image|download|release|panorama)\.php$|__km_maintenance$)"  0;
+    "~^admin:/(admin/|Main/|vendor-web/|sign-in\.php$|sign-out\.php$|callback\.php$|favicon\.svg$|api/(map-data|floor-image|download|release|panorama|session-state)\.php$|__km_maintenance$)"  0;
     "~^admin:"   1;
     default      0;
 }

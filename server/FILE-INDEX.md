@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-10 22:59)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-19 10:10)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 738(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 761(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -61,6 +61,10 @@
 - `apache-jinro.conf` — 人狼ゲーム(段 16)の Apache の site。
 - `Dockerfile` — 人狼ゲーム(段 16、2026-11-16)の PHP + Apache。
 - `php-jinro.ini`
+
+## docker/logto/
+
+- `Dockerfile` — 段 47(2026-12-18): Logto 1.47.0 の中の Node だけを 26.15.1 に替える(CVE-2026-143945 の当座の手当て)。
 
 ## docker/php/
 
@@ -384,7 +388,7 @@
 - `perf-probe.js` — 地図の動きの重さを測る(2026-10-29、高専祭の振り返りのフェーズ 0 の 6「直す前の値を残す」)。
 - `proj-passkey-sync.ps1` — 手元の鍵 KM_PROJ_PASSKEY(server/docs/.env)を、本番の /opt/kosenmap/.env へ写す(2026-11-07)。
 - `proj-tasks.ps1` — プロジェクト状況(管理画面の「プロジェクト状況」・かんばん)を手元から読み書きする(2026-11-07)。
-- `push-github-all.ps1` — GitHub の控え2つ(Android と Website)へ、手元の原本を写してから検査して push する。
+- `push-github-all.ps1` — GitHub の控え 3 つ(Android・Website・非公開の完全コピー)へ、手元の原本を写してから検査して push する。
 - `register-backup-task.ps1` — backup-data.ps1 を、この PC のタスクスケジューラへ週1で登録する。
 - `send-log.sh` — スクリプトの実行結果・ログをメールで送る。
 - `ssh-backup-gate.sh` — 控え専用の SSH 鍵の門番。
@@ -403,6 +407,7 @@
 
 ## src/
 
+- `404.html` — ページが見つかりません \| 高専マップ案内
 - `account.php` — アカウント設定(サインインした人なら誰でも使える公開ページ)。
 - `api_bootstrap.php` — 公開の JSON API が受ける本文の上限(バイト)。
 - `auto-route.js`
@@ -443,6 +448,7 @@
 - `backups.php` — バックアップ(2026-10-23、利用者の指示「サーバーでもバックアップデータを見れるように」)。
 - `calendar.php`
 - `charts.php`
+- `dist-download.php` — 管理画面からだけ配る APK のダウンロード(2026-12-14、段 40。今は中継 VPN だけ)。
 - `downloads.php`
 - `editor-snippets.php` — エディタの雛形の取り込み(段 14-4。2026-11-13。中身は lib/editor-snippets.php)。
 - `embed-sites.php` — 地図の埋め込み(段 15。2026-11-14。中身は lib/map-embed.php)。
@@ -500,9 +506,11 @@
 - `event-import.php`
 - `event-setup-status.php` — イベントのセットアップ(admin/event-setup.php。2026-11-03)の 10 の手順と、それぞれの印。
 - `guard.php` — 管理画面のアクセス制御。
+- `todo.php` — ダッシュボードの「今やること」(2026-12-11、段 37-5 の A1。受け取った UI 改善案の「管理 A1」)。
 
 ## src/admin/_inc/partials/
 
+- `app-tabs.php` — アプリまわりの 2 つの画面の頭(2026-12-18、段 45「アプリまわりの管理画面の統合」)。
 - `event-import.php`
 - `footer.php`
 - `head.php` — 直接叩かれた場合は存在しないことにする。
@@ -554,6 +562,7 @@
 - `map-file-unlock.js` — パスワード付きの地図のファイルを、**ブラウザの中だけで**開いてから上げる(2026-11-23、段 7-4。 利用者「アプリの地図を取り込むで、パスワードを付けたのが取り込めない」)。
 - `map-floors.js` — 階と平面図(admin/map-floors.php。2026-10-21)の画面の動き。
 - `map-sync-details.js` — 取り込みの下見「変わるところ(1 件ずつ)」を、階と文字で絞る(2026-12-04、段 29-3。admin/map-sync.php)。
+- `menu-search.js` — KosenMap Admin — メニューの検索(Ctrl+K / ⌘K) 2026-12-11、段 37-5 の A2(受け取った UI 改善案の「管理 A2」)。
 - `panorama-embed.js` — ストリートビューの写真の特徴を作る(段 20-C。2026-11-24。admin/panorama-embed.php が module として読む)。
 - `poster-bulk.js` — ポスター・広告の一括の出す・止める(admin/_inc/partials/poster-bulk.php。2026-11-03)。
 - `poster-import.js` — ポスター・広告(admin/posters.php)の「まとめて取り込む」(2026-10-21。lib/poster-import.php)。
@@ -603,6 +612,7 @@
 - `poster-image.php` — ポスターの画像(公開ページ。2026-10-21、lib/posters.php)。
 - `poster-like.php` — ポスターの ♡(2026-10-23、利用者の指示。中身は lib/poster-likes.php)。
 - `project-tasks.php` — プロジェクト状況(管理画面 admin/projects.php・kanban.php と同じ km_tasks)を読み書きする口(2026-11-07、利用者の指示)。
+- `relay-ticket.php` — アプリから Web 中継へ入る札(段 39。2026-12-14。docs/22-web-relay.ipynb「アプリから入る」・lib/relay.php)。
 - `release.php` — いま配っている版の印(2026-11-02。lib/release.php)。
 - `route-report.php` — おかしい経路の報告を受ける口(2026-12-10、段 36-1)。
 - `route-weights.php` — 経路の重みを配る口(2026-09-25、利用者の指示)。
@@ -657,6 +667,7 @@
 - `apk-inbox.php` — アプリ(APK)の受け箱(2026-10-09、利用者の指示「APK をいちいちアップロードするのが面倒。 一時ファイルにアップロード → 届いたらメール → その URL を開いてアップロード完了」)。
 - `apk-version.php` — APK の中から版番号(versionCode)を読む(2026-10-06、診断の「情報」)。
 - `app-auto-paths.php` — アプリへ配る通路の網(2026-11-28、段 27-2a。api/app-auto-paths.php・アプリの AutoPathsClient.kt / AutoRoute.kt)。
+- `app-flow.php` — アプリまわりの管理画面の「流れ」の 1 行(2026-12-18、段 45)。
 - `app-map-cache.php` — アプリへ配る地図の作り置き(2026-10-06。2026-10-05 の計画 E2「サーバーのメモリを減らす」)。
 - `app-map-convert.php` — 管理アプリの地図(MapDataSnapshot)と、Website の `km_map_nodes` / `km_map_edges` を **両方向に**変換する。
 - `app-map-publish.php` — DB の地図を、アプリへ配る形にして置く。
@@ -676,6 +687,7 @@
 - `csp.php` — Content-Security-Policy。
 - `csrf.php` — CSRF 対策のトークン。
 - `db.php` — MariaDB への PDO 接続をここに集約する。
+- `device-mark.php` — 端末(ブラウザ)の印。
 - `display-defaults.php` — アプリの表示調整の既定を配る(2026-10-23、利用者の指示「Android で設定した表示調整の既定も配れるように」)。
 - `distributables.php` — 配布物(Android アプリ)の差し替え。
 - `editor-projects.php` — Web Code Editor のプロジェクトをサーバーに預かる(段 10-B。2026-11-08、利用者の指示「サインインしてサーバーにも」)。
@@ -713,6 +725,7 @@
 - `map-check.php` — 地図データの点検(2026-11-23、地図の検証 52 件の直し・段 6)。
 - `map-data.php` — 地図データ(階・ノード・経路)の取得。
 - `map-doors.php` — 扉の一覧(2026-12-06、段 33-2)。
+- `map-edit-history.php` — 地図編集の「元に戻す / やり直す」(2026-12-18、段 44)。
 - `map-edit.php` — 地図データ(km_map_nodes / km_map_edges)の編集。
 - `map-embed.php` — 地図を別のサイトに埋め込む(段 15。2026-11-14)。
 - `map-event-export.php` — Website のイベントを、管理アプリのイベント(MapEvent)の形で渡す(2026-10-23、利用者の指示「アプリのイベントを Web でも直す」)。
@@ -779,7 +792,7 @@
 
 ## src/Main/
 
-- `app-ui.js` — Beta「検索・経路案内の画面をアプリと同じにする」(2026-12-10、段 36-3。利用者の指示「検索や、ルート案内など全ての UI を Android 側に統一してください。Beta で」。 決め: Web だけ)。
+- `app-ui.js` — 「検索・経路案内の画面をアプリと同じにする」(2026-12-10 に Beta で足した。段 36-3。利用者の指示「検索や、ルート案内など全ての UI を Android 側に統一してください。Beta で」。 決め: Web だけ)。
 - `app.js`
 - `area-pick.js` — 塗った区画を押して地点を選ぶ(2026-12-10、段 36-2。利用者「Website側で、色を塗ったところを選択するとノードを選択できるように」)。
 - `area-segmentation.js` — 場所ごとの色分け(2026-10-30、高専祭の振り返りのフェーズ 1 の 3)。
@@ -800,10 +813,14 @@
 - `html-host.js` — HTML 展開サイトの道具のページ(/html.php)の動き(2026-11-05、利用者の指示。仕組みは lib/html-host.php)。
 - `html-zip.js` — HTML 展開サイトの道具のページ(/html.php)で、ZIP を読む・作る(2026-11-05、利用者の指示)。
 - `i18n.js` — 公開ページの英語(2026-10-30、高専祭の振り返りのフェーズ 6 の 1)。
+- `icons.js` — アイコン(段 42。2026-12-17)。
+- `icons.svg` — 公開の地図・公開ページのアイコン(段 42。2026-12-17)。
 - `km-sheet.js` — 左から出る引き出し(2026-10-23、利用者の指示「Google マップのように、場所の詳細は左から」)。
 - `label-layout.js` — 地図の名前の札をどこに置くか。
+- `map-menu.js` — 地図のメニュー(段 43。2026-12-17)。
 - `map-style.js` — 地図の見た目。
 - `map-tuning.js` — 表示調整。
+- `nearby.js` — 近くの場所(段 43。2026-12-17)。
 - `panel.js` — 「ダウンロード・設定」パネルの開閉と、教職員氏名の解除フォームだけを担当する。
 - `panorama-viewer.js` — ストリートビュー(360°)の写真を見る(2026-11-07、段 6。利用者の答え「見せ方は B: WebGL」「撮りそろうまで管理者だけ」)。
 - `poster-stats.js` — ポスター・広告の数を送る(2026-10-21、利用者の指示「広告の表示回数とリンクを踏んだ人数を保存」)。
@@ -875,17 +892,21 @@
 - `area-segmentation.test.js` — `Main/area-segmentation.js` の検査(2026-10-30)。
 - `auto-paths.test.js` — `Main/auto-paths.js` の検査(2026-11-27、段 25-1。見取り図から通路の網を作る)。
 - `auto-route.test.js` — `Main/auto-route.js` の検査(2026-11-27、段 25-2。Beta「見取り図から経路を作る」)。
+- `back-refresh.test.js` — `Main/back-refresh.js` の検査(2026-12-19、段 48。ログアウトしたあと「戻る」で前の画面を見せない)。
 - `building.test.js` — 施設から中の階へ入る道と、ラベルの重なりほどき。
 - `camera-match.test.js` — カメラの景色で今いる場所の計算(Main/camera-match.js。2026-11-24、段 20-C)。
 - `dijkstra.test.js` — 経路探索の検査。
 - `door-spec.test.js` — 利用者の指示書「マップ_ドアと経路_指示書.md」の試験 T1〜T9 を、今の通路の網で確かめる(2026-12-05、段 32)。
 - `editor.test.js` — Web Code Editor(/editor/。2026-11-08)の純粋関数の検査。
 - `i18n.test.js` — 公開ページの英語(Main/i18n.js。2026-10-30、振り返りのフェーズ 6 の 1)。
+- `icons.test.js` — アイコン(Main/icons.js・Main/icons.svg。段 42、2026-12-17)。
 - `label-layout.test.js` — 札の置き方(`Main/label-layout.js`)の検査。
 - `map-file-unlock.test.js` — `admin/assets/js/map-file-unlock.js` の検査(2026-11-23、段 7-4)。
 - `map-source.test.js` — `scripts/map-source-lib.js` の検査(2026-12-07、段 34-1)。
 - `map-style.test.js` — `map-style.js` の検査。
 - `md-publish.test.js` — code/ から Markdown の記事を書く(段 22-2。2026-11-25)の純粋な部分。
+- `menu-search.test.js` — `admin/assets/js/menu-search.js` の検査(2026-12-11、段 37-5 の A2)。
+- `nearby.test.js` — 近くの場所(段 43。2026-12-17。Main/nearby.js)。
 - `panorama.test.js` — ストリートビュー(360°)の見る画面の計算(2026-11-07、段 6。Main/panorama-viewer.js の KmPanoramaMath)。
 - `room-memo.test.js` — 場所の自分のメモ(Main/room-memo.js。2026-11-24、段 20。Beta「場所に自分のメモを書く(この端末の中だけ)」)。
 - `routable.test.js` — 出発地・目的地に選べる地点の判定。
@@ -916,9 +937,12 @@
 - `js_rewriter.py` — JavaScript の「移動」の書き換え(段 17-3。2026-11-21)。
 - `main.py` — Web 中継の入口(FastAPI)。
 - `models.py` — 応答の形(pydantic)。
+- `ports.py` — 通り道で通すポート(段 46-2。2026-12-16。docs/22-web-relay.ipynb「通すポート」)。
 - `resource_manager.py` — `/resource?id=` の識別子。
 - `security.py` — SSRF 対策・札・Cookie(docs/22 §決まり)。
 - `shim.js` — acsess の台本(段 17-2。2026-11-21。README「JS の URL」)。
+- `tunnel_udp.py` — UDP の通り道(段 46-2。2026-12-16。docs/22-web-relay.ipynb「UDP」)。
+- `tunnel.py` — 通り道(段 40。2026-12-14。docs/22-web-relay.ipynb「通り道」)。
 
 ## web-relay/tests/
 
@@ -928,6 +952,8 @@
 - `test_fetcher.py` — 取得と入口(指示書の試験 1〜4・7・10・11)。
 - `test_html.py` — HTML の書き換え(指示書 §5・試験 5)。
 - `test_js.py` — 移動の書き換え・文字コード・付け足しの項目(段 17-3。2026-11-21。価格.com の検索と Google の確かめ)。
+- `test_ports_udp.py` — 通すポートと UDP の通り道(段 46-2。2026-12-16。app/ports.py・app/tunnel_udp.py)。
 - `test_security.py` — SSRF 対策・札・Cookie(指示書 §8・試験 8・9)。
+- `test_tunnel.py` — 通り道(段 40。2026-12-14。app/tunnel.py と main.py の /tunnel・/tunnel/auth)。
 - `test_xhr.py` — ページの JS が実行時に作る URL(段 17-2。2026-11-21。/x と app/shim.js)。
 

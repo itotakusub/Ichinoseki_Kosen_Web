@@ -149,6 +149,10 @@ $KM_PAGE = ($KM_PAGE ?? []) + [
     <?php // 配備のあとに「ページを更新してください」と出す(2026-11-02。公開ページと同じ lib/release.php・Main/release-watch.js) ?>
     <?php require_once dirname(__DIR__, 3) . '/lib/release.php'; ?>
     <?= km_release_tags() ?>
+    <?php // guard.php を通ったページだけ: 出たあとに「戻る」や開いたままのタブで見せない(段 48。lib/device-mark.php) ?>
+    <?php if (isset($KM_USER['sub']) && function_exists('km_device_private_page_tags')): ?>
+    <?= km_device_private_page_tags() ?>
+    <?php endif; ?>
   </head>
   <!--end::Head-->
   <!--begin::Body-->

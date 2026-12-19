@@ -874,6 +874,25 @@ function km_map_events_delete_expired(
 
 // ---------------------------------------------------------------- 重ね合わせの編集
 
+/**
+ * 通行止めにする地点が地図に在るか(2026-12-19、段 48。調査の F024)。空や無い番号のままでも登録でき、
+ * どこにも効かない行が残っていた。**足すときだけ確かめる** —— 地点を消したあとの古い通行止めは、外せないと困る
+ *
+ * @param list<string> $nodeIds
+ */
+function km_map_event_closure_require_nodes(PDO $pdo, array $nodeIds): void
+{
+    $stmt = $pdo->prepare('SELECT 1 FROM km_map_nodes WHERE id = ?');
+    foreach ($nodeIds as $nodeId) {
+        $stmt->execute([$nodeId]);
+        $found = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+        if ($nodeId === '' || !$found) {
+            throw new InvalidArgumentException('通行止めにする場所が地図に見つかりません。ページを読み込み直してから、もう一度選んでください。');
+        }
+    }
+}
+
 /** エッジの通行止めを切り替える。既にあれば消し、無ければ足す。@return bool 追加したなら true */
 function km_map_event_closure_toggle_edge(PDO $pdo, int $eventId, string $from, string $to, string $reason): bool
 {
@@ -892,6 +911,11 @@ function km_map_event_closure_toggle_edge(PDO $pdo, int $eventId, string $from, 
         $pdo->prepare('DELETE FROM km_map_event_closures WHERE id = ?')->execute([$existing]);
         return false;
     }
+
+    if ($from === $to) {
+        throw new InvalidArgumentException('通行止めにする線の両端が同じです。');
+    }
+    km_map_event_closure_require_nodes($pdo, [$from, $to]);
 
     $pdo->prepare(
         "INSERT INTO km_map_event_closures (event_id, target_type, from_node_id, to_node_id, reason)
@@ -916,6 +940,8 @@ function km_map_event_closure_toggle_node(PDO $pdo, int $eventId, string $nodeId
         $pdo->prepare('DELETE FROM km_map_event_closures WHERE id = ?')->execute([$existing]);
         return false;
     }
+
+    km_map_event_closure_require_nodes($pdo, [$nodeId]);
 
     $pdo->prepare(
         "INSERT INTO km_map_event_closures (event_id, target_type, node_id, reason)

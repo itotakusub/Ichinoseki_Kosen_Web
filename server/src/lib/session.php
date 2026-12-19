@@ -107,6 +107,13 @@ function km_session_start(bool $suppressCacheHeaders = false): void
     }
 
     session_start();
+
+    /*
+     * 地図と管理画面のどちらかで出ていたら、ここで空にする(2026-12-19、段 48。lib/device-mark.php)。
+     * **どのページもここを通る**ので、ページごとに書かない。
+     */
+    require_once __DIR__ . '/device-mark.php';
+    km_device_on_session_start(!$suppressCacheHeaders);
 }
 
 /**

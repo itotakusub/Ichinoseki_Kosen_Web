@@ -277,6 +277,8 @@ if ($signedIn) {
                  * **セッションを捨ててから出す。** 残すと、消えたアカウントの
                  * トークンで画面が動き続け、次の操作が意味不明な失敗になる。
                  */
+                // 管理画面が別のホストで入ったままなら、そちらも出す(段 48。lib/device-mark.php)
+                km_device_sign_out();
                 $_SESSION = [];
                 session_destroy();
                 header('Location: /?account_deleted=1', true, 302);
@@ -495,6 +497,9 @@ if ($signedIn) {
     </style>
     <?php // 配備のあとに「ページを更新してください」と出す(2026-11-02。lib/release.php・Main/release-watch.js) ?>
     <?= km_release_tags() ?>
+    <?php if ($signedIn): // 出たあとに「戻る」で見せない(段 48。lib/device-mark.php) ?>
+        <?= km_device_private_page_tags() ?>
+    <?php endif; ?>
 </head>
 
 <body>
