@@ -27,10 +27,18 @@ require __DIR__ . '/_inc/partials/head.php';
         <div class="row justify-content-center">
           <div class="col-md-8 col-lg-6 text-center">
             <div class="display-1 fw-bold text-warning lh-1 mb-3">403</div>
-            <h1 class="h3 mb-3" data-i18n="page.e403.heading">この画面を開く権限がありません</h1>
+            <h1 class="h3 mb-3" data-i18n="page.e403.heading">管理者だけの画面です</h1>
             <p class="text-secondary mb-4" data-i18n="page.e403.text">
-              ログインはできていますが、管理者の権限が割り当てられていません。Logto Console で
-              kosenmap-admin ロールを付与してから、ログインし直してください。
+              ログインはできていますが、このアカウントでは開けません。地図はそのまま使えます。
+            </p>
+            <p class="mb-4">
+              <a href="<?= km_e(km_site_url(null, '/')) ?>" class="btn btn-primary">
+                <i class="bi bi-map me-1" aria-hidden="true"></i>
+                <span data-i18n="page.e403.toMap">地図へ戻る</span>
+              </a>
+            </p>
+            <p class="text-secondary small mb-4" data-i18n="page.e403.adminNote">
+              管理者の方へ: Logto Console で kosenmap-admin ロールを付けてから、ログインし直してください。
             </p>
 
             <!--begin::Language Toggle-->

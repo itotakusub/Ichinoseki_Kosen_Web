@@ -180,7 +180,7 @@ function km_html_api_site_out(array $site): array
 function km_html_api_require_saver(?string $owner, ?string $blocked): string
 {
     if ($owner === null) {
-        respond(['success' => false, 'message' => 'サインインすると、サーバーに保存できます。'], 401);
+        respond(['success' => false, 'message' => 'ログインすると、サーバーに保存できます。'], 401);
     }
     if ($blocked !== null) {
         respond(['success' => false, 'message' => $blocked], 403);

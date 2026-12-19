@@ -55,7 +55,7 @@ if (km_request_authorization() !== '') {
     }
 }
 if ($subject === '') {
-    respond(['success' => false, 'message' => 'サインインしていません(履歴とブックマークはこの端末の中だけに残ります)。'], 401);
+    respond(['success' => false, 'message' => 'ログインしていません(履歴とブックマークはこの端末の中だけに残ります)。'], 401);
 }
 
 try {

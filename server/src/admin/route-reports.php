@@ -127,7 +127,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div>
-                公開の地図に管理者でサインインすると、左下の「メニュー」に「デバッグ」が出ます(位置ノードを全て繋ぐ・経路の報告)。管理アプリは表示調整の「経路のデバッグ」から送れます。
+                公開の地図に管理者でログインすると、左下の「メニュー」に「デバッグ」が出ます(位置ノードを全て繋ぐ・経路の報告)。管理アプリは表示調整の「経路のデバッグ」から送れます。
                 直したら「済み」にしてください(消しません)。「地図で開く」は同じ出発地・目的地で今の経路を出します。
               </div>
             </div>

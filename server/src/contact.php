@@ -49,7 +49,8 @@ const KM_CONTACT_SUBJECT_LABELS = [
 ];
 
 $errors = [];
-$sent = isset($_GET['sent']);
+// GET のときだけ。「?sent=1」のまま次の送信が失敗すると、前の「送信しました」と並んでいた(段 52。調査の F035)
+$sent = isset($_GET['sent']) && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST';
 
 /** 入力し直しのときに値を戻すため、送信された内容を持っておく。 */
 $input = [

@@ -174,7 +174,7 @@ $limits = [
             <?php if ($signedIn): ?>
                 <a href="/account.php" class="km-doc-link">アカウント</a>
             <?php else: ?>
-                <a href="/sign-in.php?mode=signIn&amp;return=/html.php" class="km-doc-link">サインイン</a>
+                <a href="/sign-in.php?mode=signIn&amp;return=/html.php" class="km-doc-link">ログイン</a>
             <?php endif; ?>
         </nav>
     </header>
@@ -191,9 +191,9 @@ $limits = [
             ZIP・HTML・CSS・JS(フォルダごとでも)を落とすと、<strong><?= km_html_page_e(km_site_html_origin()) ?></strong> の実際の URL で開けます。
             CSS・JS・画像は、HTML から相対パスで読めます。
             <?php if ($signedIn): ?>
-                サインインしているので、サーバーにも保存できます(版 <?= KM_HTML_MAX_VERSIONS ?> まで残し、それより古い版は消えます)。
+                ログインしているので、サーバーにも保存できます(版 <?= KM_HTML_MAX_VERSIONS ?> まで残し、それより古い版は消えます)。
             <?php else: ?>
-                ふだんはこのブラウザの中だけに置きます。<a href="/sign-in.php?mode=signIn&amp;return=/html.php">サインイン</a>すると、サーバーにも保存できます。
+                ふだんはこのブラウザの中だけに置きます。<a href="/sign-in.php?mode=signIn&amp;return=/html.php">ログイン</a>すると、サーバーにも保存できます。
             <?php endif; ?>
         </p>
 
@@ -243,7 +243,7 @@ $limits = [
         <fieldset class="km-html-place" id="km-html-place">
             <legend>置き場所</legend>
             <label><input type="radio" name="km-html-place" value="local" checked> <span>このブラウザ(このブラウザでだけ開けます。置けなければサーバーの一時フォルダに 24 時間置きます)</span></label>
-            <label><input type="radio" name="km-html-place" value="server" id="km-html-place-server"<?= $signedIn ? '' : ' disabled' ?>> <span>サーバーに保存(サインインした本人が開けます。共有リンクを作れば、ほかの人にも見せられます。版 <?= KM_HTML_MAX_VERSIONS ?> まで)<?= $signedIn ? '' : ' —— サインインすると使えます' ?></span></label>
+            <label><input type="radio" name="km-html-place" value="server" id="km-html-place-server"<?= $signedIn ? '' : ' disabled' ?>> <span>サーバーに保存(ログインした本人が開けます。共有リンクを作れば、ほかの人にも見せられます。版 <?= KM_HTML_MAX_VERSIONS ?> まで)<?= $signedIn ? '' : ' —— ログインすると使えます' ?></span></label>
             <div class="km-html-server-options" id="km-html-server-options" hidden>
                 <label>保存先 <select id="km-html-target"><option value="">新しいサイト</option></select></label>
                 <label>名前 <input type="text" id="km-html-name" maxlength="100" placeholder="(落としたものの名前)"></label>

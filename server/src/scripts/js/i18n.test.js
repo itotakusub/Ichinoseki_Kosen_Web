@@ -35,6 +35,8 @@ check('外全体図', 'Campus overview', t('外全体図'));
 check('段 49: 近くまで案内・目的地からの長さ・経由地に着く行', ['Guide me nearby: [Outside] 電算部', 'About 6 m from your destination', 'Stop 2: arrive at 電算部', 'Stop: arrive at 電算部'],
     [t('近くまで案内: [外] 電算部'), t('目的地から約 6 m'), t('経由地 2: 電算部に到着'), t('経由地: 電算部に到着')]);
 check('HTML の改行と字下げは 1 つの空白にして引く', true, /^\n  Login codes .* to be sure\.\n$/.test(t('\n  ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。\n          このサイトからのメールを受信できるように設定しておくと確実です。\n')));
+check('段 52: 「はじめに」のメールの文(送り主の番地が入る)', 'Login codes and replies to inquiries may be marked as spam. Allow mail from noreply@example.com to be sure.',
+    t('ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。\n    noreply@example.com を受信できるように設定しておくと確実です。'));
 check('訳せない文の改行はそのまま返す', '\n  電算部\n    展示\n', t('\n  電算部\n    展示\n'));
 check('号棟', 'Building 4', t('4号棟'));
 // 段 8-6(再検証 G): 階段の札

@@ -841,7 +841,7 @@ function km_html_site_save(PDO $pdo, string $ownerSub, string $ownerName, ?strin
 {
     km_html_ensure_tables($pdo);
     if ($ownerSub === '') {
-        throw new InvalidArgumentException('サインインしてください。');
+        throw new InvalidArgumentException('ログインしてください。');
     }
     $site = null;
     if ($publicId !== null) {

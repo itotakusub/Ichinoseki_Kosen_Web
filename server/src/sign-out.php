@@ -38,7 +38,7 @@ try {
 }
 
 /** 「押せば出られる」画面。テスト用アカウントには合言葉の欄を出す */
-function km_signout_form_page(string $message, bool $askPin, int $status): never
+function km_signout_form_page(string $message, bool $askPin, int $status, bool $canSubmit = true): never
 {
     km_csp_send('public');
     header('Cache-Control: no-store');
@@ -51,7 +51,7 @@ function km_signout_form_page(string $message, bool $askPin, int $status): never
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>サインアウト | 高専マップ案内</title>
+    <title>ログアウト | 高専マップ案内</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="<?= $e(km_public_asset('Main/styles.css')) ?>">
     <link rel="stylesheet" href="<?= $e(km_public_asset('Main/document.css')) ?>">
@@ -65,7 +65,7 @@ function km_signout_form_page(string $message, bool $askPin, int $status): never
 
 <body>
     <header class="km-doc-header">
-        <h1>サインアウト</h1>
+        <h1>ログアウト</h1>
         <nav class="km-doc-nav">
             <a href="/" class="km-doc-link">地図へ戻る</a>
         </nav>
@@ -73,6 +73,7 @@ function km_signout_form_page(string $message, bool $askPin, int $status): never
     <main class="km-doc-main">
         <section class="km-doc-section">
             <p><?= $e($message) ?></p>
+            <?php if ($canSubmit): ?>
             <form method="post" action="/sign-out.php">
                 <?= km_csrf_field() ?>
                 <?php if ($askPin): ?>
@@ -81,8 +82,9 @@ function km_signout_form_page(string $message, bool $askPin, int $status): never
                         <input type="password" name="signout_pin" maxlength="32" autocomplete="off" required>
                     </label>
                 <?php endif; ?>
-                <button type="submit" class="km-doc-link">サインアウトする</button>
+                <button type="submit" class="km-doc-link">ログアウトする</button>
             </form>
+            <?php endif; ?>
         </section>
     </main>
 </body>
@@ -92,14 +94,27 @@ function km_signout_form_page(string $message, bool $askPin, int $status): never
     exit;
 }
 
-$kmTestPinMessage = 'これは展示用のアカウントです。サインアウトは係の人が合言葉を入れて行います。';
+$kmTestPinMessage = 'これは展示用のアカウントです。ログアウトは係の人が合言葉を入れて行います。';
+$kmTestPinUnset = 'これは展示用のアカウントです。ログアウトの合言葉が決まっていないため、いまはログアウトできません。'
+    . '係の方へ: 管理画面「テスト用アカウント」で合言葉を決めるか、このアカウントのテスト用の印を外してください。';
+
+// 合言葉が決まっていなければ、押す前にそう言う(段 52。調査の F039)。確かめられないときは欄を出す(押したときにもう一度確かめる)
+if ($kmTestSignout) {
+    try {
+        if (km_test_signout_pin_hash($kmTestPdo) === '') {
+            km_signout_form_page($kmTestPinUnset, false, ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? 403 : 200, false);
+        }
+    } catch (Throwable $exception) {
+        error_log('sign-out.php: 合言葉が決まっているか確かめられません: ' . $exception->getMessage());
+    }
+}
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !km_csrf_verify()) {
     $postBack = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
     // トークンが古い(別タブで入り直した等)。もう一度押せば新しいトークンで通る
     km_signout_form_page(
-        $postBack ? 'ページの有効期限が切れていたため、サインアウトできませんでした。もう一度押してください。'
-            : ($kmTestSignout ? $kmTestPinMessage : '下のボタンを押すとサインアウトします。'),
+        $postBack ? 'ページの有効期限が切れていたため、ログアウトできませんでした。もう一度押してください。'
+            : ($kmTestSignout ? $kmTestPinMessage : '下のボタンを押すとログアウトします。'),
         $kmTestSignout,
         $postBack ? 403 : 200
     );
@@ -122,7 +137,7 @@ if ($kmTestSignout) {
     if ($kmDecision['result'] !== 'ok') {
         $kmLeft = KM_TEST_SIGNOUT_MAX_FAILS - (int) $kmDecision['fail']['count'];
         km_signout_form_page(match ($kmDecision['result']) {
-            'unset' => 'ログアウトの合言葉が決まっていないため、サインアウトできません。管理画面「テスト用アカウント」で合言葉を決めるか、このアカウントのテスト用の印を外してください。',
+            'unset' => $kmTestPinUnset,
             'locked' => '合言葉を続けて間違えたため、しばらく受け付けません。10 分ほどたってからやり直してください。',
             default => "合言葉が違います(あと {$kmLeft} 回続けて間違えると、10 分受け付けなくなります)。",
         }, $kmDecision['result'] !== 'unset', $kmDecision['result'] === 'locked' ? 429 : 403);
@@ -150,7 +165,7 @@ try {
         ];
     }
 } catch (Throwable $exception) {
-    error_log('sign-out.php: サインアウトする利用者を読み取れませんでした: ' . $exception->getMessage());
+    error_log('sign-out.php: ログアウトする利用者を読み取れませんでした: ' . $exception->getMessage());
 }
 if ($signingOutUser) {
     km_admin_log_record('auth', 'logout');
@@ -224,7 +239,7 @@ $locationHtml = htmlspecialchars($location, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="refresh" content="0;url=<?= $locationHtml ?>">
-    <title>サインアウト中 | 高専マップ案内</title>
+    <title>ログアウト中 | 高専マップ案内</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="<?= htmlspecialchars(km_public_asset('Main/styles.css'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(km_public_asset('Main/document.css'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
@@ -232,12 +247,12 @@ $locationHtml = htmlspecialchars($location, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'
 
 <body>
     <header class="km-doc-header">
-        <h1>サインアウトしています</h1>
+        <h1>ログアウトしています</h1>
     </header>
     <main class="km-doc-main">
         <section class="km-doc-section">
-            <p>地図と管理画面の両方からサインアウトしました。自動で切り替わらないときは、下のリンクを押してください。</p>
-            <p><a href="<?= $locationHtml ?>" class="km-doc-link">サインアウトを完了する</a></p>
+            <p>地図と管理画面の両方からログアウトしました。自動で切り替わらないときは、下のリンクを押してください。</p>
+            <p><a href="<?= $locationHtml ?>" class="km-doc-link">ログアウトを完了する</a></p>
         </section>
     </main>
 </body>

@@ -15,7 +15,26 @@
     // 読んだお知らせの id(2026-10-24。index.php の data-notices・lib/notices.php)。「,」でつなぐ
     const NOTICES_KEY = 'km-notices-read';
 
+    /*
+     * 「アカウントを削除しました」(2026-12-19、段 52。index.php の #km-account-deleted)。× で閉じる。
+     * 住所から印を外しておく(読み直しや、住所を送った先で、もう一度出ないように)
+     */
+    function accountDeletedNotice() {
+        const box = document.getElementById('km-account-deleted');
+        if (!box) return;
+        const close = box.querySelector('button');
+        if (close) close.addEventListener('click', function () { box.remove(); });
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('account_deleted');
+            window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        } catch (e) {
+            // 外せなくても、知らせは出ている
+        }
+    }
+
     function start() {
+        accountDeletedNotice();
         const dialog = document.getElementById('km-welcome');
         const ok = document.getElementById('km-welcome-ok');
         if (!dialog || !ok) return;

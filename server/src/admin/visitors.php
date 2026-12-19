@@ -123,7 +123,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               $tile('visits', 'bi-eye', 'primary', 'page.visitors.visits', '訪問');
               $tile('ips', 'bi-pc-display', 'success', 'page.visitors.ips', '送り元(IP)');
               $tile('foreign', 'bi-globe2', 'danger', 'page.visitors.foreign', '外国から');
-              $tile('signed', 'bi-person-badge', 'info', 'page.visitors.signed', 'お試し・サインイン・アプリ');
+              $tile('signed', 'bi-person-badge', 'info', 'page.visitors.signed', 'お試し・ログイン・アプリ');
               $tile('danger', 'bi-exclamation-octagon', 'danger', 'page.visitors.danger', '危険な送り元');
               $tile('suspect', 'bi-exclamation-triangle', 'warning', 'page.visitors.suspect', '怪しい送り元');
               $tile('cfWaf', 'bi-shield-x', 'secondary', 'page.visitors.cfWaf', 'Cloudflare で止めた');
@@ -274,7 +274,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             // 攻撃文の入った要求(2026-12-05、利用者「${jndi: などを入れる UA を Website で抽出できるように」)。
             // 中身は assets/js/visitors-attacks.js(攻撃文の記録・訪問の記録・Cloudflare で止めた記録から拾う)
             ?>
-            <p class="fs-7 text-body-secondary mb-2"><i class="bi bi-bug me-1" aria-hidden="true"></i><span data-i18n="page.visitors.attacksNote">${(Log4Shell など)・() {(Shellshock)・&lt;script・union select・../・/etc/passwd・cmd.exe・wget/curl の URL が、端末の名乗り(UA)か URL に入った要求です。攻撃文の記録(全部のページ・クエリつき。2026-12-05 の配備から)・訪問の記録(公開のページ)・Cloudflare で止めた記録から拾います。お試し・共有・サインインの戻り・中継のページはクエリに秘密が乗るので、攻撃文の記録には書きません。</span></p>
+            <p class="fs-7 text-body-secondary mb-2"><i class="bi bi-bug me-1" aria-hidden="true"></i><span data-i18n="page.visitors.attacksNote">${(Log4Shell など)・() {(Shellshock)・&lt;script・union select・../・/etc/passwd・cmd.exe・wget/curl の URL が、端末の名乗り(UA)か URL に入った要求です。攻撃文の記録(全部のページ・クエリつき。2026-12-05 の配備から)・訪問の記録(公開のページ)・Cloudflare で止めた記録から拾います。お試し・共有・ログインの戻り・中継のページはクエリに秘密が乗るので、攻撃文の記録には書きません。</span></p>
             <div class="row">
               <?php
               $table('attacks', 'page.visitors.attacks', '攻撃文の入った要求(UA・URL。新しい順・200 件まで)', [

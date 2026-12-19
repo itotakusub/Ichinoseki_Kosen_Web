@@ -4841,7 +4841,7 @@ function km_check_review_0925(): void
     km_check_heading('review-0925 W-50・W-51: 期限の切れた ID トークンを取り直す');
     km_check_review_0925_fresh_claims($src);
     check_bool('公開ページは取り直した中身で教職員を判定する', str_contains($code($read('index.php')), '$fresh = $client->kmFreshIdTokenClaims(force: $forceRefresh);'));
-    check_bool('取り直せない教職員には理由を出す', str_contains($read('index.php'), '教職員の表示を出すには、サインインし直してください'));
+    check_bool('取り直せない教職員には理由を出す', str_contains($read('index.php'), '教職員の表示を出すには、ログインし直してください'));
     $account = $code($read('account.php'));
     check('アカウント画面は 2 箇所とも取り直した中身で見る', 2, substr_count($account, '$freshClaims = $client->kmFreshIdTokenClaims();'));
     check_bool('古い ID トークンの organization_roles で教職員を決めない', !str_contains($account, 'isset($claims->organization_roles)'));
@@ -7648,6 +7648,69 @@ function km_check_hardening(): void
         && str_contains((string) $file('src/html.php'), '<?= km_device_private_page_tags() ?>') && str_contains($backJs, 'if (event.persisted && isPrivate(pageMeta())) hide(true);')
         && str_contains($backJs, 'if (guarded) hide(false);') && str_contains($backJs, 'if (loggedIn === false) window.location.reload();')
         && is_file(__DIR__ . '/js/back-refresh.test.js'));
+    /*
+     * 段 52(2026-12-19、UI の調査): 言葉とアカウント。
+     * 画面に出る言葉は「ログイン / ログアウト」だけにする(注記は見ない)。書き足したときに混ざらないよう、全部のファイルを見る
+     */
+    $oldWords52 = [];
+    foreach (['src', 'jinro/public', 'jinro/src'] as $base52) {
+        $dir52 = dirname(__DIR__, 2) . '/' . $base52;
+        if (!is_dir($dir52)) {
+            continue;
+        }
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir52, FilesystemIterator::SKIP_DOTS)) as $entry52) {
+            $path52 = str_replace('\\', '/', $entry52->getPathname());
+            if (preg_match('/\.(php|js|html)$/', $path52) !== 1 || preg_match('#/(vendor|node_modules|scripts|assets/plugins|code/assets)/#', $path52) === 1) {
+                continue;
+            }
+            foreach (preg_grep('/サイン(イン|アウト)/u', explode("\n", (string) file_get_contents($path52))) ?: [] as $n52 => $line52) {
+                if (preg_match('#^\s*(\*|//|/\*|\#|<!--)#', $line52) !== 1) {
+                    $oldWords52[] = basename($path52) . ':' . ($n52 + 1);
+                }
+            }
+        }
+    }
+    check('段 52: 画面に出る言葉は「ログイン / ログアウト」(「サインイン」を混ぜない)', [], $oldWords52);
+    require_once __DIR__ . '/../lib/logto-account.php';
+    $short52 = km_logto_account_explain(422, ['code' => 'password.rejected', 'message' => 'Password rejected.'], false);
+    $off52 = km_logto_account_explain(400, ['code' => 'x.y', 'message' => 'Not allowed.'], false);
+    check('段 52: 短いパスワードは長くするよう言う・一般の人に Logto Console の話をしない(理由の文は添える)・管理画面では設定を案内する', [true, false, false, true, true], [
+        str_contains($short52, '12 文字以上'), str_contains($short52, 'Console'), str_contains($off52, 'Console'), str_contains($off52, 'Not allowed.'),
+        str_contains(km_logto_account_explain(400, null, true), 'Account center'),
+    ]);
+    $account52 = (string) $file('src/account.php');
+    check_bool('段 52: 前の成功の知らせを、次の失敗と並べない(アカウント設定・お問い合わせ)',
+        str_contains($account52, "    if ((\$_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {\n        \$notice = null;\n    } elseif (isset(\$_GET['saved'])) {")
+        && str_contains((string) $file('src/contact.php'), "\$sent = isset(\$_GET['sent']) && (\$_SERVER['REQUEST_METHOD'] ?? '') !== 'POST';"));
+    check_bool('段 52: 展示用の合言葉が未設定なら、欄もボタンも出さずに初めから言う(CSRF を見るより前)',
+        strpos($signOut48, "if (km_test_signout_pin_hash(\$kmTestPdo) === '') {") !== false
+        && strpos($signOut48, "if (km_test_signout_pin_hash(\$kmTestPdo) === '') {") < strpos($signOut48, "!== 'POST' || !km_csrf_verify()")
+        && str_contains($signOut48, '<?php if ($canSubmit): ?>'));
+    $index52 = (string) $file('src/index.php');
+    check_bool('段 52: アカウントを消した戻り先で知らせる(ログインしている人には出さない)・住所から印を外す',
+        str_contains($index52, "<?php if (isset(\$_GET['account_deleted']) && !\$loggedIn): ?>") && str_contains((string) $file('src/Main/welcome.js'), "url.searchParams.delete('account_deleted');"));
+    $denied52 = (string) $file('src/admin/403.php');
+    check_bool('段 52: 403 に地図へ戻る道・錠の画面にお問い合わせへの道',
+        str_contains($denied52, "<?= km_e(km_site_url(null, '/')) ?>") && str_contains($denied52, 'data-i18n="page.e403.toMap"') && str_contains((string) $file('src/Main/unlock.js'), "helpLink.href = '/contact.php';"));
+    require_once __DIR__ . '/../lib/legal.php';
+    $sections52 = [['heading' => '1. <b>', 'paragraphs' => ['a']], ['heading' => '2', 'paragraphs' => ['b']]];
+    $toc52 = km_legal_toc(['s-' => $sections52, 'x-' => []]);
+    check('段 52: 規約の目次は章と同じ数・同じ id で、見出しをエスケープする(id を付けない描き方は前のまま)', [2, true, true, '', false], [
+        substr_count($toc52, '<li>'), str_contains($toc52, '<a href="#s-2">2</a>') && str_contains(km_legal_render_sections($sections52, 's-'), '<section class="km-doc-section" id="s-2">'),
+        str_contains($toc52, '1. &lt;b&gt;'), km_legal_toc(['s-' => []]), str_contains(km_legal_render_sections($sections52), ' id='),
+    ]);
+    $nested52 = [];
+    foreach (glob(__DIR__ . '/../admin/{,_inc/,_inc/partials/}*.php', GLOB_BRACE) ?: [] as $path52) {
+        $code52 = (string) preg_replace('/<\?(?:php|=).*?\?>/s', '', (string) file_get_contents($path52));
+        if (preg_match_all('/<(\w+)\b[^<>]*\sdata-i18n="([^"]+)"[^<>]*>[^<]*<(?!\/)/', $code52, $m52) > 0) {
+            $nested52 = array_merge($nested52, array_map(static fn (string $key): string => basename($path52) . ' ' . $key, $m52[2]));
+        }
+    }
+    check('段 52: data-i18n の中にほかのタグを置かない(説明が 2 回重なる。タグのある文は data-i18n-html)', [], $nested52);
+    $jinro52 = (string) $file('jinro/src/functions.php');
+    check_bool('段 52: 人狼の「待機中」は 1 つの関数で決める(管理の 3 画面と見物の口)', $jinro52 === '' || (str_contains($jinro52, 'function phase_state_name(array $state): string')
+        && str_contains((string) $file('jinro/public/admin/config.php'), 'phase_state_name($state)') && str_contains((string) $file('jinro/public/admin/cpu.php'), 'phase_state_name($state)')
+        && str_contains((string) $file('jinro/public/admin/dashboard.php'), 'phase_state_name($state)') && str_contains((string) $file('jinro/src/Spectator.php'), 'phase_state_name($state)')));
     $notFound48 = (string) $file('src/404.html');
     check_bool('段 48: 無いページは日本語の静的な画面(地図へ戻る)・Apache の版を出さない(security.conf に負けない所で消す)',
         preg_match('/^ErrorDocument 404 \/404\.html$/m', $apache) === 1 && preg_match('/<Directory "\/var\/www\/html">\s+ServerSignature Off\s+<\/Directory>/', $apache) === 1
@@ -11031,7 +11094,7 @@ function km_check_legal(): void
      */
     require_once __DIR__ . '/../lib/logto-account.php';
 
-    $notEditable = km_logto_account_explain(400, ['code' => 'x.y', 'message' => 'Not allowed.']);
+    $notEditable = km_logto_account_explain(400, ['code' => 'x.y', 'message' => 'Not allowed.'], true);
     check_bool('400 は Account center を案内する', str_contains($notEditable, 'Account center'));
     // Logto 自身の文言を必ず添える —— こちらの見立てが外れたときの唯一の手がかり
     check_bool('Logto の文言を添える', str_contains($notEditable, 'Not allowed.'));
@@ -11039,7 +11102,7 @@ function km_check_legal(): void
 
     check_bool(
         '403 はサインインし直しを案内する',
-        str_contains(km_logto_account_explain(403, null), 'サインアウト')
+        str_contains(km_logto_account_explain(403, null), 'ログアウト')
     );
 
     /*
@@ -11103,7 +11166,7 @@ function km_check_legal(): void
     );
     check_bool(
         '404 は Account API の有効化を案内する',
-        str_contains(km_logto_account_explain(404, null), 'Account center')
+        str_contains(km_logto_account_explain(404, null, true), 'Account center')
     );
     // 本文が無くても文章として成立すること(空の [Logto: ] を出さない)
     check_bool('本文が無ければ括弧を出さない', !str_contains(km_logto_account_explain(500, null), '[Logto:'));
@@ -12150,7 +12213,7 @@ function km_check_layout(): void
     $userMapApi = (string) file_get_contents(__DIR__ . '/../api/user-map-data.php');
     check_bool('口: 誰のものかはトークンかサインインのセッションの sub だけ・Web の書き込みは CSRF・サインインしていなければ 401', str_contains($userMapApi, '$principal = logto_require_principal();')
         && str_contains($userMapApi, "\$subject = trim((string) (\$client->getIdTokenClaims()->sub ?? ''));") && str_contains($userMapApi, 'if (!km_csrf_verify()) {')
-        && !str_contains($userMapApi, "\$_GET['user") && !str_contains($userMapApi, "\$input['user") && str_contains($userMapApi, "respond(['success' => false, 'message' => 'サインインしていません"));
+        && !str_contains($userMapApi, "\$_GET['user") && !str_contains($userMapApi, "\$input['user") && str_contains($userMapApi, "respond(['success' => false, 'message' => 'ログインしていません"));
     // 2026-11-08: $_SERVER['HTTP_AUTHORIZATION'] だけで「アプリか」を決めていて、この web では空なので、アプリが本番で毎回 401 だった
     check_bool('口: アプリかどうかは km_request_authorization() で見る(HTTP_AUTHORIZATION だけで決めない)', str_contains($userMapApi, "if (km_request_authorization() !== '') {")
         && !preg_match('/^if \(trim\(\(string\) \(\$_SERVER\[.HTTP_AUTHORIZATION.\]/m', $userMapApi));
@@ -16534,7 +16597,7 @@ function km_check_html_host(): void
     check_bool('管理画面: 共有を止める(記録 html.share_stop)', str_contains((string) file_get_contents($src . '/admin/backups.php'), "if (\$formAction === 'html_share_stop') {")
         && isset(KM_ADMIN_LOG_ACTION_LABELS['html.share_stop']));
     check_bool('プライバシーポリシーの表と Cookie に書いてある', str_contains($legalText, 'HTML 展開でサーバーに置いたファイル')
-        && str_contains($legalText, 'この Cookie は、ブラウザを閉じたとき・サインアウトしたとき・12 時間たったときのどれかで無効になります。'));
+        && str_contains($legalText, 'この Cookie は、ブラウザを閉じたとき・ログアウトしたとき・12 時間たったときのどれかで無効になります。'));
     // 共用の端末でサインアウトしたあと、次の人が履歴から本人のサイトを開けないように(2026-11-05 に写しで見つけた)
     check_bool('印はブラウザを閉じたら消え、本体でサインアウトすると取り消す', str_contains((string) file_get_contents($src . '/lib/html-host.php'), "'expires' => 0,")
         && str_contains((string) file_get_contents($src . '/sign-out.php'), "km_html_viewers_revoke_owner(km_db(), (string) (\$KM_USER['sub'] ?? ''));"));

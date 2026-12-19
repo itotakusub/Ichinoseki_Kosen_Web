@@ -23,7 +23,18 @@ let canWrite = false;
 let busy = false;
 let embedderPromise = null;
 
-const say = (text) => { statusEl.textContent = text; };
+/** 辞書(ja.js / en.js)の文。無ければ日本語の既定。{name} を差し込む(段 52。調査の F029) */
+const tr = (key, fallback, vars = {}) => {
+    const raw = globalThis.KmI18n?.t('page.panoramaEmbed.' + key);
+    const text = typeof raw === 'string' && raw !== 'page.panoramaEmbed.' + key ? raw : fallback;
+    return text.replace(/\{(\w+)\}/g, (match, name) => (name in vars ? String(vars[name]) : match));
+};
+/** いまの様子。言語を替えたら同じ様子を言い直す */
+let status = () => tr('loading', '読み込んでいます…');
+const say = (make) => {
+    status = make;
+    statusEl.textContent = status();
+};
 
 function loadEmbedder() {
     if (!embedderPromise) {
@@ -56,7 +67,7 @@ function render() {
         const state = document.createElement('td');
         const badge = document.createElement('span');
         badge.className = 'badge ' + (photo.embedded ? 'text-bg-success' : 'text-bg-secondary');
-        badge.textContent = photo.embedded ? '済み' : 'まだ';
+        badge.textContent = photo.embedded ? tr('done', '済み') : tr('notYet', 'まだ');
         state.appendChild(badge);
         row.append(sha, nodes, state);
         rowsEl.appendChild(row);
@@ -69,18 +80,19 @@ function render() {
 async function loadList() {
     const response = await fetch('./api/panorama-embed.php', { credentials: 'same-origin', cache: 'no-store' });
     const body = await response.json();
-    if (!response.ok || !body.success) throw new Error(body.error || '一覧を読めませんでした。');
+    if (!response.ok || !body.success) throw new Error(body.error || tr('listFailed', '一覧を読めませんでした。'));
     photos = Array.isArray(body.photos) ? body.photos : [];
     info = { model: String(body.model || ''), dims: Number(body.dims) || 0, views: Number(body.views) || 0 };
     canWrite = !!body.canWrite;
     if (info.model !== M.MODEL || info.views !== M.VIEWS) {
         canWrite = false;
-        say('サーバーと画面の作り方が合いません。ページを再読み込みしてください。');
+        say(() => tr('mismatch', 'サーバーと画面の作り方が合いません。ページを再読み込みしてください。'));
     } else if (photos.length === 0) {
-        say('写真がまだありません(写真はアプリの管理版から足します)。');
+        say(() => tr('noPhotos', '写真がまだありません(写真はアプリの管理版から足します)。'));
     } else {
         const done = photos.filter((photo) => photo.embedded).length;
-        say('写真 ' + photos.length + ' 枚のうち ' + done + ' 枚は作ってあります。' + (canWrite ? '' : '(読むだけの権限なので作れません)'));
+        say(() => tr('summary', '写真 {total} 枚のうち {done} 枚は作ってあります。', { total: photos.length, done: done })
+            + (canWrite ? '' : tr('readOnly', '(読むだけの権限なので作れません)')));
     }
     render();
 }
@@ -135,10 +147,10 @@ async function run(onlyMissing) {
     render();
     let failed = 0;
     try {
-        say('探すしくみを読み込んでいます(初めてのときは約 19MB)…');
+        say(() => tr('loadingModel', '探すしくみを読み込んでいます(初めてのときは約 19MB)…'));
         const embedder = await loadEmbedder();
         for (let i = 0; i < targets.length; i++) {
-            say((i + 1) + ' / ' + targets.length + ' 枚目を作っています…');
+            say(() => tr('progress', '{n} / {total} 枚目を作っています…', { n: i + 1, total: targets.length }));
             try {
                 await embedPhoto(embedder, targets[i].sha256);
                 targets[i].embedded = true;
@@ -148,10 +160,12 @@ async function run(onlyMissing) {
             }
             render();
         }
-        say(failed === 0 ? targets.length + ' 枚の特徴を作りました。' : (targets.length - failed) + ' 枚作りました。' + failed + ' 枚は作れませんでした(コンソールに理由)。');
+        say(() => (failed === 0
+            ? tr('finished', '{n} 枚の特徴を作りました。', { n: targets.length })
+            : tr('partial', '{n} 枚作りました。{failed} 枚は作れませんでした(コンソールに理由)。', { n: targets.length - failed, failed: failed })));
     } catch (error) {
         console.warn(error);
-        say('探すしくみを読み込めませんでした。ページを再読み込みしてください。');
+        say(() => tr('modelFailed', '探すしくみを読み込めませんでした。ページを再読み込みしてください。'));
     } finally {
         busy = false;
         render();
@@ -160,4 +174,8 @@ async function run(onlyMissing) {
 
 missingBtn.addEventListener('click', () => run(true));
 allBtn.addEventListener('click', () => run(false));
-loadList().catch((error) => say(error.message || '一覧を読めませんでした。'));
+document.addEventListener(globalThis.KmI18n?.event ?? 'changed.km.lang', () => {
+    statusEl.textContent = status();
+    render();
+});
+loadList().catch((error) => say(() => error.message || tr('listFailed', '一覧を読めませんでした。')));

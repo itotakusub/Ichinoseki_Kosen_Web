@@ -178,7 +178,7 @@ if ($signedIn) {
                     $isTeacherNow = false;
                 }
                 if (!$isTeacherNow) {
-                    throw new KmLogtoAccountException('教職員の権限が今のサインインにありません。一度サインアウトしてから入り直してください。');
+                    throw new KmLogtoAccountException('教職員の権限が今のログインにありません。一度ログアウトしてから入り直してください。');
                 }
                 $nodeId = (string) ($_POST['node_id'] ?? '');
                 $fields = [];
@@ -215,7 +215,7 @@ if ($signedIn) {
             $token = $client->getAccessToken();
             if (!is_string($token) || $token === '') {
                 throw new KmLogtoAccountException(
-                    'サインインの有効期限が切れています。入り直してからお試しください。'
+                    'ログインの有効期限が切れています。入り直してからお試しください。'
                 );
             }
 
@@ -244,7 +244,7 @@ if ($signedIn) {
 
                 $subject = (string) $KM_USER['sub'];
                 if ($subject === '') {
-                    throw new KmLogtoAccountException('サインインの情報を読み取れませんでした。');
+                    throw new KmLogtoAccountException('ログインの情報を読み取れませんでした。');
                 }
 
                 /*
@@ -314,7 +314,13 @@ if ($signedIn) {
         }
     }
 
-    if (isset($_GET['saved'])) {
+    /*
+     * 成功の知らせは GET のときだけ(段 52。調査の F035)。フォームの送り先は今の URL なので、
+     * 「?saved=1」のまま次の変更が失敗すると、前の「変更しました」と失敗の文が並んでいた
+     */
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        $notice = null;
+    } elseif (isset($_GET['saved'])) {
         $notice = 'アカウントの情報を変更しました。';
     } elseif (isset($_GET['password'])) {
         $notice = 'パスワードを変更しました。';
@@ -510,7 +516,7 @@ if ($signedIn) {
                 <?php // POST + CSRF でだけ出られる(sign-out.php の説明) ?>
                 <form method="post" action="/sign-out.php" class="km-signout-form">
                     <?= km_csrf_field() ?>
-                    <button type="submit" class="km-doc-link">サインアウト</button>
+                    <button type="submit" class="km-doc-link">ログアウト</button>
                 </form>
             <?php endif; ?>
             <a href="/" class="km-doc-link">地図へ戻る</a>
@@ -533,14 +539,14 @@ if ($signedIn) {
             </div>
         <?php endif; ?>
         <?php if ($blockedReason === 'test'): ?>
-            <?php // 展示用: サインインの案内も出さない(上の注意だけ) ?>
+            <?php // 展示用: ログインの案内も出さない(上の注意だけ) ?>
         <?php elseif (!$signedIn): ?>
             <section class="km-doc-section">
-                <h2>サインインが必要です</h2>
+                <h2>ログインが必要です</h2>
                 <p>このページでは、ご自身の利用者名・表示名・パスワードを変更できます。</p>
                 <p>
                     <a href="/sign-in.php?mode=signIn&amp;return=<?= km_legal_e(rawurlencode('/account.php')) ?>"
-                       class="km-doc-link">サインインする</a>
+                       class="km-doc-link">ログインする</a>
                 </p>
             </section>
         <?php else: ?>
@@ -552,9 +558,8 @@ if ($signedIn) {
             <?php endforeach; ?>
             <?php if ($accountUnavailable): ?>
                 <div class="km-account-alert warn" role="alert">
-                    アカウント情報を読み込めませんでした。一度サインアウトして入り直すと解決することがあります。
-                    それでも直らない場合は、Logto Console の「Sign-in &amp; account」&gt;「Account center」で
-                    項目が有効になっているかを管理者にご確認ください(既定は Off です)。
+                    アカウント情報を読み込めませんでした。一度ログアウトして入り直すと解決することがあります。
+                    それでも直らないときは、<a href="/contact.php">お問い合わせ</a>からお知らせください。
                 </div>
             <?php endif; ?>
 
@@ -584,7 +589,7 @@ if ($signedIn) {
                             <label>利用者名</label>
                             <p class="km-account-hint">
                                 <code><?= km_legal_e((string) $account['username']) ?></code>
-                                —— サインインに使う識別子のため変更できません。
+                                —— ログインに使う識別子のため変更できません。
                             </p>
                         </div>
                     <?php endif; ?>
@@ -626,7 +631,7 @@ if ($signedIn) {
                         <label for="km-new-password">新しいパスワード</label>
                         <input type="password" id="km-new-password" name="new_password"
                                autocomplete="new-password" required>
-                        <p class="km-account-hint">長さと文字種の条件は Logto の設定によります。</p>
+                        <p class="km-account-hint"><?= km_legal_e(KM_LOGTO_PASSWORD_HINT) ?></p>
                     </div>
 
                     <button type="submit" class="primary-btn">パスワードを変更する</button>
@@ -644,13 +649,13 @@ if ($signedIn) {
                 <section class="km-doc-section">
                     <h2>教職員の権限</h2>
                     <?php if ($staffStatus === 'approved'): ?>
-                        <?php // 今のサインインに載っているか($staffActive。ID トークンの organization_roles)。承認の前から続くセッションには無い ?>
+                        <?php // 今のログインに載っているか($staffActive。ID トークンの organization_roles)。承認の前から続くセッションには無い ?>
                         <?php if ($staffActive): ?>
                             <p><strong>承認されています。</strong>教職員として地図の情報を見られます。</p>
                         <?php else: ?>
-                            <p><strong>承認されています。</strong>ただし、いまのサインインにはまだ反映されていません。</p>
+                            <p><strong>承認されています。</strong>ただし、いまのログインにはまだ反映されていません。</p>
                             <p class="km-account-hint">
-                                少し待ってからページを開き直すと反映されます。反映されないときは、一度サインアウトしてから入り直してください。
+                                少し待ってからページを開き直すと反映されます。反映されないときは、一度ログアウトしてから入り直してください。
                             </p>
                         <?php endif; ?>
                     <?php elseif ($staffStatus === 'pending'): ?>
@@ -747,7 +752,7 @@ if ($signedIn) {
                                 </label>
                                 <p class="km-account-hint">
                                     いま: <strong><?= $consentNow ? '表示しています' : ($consentAsked ? '申請中(管理者の承認待ち)' : '表示していません') ?></strong>。
-                                    表示するのは、サインインした本校の教職員(組織のメンバー)にだけです。一般の方には、教員室・研究室の地点そのものを出しません。
+                                    表示するのは、ログインした本校の教職員(組織のメンバー)にだけです。一般の方には、教員室・研究室の地点そのものを出しません。
                                     入れて送ると申請になり、管理者が承認すると表示されます。<strong>外して送ると、承認を待たずにすぐ表示をやめます。</strong>
                                     同じ地点に先生が複数いるときは、全員が許可したときだけ表示します。
                                 </p>

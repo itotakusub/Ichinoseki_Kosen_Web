@@ -33,7 +33,7 @@
         'さん(ログイン中)': '(logged in)',
         'アカウント設定': 'Account settings',
         'アカウント設定を開く': 'Open account settings',
-        '教職員の表示を出すには、サインインし直してください': 'Sign in again to see staff-only information',
+        '教職員の表示を出すには、ログインし直してください': 'Sign in again to see staff-only information',
         // ---- 下の操作の帯 ----
         '探す': 'Find',
         'メニュー': 'Menu',
@@ -337,7 +337,7 @@
         '短すぎる言葉・あいさつには答えられません': 'Very short words and greetings cannot be answered.',
         'この PC での操作(検索した語・選んだ場所など)を、改善のために記録しています。お名前などは記録しません。': 'What you do on this PC (search words, places you choose) is recorded to improve the map. Names are not recorded.',
         '左下の「検索」で行き先を探し、詳細の「目的地にする」と「ここから出発」で経路を引きます': 'Find a place with "Search" at the bottom left, then use "Set as destination" and "Start here" in its details.',
-        '部屋の点を押すと詳細が出ます。「ここを目的地にする」で経路も引けます': 'Tap a room\'s dot for details. "Set as destination" draws a route.',
+        '部屋の点を押すと詳細が出ます。「目的地にする」で経路も引けます': 'Tap a room\'s dot for details. "Set as destination" draws a route.',
         '左下の「探す」の「ジャンル」で、トイレや自販機などをまとめて探せます': 'Use "Find" → "Category" at the bottom left to find restrooms, vending machines and more.',
         '右の「外・1F〜5F」で階を切り替えます': 'Switch floors with "Outside, 1F–5F" on the right.',
         '地図はドラッグで動かし、ホイールか ＋/− で拡大・縮小します': 'Drag to move the map; zoom with the wheel or +/−.',
@@ -390,7 +390,7 @@
         '経路も消す': 'Delete routes too',
         'この端末から消す': 'Remove from this device',
         'この端末だけ': 'This device only',
-        'この端末の中だけに残ります(サインインすると端末どうしで揃えられます)。': 'Saved on this device only (sign in to sync across devices).',
+        'この端末の中だけに残ります(ログインすると端末どうしで揃えられます)。': 'Saved on this device only (sign in to sync across devices).',
         // ---- 表示調整 ----
         '既定に戻す': 'Reset to default',
         '文字': 'Text',
@@ -452,8 +452,8 @@
         'アンケートにご協力ください': 'Please take our survey',
         '教職員氏名': 'Staff names',
         '地図の表示': 'Map display',
-        '教員室・研究室と教職員氏名は、本校の教職員としてサインインしたときだけ表示します。': 'Staff rooms, labs and staff names are shown only to school staff who sign in.',
-        '教職員としてサインインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。': 'Signed in as staff. Staff rooms and labs are shown, with names where teachers allowed it.',
+        '教員室・研究室と教職員氏名は、本校の教職員としてログインしたときだけ表示します。': 'Staff rooms, labs and staff names are shown only to school staff who sign in.',
+        '教職員としてログインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。': 'Signed in as staff. Staff rooms and labs are shown, with names where teachers allowed it.',
         '地図・経路・見取り図を見るにはパスワードが必要です。': 'A password is needed to see the map.',
         '地図・経路・見取り図を見るにはパスワードを入力してください。': 'Enter the password to see the map.',
         'パスワードを入力してください。': 'Please enter the password.',
@@ -551,6 +551,8 @@
         '行きたい場所を検索して、経路を調べてみてください。': 'Search for where you want to go and get directions.',
         'スマホでもマップを見ることができます。QR を読むか、': 'You can also use the map on your phone. Scan the QR code or',
         'を開いてください。': 'open the link.',
+        'アカウントを削除しました。地図はログインしなくても使えます。': 'Your account has been deleted. You can still use the map without logging in.',
+        'パスワードが分からないときは、この地図を案内した人に聞いてください。': 'If you do not know the password, ask the person who told you about this map.',
         // ---- そのほか ----
         '閉じる': 'Close',
         'やめる': 'Cancel',
@@ -597,6 +599,8 @@
 
     // 組み立てた文の型。t は中の名前を訳す(辞書に無ければそのまま)
     const PATTERNS = [
+        // 「はじめに」のメールの文。送り主の番地が入る(index.php の $kmMailFrom。段 52、調査の F015)
+        [/^ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。 (\S+@\S+) を受信できるように設定しておくと確実です。$/, (m) => 'Login codes and replies to inquiries may be marked as spam. Allow mail from ' + m[1] + ' to be sure.'],
         // 近く(段 43。Main/nearby.js・entry.js)
         [/^直線で約 (\d+) m$/, (m) => 'about ' + m[1] + ' m in a straight line'],
         [/^ここの近く: (.+)$/, (m, t) => 'Near: ' + t(m[1])],

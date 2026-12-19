@@ -484,6 +484,16 @@ body {
     color: var(--secondary);
 }
 
+/* 「お問い合わせ」は指で押せる高さに(段 52) */
+.km-unlock-contact {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: 0.5em;
+    font-weight: 600;
+    color: var(--primary);
+}
+
 .km-unlock-field {
     display: flex;
     gap: 0.5rem;
@@ -4945,6 +4955,8 @@ body.km-pano-open { overflow: hidden; }
     box-shadow: 0 6px 20px rgba(15, 23, 42, 0.28);
 }
 .km-route-notice[hidden] { display: none; }
+/* アカウントを削除した知らせ(段 52)。「はじめに」(2500)と最初の画面の上に、上の端で出す */
+.km-account-deleted { top: 12px; bottom: auto; z-index: 2600; border-left-color: #16a34a; }
 .km-route-notice-body { flex: 1 1 auto; min-width: 0; }
 .km-route-notice-text { margin: 0; font-weight: 700; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .km-route-notice-close {

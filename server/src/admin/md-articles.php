@@ -232,7 +232,7 @@ try {
     $dbError = true;
 }
 $htmlOrigin = km_site_html_origin();
-$visibilityLabel = ['public' => 'URL を知っていれば誰でも', 'signed_in' => 'サインインした人だけ'];
+$visibilityLabel = ['public' => 'URL を知っていれば誰でも', 'signed_in' => 'ログインした人だけ'];
 $pageUrl = static fn (string $slug, string $path, ?string $entry): string => rtrim($htmlOrigin, '/') . km_md_ws_url($slug, $path, $entry);
 $entryChoices = array_values(array_filter(array_keys($rows), static fn (string $p): bool => km_md_is_md_path($p) && !km_md_is_en_path($p)));
 $notesByPage = array_filter(array_map(static fn (array $r): array => $r['kind'] === 'md' ? $r['notes'] : [], $rows));
@@ -286,7 +286,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </div>
                 </div>
                 <div class="card-body">
-                  <p class="mb-3">URL: <code><?= km_e($urlJa) ?></code><?= $editing['visibility'] === 'signed_in' ? '(サインインした人だけ。奥のページの URL をそのまま共有してもよい)' : '' ?></p>
+                  <p class="mb-3">URL: <code><?= km_e($urlJa) ?></code><?= $editing['visibility'] === 'signed_in' ? '(ログインした人だけ。奥のページの URL をそのまま共有してもよい)' : '' ?></p>
 
                   <h4 class="h6">入口(最初に出すページ)</h4>
                   <?php if ($entry === null): ?>

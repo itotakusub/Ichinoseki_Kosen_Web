@@ -86,6 +86,8 @@ function km_legal_page(string $title, array $sections, string $document = ''): v
     <header class="km-doc-header">
         <h1><?= km_legal_e($title) ?></h1>
         <nav class="km-doc-nav">
+            <?php // 見出しの帯はいつも上に残るので、長い本文の途中からでも目次へ戻れる ?>
+            <a href="#toc" class="km-doc-link">目次</a>
             <a href="/terms.php" class="km-doc-link">利用規約</a>
             <a href="/privacy.php" class="km-doc-link">プライバシーポリシー</a>
             <a href="/" class="km-doc-link">地図へ戻る</a>
@@ -113,14 +115,15 @@ function km_legal_page(string $title, array $sections, string $document = ''): v
         <p class="km-doc-updated">最終改定日: <?= km_legal_e($updated) ?></p>
 
         <?php // 本文。エスケープは km_legal_render_sections() の中で済ませてある ?>
-        <?= km_legal_render_sections($sections) ?>
+        <?= km_legal_toc(['s-' => $sections, 'x-' => $extraSections]) ?>
+        <?= km_legal_render_sections($sections, 's-') ?>
         <?php
         /*
          * 管理画面から足した章。**同じ描画を通す** ——
          * 別の描き方をすると、`**強調**` の効き方や見出しの出方が本文とずれる。
          */
         ?>
-        <?= km_legal_render_sections($extraSections) ?>
+        <?= km_legal_render_sections($extraSections, 'x-') ?>
     </main>
 
     <footer class="km-doc-footer">

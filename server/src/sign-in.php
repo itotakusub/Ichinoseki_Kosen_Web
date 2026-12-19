@@ -18,9 +18,9 @@ try {
     echo <<<'HTML'
         <!doctype html>
         <html lang="ja">
-        <head><meta charset="UTF-8"><title>サインインを利用できません</title></head>
+        <head><meta charset="UTF-8"><title>ログインを利用できません</title></head>
         <body>
-          <h1>サインインを利用できません</h1>
+          <h1>ログインを利用できません</h1>
           <p>認証(Logto)の設定が未完了です。管理者は .env の LOGTO_APP_ID と LOGTO_APP_SECRET を確認してください。</p>
         </body>
         </html>

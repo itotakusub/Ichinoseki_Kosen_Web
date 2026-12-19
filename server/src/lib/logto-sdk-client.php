@@ -27,7 +27,7 @@ final class KmLogtoClient extends LogtoClient
     {
         $parts = explode('.', (string) $jwt);
         if (count($parts) !== 3 || $parts[1] === '') {
-            throw new UnexpectedValueException("{$what} がありません(サインインし直すと直ります)。");
+            throw new UnexpectedValueException("{$what} がありません(ログインし直すと直ります)。");
         }
         $b64 = strtr($parts[1], '-_', '+/');
         $b64 .= str_repeat('=', (4 - strlen($b64) % 4) % 4);

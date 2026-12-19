@@ -391,7 +391,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <label class="form-check-label" for="km-schedule-audience-<?= km_e($audienceKey) ?>" data-i18n="page.schedule.audience.<?= km_e($audienceKey) ?>"><?= km_e($audienceLabel) ?></label>
                             </div>
                           <?php endforeach; ?>
-                          <div class="form-text" data-i18n="page.schedule.audienceHint">スタッフだけ: 教職員の組織のアカウントでサインインした人の地図にだけ出ます(係の集合・搬入など)。出さない: 管理画面にだけ残ります。</div>
+                          <div class="form-text" data-i18n="page.schedule.audienceHint">スタッフだけ: 教職員の組織のアカウントでログインした人の地図にだけ出ます(係の集合・搬入など)。出さない: 管理画面にだけ残ります。</div>
                         </fieldset>
                         <button type="submit" class="btn btn-primary" data-i18n="page.schedule.<?= $editing !== null ? 'submitEdit' : 'submitAdd' ?>"><?= $editing !== null ? '直す' : '足す' ?></button>
                         <?php if ($editing !== null): ?>

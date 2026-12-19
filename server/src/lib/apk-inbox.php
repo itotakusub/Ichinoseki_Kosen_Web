@@ -296,7 +296,7 @@ function km_apk_inbox_mail_text(int $id, string $link, string $status, ?string $
             'subject' => '[KosenMap] 新しいアプリを公開しました(' . $version . ')',
             'body' => "GitHub の受け箱に届いたアプリが検めにすべて通ったので、自動で公開しました(#{$id})。\n\n{$detail}\n\n"
                 . "アプリは次に版を確かめたときに知らせます(押す操作は要りません)。\n"
-                . '覚えのない版・問題のある版なら、' . KM_APK_INBOX_KEEP_DAYS . " 日以内に次を開いて「前の版に戻す」を押してください(管理画面のサインインが要ります):\n{$link}\n",
+                . '覚えのない版・問題のある版なら、' . KM_APK_INBOX_KEEP_DAYS . " 日以内に次を開いて「前の版に戻す」を押してください(管理画面のログインが要ります):\n{$link}\n",
         ];
     }
     if ($status === 'waiting') {
@@ -304,7 +304,7 @@ function km_apk_inbox_mail_text(int $id, string $link, string $status, ?string $
         return [
             'subject' => '[KosenMap] 新しいアプリが届きました(' . $version . ')',
             'body' => "GitHub の受け箱に新しいアプリが届きました(#{$id})。\n\n{$detail}\n\n{$reason}"
-                . "公開するには、次を開いて「公開する」を押してください(管理画面のサインインが要ります。開いただけでは公開しません):\n{$link}\n\n"
+                . "公開するには、次を開いて「公開する」を押してください(管理画面のログインが要ります。開いただけでは公開しません):\n{$link}\n\n"
                 . '公開しないときは同じ画面で「取り消す」。' . KM_APK_INBOX_KEEP_DAYS . " 日たつと受け箱から消えます。\n"
                 . "覚えのない届けなら、公開せずに取り消してください。\n",
         ];

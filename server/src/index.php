@@ -419,7 +419,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <?php /* 描いたときのサインインの状態(2026-10-25)。戻るボタンでメモリから戻ったとき、Main/back-refresh.js が api/session-state.php と比べる */ ?>
+    <?php /* 描いたときのログインの状態(2026-10-25)。戻るボタンでメモリから戻ったとき、Main/back-refresh.js が api/session-state.php と比べる */ ?>
     <meta name="km-logged-in" content="<?= $loggedIn ? '1' : '0' ?>">
     <?php if ($kmFocusRoom !== null): ?>
         <?php /* QR の部屋(上の $kmFocusRoom。32 字の 16 進だけ)。Main/app.js の focusRoomFromUrl が読む */ ?>
@@ -587,8 +587,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                         <?php if ($loggedIn): ?>
                             <span class="user-chip"><?= km_icon('person') ?> <?= km_home_e($displayName) ?> さん</span>
                             <?php if ($teacherNeedsSignIn): ?>
-                                <?php // サインインの期限が切れ、取り直せなかった教職員(W-50)。黙って氏名を消さず、理由を出す ?>
-                                <span class="user-chip" role="status">教職員の表示を出すには、サインインし直してください</span>
+                                <?php // ログインの期限が切れ、取り直せなかった教職員(W-50)。黙って氏名を消さず、理由を出す ?>
+                                <span class="user-chip" role="status">教職員の表示を出すには、ログインし直してください</span>
                             <?php endif; ?>
                             <?php if ($kmTestMode === null): ?>
                                 <?php
@@ -1018,6 +1018,13 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     $kmMailFrom = is_string($kmMailFrom) && str_contains($kmMailFrom, '@') ? $kmMailFrom : null;
     ?>
     <?php /* data-tutorial="off": チュートリアルを止めているとき、閉じたら広告を出す(Main/welcome.js → kmShowAd。広告はチュートリアルの終わりから出していた) */ ?>
+    <?php if (isset($_GET['account_deleted']) && !$loggedIn): ?>
+        <?php /* account.php でアカウントを消したあとの戻り先(段 52。調査の F037)。「はじめに」の上に出し、閉じるのは Main/welcome.js */ ?>
+        <div id="km-account-deleted" class="km-route-notice km-account-deleted" role="status">
+            <div class="km-route-notice-body"><p class="km-route-notice-text">アカウントを削除しました。地図はログインしなくても使えます。</p></div>
+            <button type="button" class="km-route-notice-close" aria-label="閉じる">×</button>
+        </div>
+    <?php endif; ?>
     <div id="km-welcome" class="km-welcome" data-version="<?= km_home_e($kmWelcomeVersion) ?>" data-notices="<?= km_home_e(implode(',', array_column($kmNotices, 'id'))) ?>"<?= $kmSwitches['tutorial'] ? '' : ' data-tutorial="off"' ?> hidden>
         <div class="km-welcome-card" role="dialog" aria-modal="true" aria-labelledby="km-welcome-title">
             <?php foreach ($kmNotices as $kmNotice): ?>
@@ -1263,7 +1270,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <?php endif; ?>
     <?php /* 全画面のボタンと、全画面・横画面で上の帯を隠す(2026-10-30、振り返りのフェーズ 2)。**app.js の後に**読む(地図の右下にボタンを置く) */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/top-bar.js')) ?>"></script>
-    <?php /* 戻るボタンでメモリから戻った画面のサインインの状態が古ければ読み直す(2026-10-25、利用者「戻るボタンでログインが切れる」) */ ?>
+    <?php /* 戻るボタンでメモリから戻った画面のログインの状態が古ければ読み直す(2026-10-25、利用者「戻るボタンでログインが切れる」) */ ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/back-refresh.js')) ?>"></script>
     <?php /* 企画のスケジュールの一覧(2026-10-23。lib/event-schedule.php)。一般に出す行があるときだけ「予定」を出す */ ?>
     <?php /* 屋台のメニューと混み具合(2026-10-30。lib/stalls.php)。屋台があるときだけ 30 秒ごとに読み直す */ ?>

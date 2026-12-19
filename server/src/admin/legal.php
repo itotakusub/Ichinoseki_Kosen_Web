@@ -147,7 +147,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div>
-                <span data-i18n="page.legal.notice">
+                <span data-i18n-html="page.legal.notice">
                   ここで足せるのは<strong>章</strong>です。本文はコード
                   (<code>src/lib/legal.php</code>)にあり、検査が「実装と食い違っていないか」を
                   見ているので、この画面からは変えられません。足した章は本文の<strong>後ろ</strong>に並びます。

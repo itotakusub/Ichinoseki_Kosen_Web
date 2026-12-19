@@ -676,7 +676,7 @@
       sample(lastData);
       render();
     } catch (error) {
-      setText('status', tr('page.taskmgr.failed', '読み込めませんでした({msg})。サインインが切れたか、許可していない場所から開いています。', { msg: error.message }));
+      setText('status', tr('page.taskmgr.failed', '読み込めませんでした({msg})。ログインが切れたか、許可していない場所から開いています。', { msg: error.message }));
     }
   };
 

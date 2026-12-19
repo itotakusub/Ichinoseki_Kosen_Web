@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-19 11:11)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-19 19:03)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 761(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 764(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -125,6 +125,11 @@
 - `04-設定の案.csv`
 - `05-名前の直し案(再検証 #15).csv`
 - `06-英語の名前の直し案(再検証 #24・#25。読み・別名の取り込み用).csv`
+
+## docs/stage52/
+
+- `english-names.csv`
+- `README.md` — 段 52: 管理画面と Logto Console で直す所(2026-12-19)
 
 ## editor-src/
 
@@ -422,6 +427,7 @@
 - `html-view.php` — HTML 展開サイトの**見せる側**(https://html.<本体>/)の入口 1 本(2026-11-05。仕組みは lib/html-host.php)。
 - `html.php` — HTML 展開サイトの**道具のページ**(誰でも使える公開ページ。2026-11-05、利用者の指示。仕組みは lib/html-host.php)。
 - `index.php` — KosenMap のホームページ(誰でも見られる公開マップ)。
+- `logo-sign-in.svg` — ログイン画面(Logto)に出すサイトの名前(段 52)。
 - `logto_config.example.php` — Copy outside version control as logto_config.local.php, or configure the equivalent environment variables on the PHP server.
 - `logto_config.php` — (秘密の入りうるファイル。中は読まない)
 - `logto_guard.php` — 運営スタッフ区分。

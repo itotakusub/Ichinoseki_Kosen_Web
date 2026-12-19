@@ -58,10 +58,10 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="robots" content="noindex,nofollow">
-    <title>サインインを完了できませんでした</title>
+    <title>ログインを完了できませんでした</title>
 </head>
 <body>
-    <h1>サインインを完了できませんでした</h1>
+    <h1>ログインを完了できませんでした</h1>
     <p>お手数ですが、もう一度お試しください。</p>
     <p><a href="/">トップへ戻る</a></p>
     <p><small>参照番号: {$id}</small></p>

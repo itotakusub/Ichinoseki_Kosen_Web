@@ -411,7 +411,7 @@
       return '一般';
     }
     const [kind, id] = v.split(':');
-    const names = { guest: 'お試し', user: 'サインイン', app: 'アプリ' };
+    const names = { guest: 'お試し', user: 'ログイン', app: 'アプリ' };
     return `${names[kind] || kind}${id ? ` #${id}` : ''}`;
   };
   const shortUa = (ua) => {
@@ -916,7 +916,7 @@
       render();
       runGeoQueue();
     } catch (error) {
-      setText('status', `読み込めませんでした(${error.message})。サインインが切れた可能性があります。`);
+      setText('status', `読み込めませんでした(${error.message})。ログインが切れた可能性があります。`);
     }
   };
 

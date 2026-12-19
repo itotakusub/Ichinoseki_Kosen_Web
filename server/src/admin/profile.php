@@ -35,7 +35,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
         $token = $client->getAccessToken();
         if (!is_string($token) || $token === '') {
             throw new KmLogtoAccountException(
-                'サインインの有効期限が切れています。入り直してからお試しください。'
+                'ログインの有効期限が切れています。入り直してからお試しください。'
             );
         }
 
@@ -265,7 +265,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                        */
                       ?>
                       <div class="alert alert-warning" role="alert" data-i18n="page.profile.accountUnavailable">
-                        Logto のアカウント情報を読み込めませんでした。サインインし直しが必要か、
+                        Logto のアカウント情報を読み込めませんでした。ログインし直しが必要か、
                         Logto Console の「Sign-in &amp; account」&gt;「Account center」で項目が
                         有効になっていない可能性があります(既定は Off です)。
                       </div>
@@ -318,7 +318,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             readonly
                           />
                           <div class="form-text" data-i18n="page.profile.accountUsernameLocked">
-                            サインインに使う識別子のため変更できません。
+                            ログインに使う識別子のため変更できません。
                           </div>
                         <?php endif; ?>
                       </div>
@@ -387,7 +387,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           required
                         />
                         <div class="form-text" data-i18n="page.profile.passwordNewHint">
-                          長さと文字種の条件は Logto の設定によります。
+                          <?= km_e(KM_LOGTO_PASSWORD_HINT) ?>
                         </div>
                       </div>
                       <button type="submit" class="btn btn-outline-primary" data-i18n="page.profile.passwordSave">

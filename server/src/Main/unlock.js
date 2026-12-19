@@ -43,6 +43,17 @@
             container.appendChild(description);
         }
 
+        // パスワードを知らない人の次の手(2026-12-19、段 52。調査の F018: だれに聞けばよいかが無かった)
+        const help = document.createElement('p');
+        help.className = 'km-unlock-description';
+        const helpText = document.createElement('span');
+        helpText.textContent = 'パスワードが分からないときは、この地図を案内した人に聞いてください。';
+        const helpLink = document.createElement('a');
+        helpLink.className = 'km-unlock-contact';
+        helpLink.href = '/contact.php';
+        helpLink.textContent = 'お問い合わせ';
+        help.append(helpText, helpLink);
+
         const field = document.createElement('div');
         field.className = 'km-unlock-field';
 
@@ -68,6 +79,7 @@
         const message = document.createElement('p');
         message.className = 'km-unlock-message';
         container.appendChild(message);
+        container.appendChild(help);
 
         let sending = false;
 

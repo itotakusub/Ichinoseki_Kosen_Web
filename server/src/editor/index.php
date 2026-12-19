@@ -104,7 +104,7 @@ if ($entry === null) {
         <h1 class="wce-title">Web Code Editor</h1>
         <button type="button" class="wce-project-btn" id="wce-project" aria-haspopup="dialog">…</button>
         <span class="wce-save" id="wce-save" role="status" aria-live="polite" data-state="saved" data-i18n="save.saved">保存済み</span>
-        <a class="wce-sync wce-sync-signin" id="wce-signin" href="/sign-in.php?mode=signIn&amp;return=/editor/" data-i18n="sync.signIn" data-i18n-title="sync.signInTitle" title="サインインすると、サーバーにも保存できます" hidden>サインイン</a>
+        <a class="wce-sync wce-sync-signin" id="wce-signin" href="/sign-in.php?mode=signIn&amp;return=/editor/" data-i18n="sync.signIn" data-i18n-title="sync.signInTitle" title="ログインすると、サーバーにも保存できます" hidden>ログイン</a>
         <button type="button" class="wce-sync" id="wce-sync" role="status" aria-live="polite" data-state="idle" hidden></button>
         <div class="wce-actions">
             <button type="button" class="wce-btn wce-btn-primary" id="wce-run" data-i18n="action.run">実行</button>

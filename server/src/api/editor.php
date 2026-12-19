@@ -82,7 +82,7 @@ if ($owner === null) {
     if ($action === 'state') {
         respond(['success' => true, 'signedIn' => false, 'canSave' => false]);
     }
-    respond(['success' => false, 'signedIn' => false, 'message' => 'サインインすると、サーバーにも保存できます。'], 401);
+    respond(['success' => false, 'signedIn' => false, 'message' => 'ログインすると、サーバーにも保存できます。'], 401);
 }
 
 try {

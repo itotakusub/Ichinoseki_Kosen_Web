@@ -756,7 +756,7 @@
             setStatus('足しました: ' + result.name + '(' + files.length + ' 個)');
             return;
         }
-        if (!state.server.canSave) throw fail('サインインすると、サーバーのものに足せます。');
+        if (!state.server.canSave) throw fail('ログインすると、サーバーのものに足せます。');
         const result = await toServer(files, '', '', current.id, true);
         setStatus('足して、新しい版として保存しました: ' + result.site.name + '(版 ' + result.version + ')' + (result.removed.length ? '。古い版(' + result.removed.join('・') + ')を消しました。' : '。'));
     }
@@ -968,7 +968,7 @@
 
         const note = document.createElement('p');
         note.className = 'km-html-note';
-        note.textContent = 'リンクを知っている人は、サインインしなくても開けます(いつも新しい版。開く前に注意の画面が出ます)。'
+        note.textContent = 'リンクを知っている人は、ログインしなくても開けます(いつも新しい版。開く前に注意の画面が出ます)。'
             + 'パスワードを付けると、パスワードも知っている人だけになります。止めたリンクは二度と使えません。';
         details.appendChild(note);
 

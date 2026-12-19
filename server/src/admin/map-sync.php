@@ -247,7 +247,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
             <div class="card mb-4">
               <div class="card-body">
-                <p class="mb-0" data-i18n="page.mapSync.lead">
+                <p class="mb-0" data-i18n-html="page.mapSync.lead">
                   管理アプリで書き出した地図を読み込み、この Website の地点と経路へ反映します。
                   <strong>上げた地図に無いものは、既定では消しません。</strong>
                   Website 側で足した地点が、取り込みのたびに消えないようにするためです。

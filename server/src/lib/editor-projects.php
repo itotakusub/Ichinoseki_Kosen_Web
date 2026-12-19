@@ -387,7 +387,7 @@ function km_editor_save(PDO $pdo, string $ownerSub, string $publicId, int $baseR
 {
     km_editor_ensure_tables($pdo);
     if ($ownerSub === '') {
-        throw new InvalidArgumentException('サインインしてください。');
+        throw new InvalidArgumentException('ログインしてください。');
     }
     $name = mb_substr(km_html_clean_name($name, 'Project'), 0, KM_EDITOR_NAME_MAX);
     $entry = km_editor_clean_entry($entry, $files);

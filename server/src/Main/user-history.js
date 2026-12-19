@@ -342,7 +342,7 @@
         }
         panel.appendChild(el('p', 'km-history-note', signedIn
             ? (routeChoice() === 'local' ? 'アカウントで揃えています(経路はこの端末だけ)。' : 'アカウントで同じアカウントの端末と揃えています。')
-            : 'この端末の中だけに残ります(サインインすると端末どうしで揃えられます)。'));
+            : 'この端末の中だけに残ります(ログインすると端末どうしで揃えられます)。'));
         // 開いたときに前回の経路を聞くか(2026-11-22、利用者の指示「設定で ON/OFF。既定は OFF」)。この端末だけ
         const resume = el('label', 'km-history-resume');
         const resumeBox = document.createElement('input');

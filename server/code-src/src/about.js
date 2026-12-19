@@ -45,7 +45,7 @@ export function aboutMarkdown(lang) {
         + 'using monaco-vscode-api. **It is not a Microsoft product.**',
     '',
     ja
-      ? '- プロジェクトはこの端末のブラウザに保存します。サインインしていれば、サーバーにも保存します(利用規約 第8条の3)。\n'
+      ? '- プロジェクトはこの端末のブラウザに保存します。ログインしていれば、サーバーにも保存します(利用規約 第8条の3)。\n'
         + '- 拡張機能は、運営者が選んで同梱したものだけが、このブラウザの中で動きます。拡張機能を追加することはできません。'
       : '- Projects are saved in this browser. When you are signed in, they are also saved on the server (Terms, Article 8-3).\n'
         + '- Only the extensions bundled by the operator run, inside this browser. You cannot add extensions.',

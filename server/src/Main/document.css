@@ -178,6 +178,54 @@ a.km-doc-button {
     margin-bottom: 1rem;
 }
 
+/* 目次(段 52。lib/legal.php の km_legal_toc)。1 行の高さは指で押せる 44px。広い画面では 2 列 */
+.km-doc-toc {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.35rem;
+    margin-bottom: 1.5rem;
+}
+
+.km-doc-toc h2 {
+    font-size: var(--text-body);
+    font-weight: 700;
+    margin: 0 0 0.25rem;
+}
+
+.km-doc-toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    columns: 2 18rem;
+    column-gap: 1.5rem;
+}
+
+.km-doc-toc li {
+    break-inside: avoid;
+}
+
+.km-doc-toc a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--primary);
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+/* 見出しの帯が上に貼り付いているので、飛んだ先の頭がその下に隠れないようにする */
+.km-doc-toc[id],
+.km-doc-section[id] {
+    scroll-margin-top: 5.5rem;
+}
+
+@media (max-width: 768px) {
+    .km-doc-toc[id],
+    .km-doc-section[id] {
+        scroll-margin-top: 11rem;
+    }
+}
+
 .km-doc-section h2 {
     font-size: var(--text-title);
     font-weight: 700;

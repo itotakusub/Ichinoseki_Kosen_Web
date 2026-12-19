@@ -180,7 +180,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div data-i18n="page.relay.notice">
-                許可した人は、地図のサイトでサインインしたまま /relay.php を開くと中継(acsess)に入れます。
+                許可した人は、地図のサイトでログインしたまま /relay.php を開くと中継(acsess)に入れます。
                 「どこからでも」が無い人は、下に登録した IP からだけ入れます。外した人は、長くても 30 分で使えなくなります。
                 中継の記録に残るのは、利用者とドメインだけです。
               </div>

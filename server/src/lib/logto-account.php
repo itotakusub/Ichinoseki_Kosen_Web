@@ -88,6 +88,12 @@ const KM_LOGTO_ACCOUNT_EDITABLE = [
     'name',
 ];
 
+/**
+ * 新しいパスワードの決まり(入力欄の下と、断られたときに出す)。**Logto Console の設定と揃えること**
+ * (Security > Password policy。2026-12-19 に本番の設定を読んで書いた: 12 文字以上・漏れたことのある物・繰り返しや連番・利用者の情報は不可。文字の種類は問わない)
+ */
+const KM_LOGTO_PASSWORD_HINT = '12 文字以上にしてください。よくあるパスワード、「aaaa」「1234」のような繰り返しや連番、名前やメールアドレスを含むものは使えません。';
+
 /** その項目を利用者が変えられるか。 */
 function km_logto_account_field_editable(string $field): bool
 {
@@ -228,26 +234,44 @@ function km_logto_account_call(
  *
  * **Logto 自身の文言を必ず添える。** こちらの見立てが外れていても、
  * 添えてある一文から本当の理由に辿り着ける。
+ *
+ * ## 読む人で文を分ける(2026-12-19、段 52。調査の F036)
+ *
+ * 公開の account.php を開くのは一般の人で、「Logto Console で Edit にしてください」と言われても直せない。
+ * 管理画面(KM_ADMIN を定義している)からのときだけ、設定の直し方を出す。
+ *
+ * @param bool|null $forAdmin null なら、管理画面から呼ばれたかで決める
  */
-function km_logto_account_explain(int $status, mixed $json): string
+function km_logto_account_explain(int $status, mixed $json, ?bool $forAdmin = null): string
 {
+    $forAdmin ??= defined('KM_ADMIN');
     $code = is_array($json) ? (string) ($json['code'] ?? '') : '';
     $message = is_array($json) ? trim((string) ($json['message'] ?? '')) : '';
 
+    /*
+     * 新しいパスワードが決まりに合わない。Logto が返すのは `password.rejected`(以前は password_rejected だけを探していて、
+     * 下の「Edit にしてください」に落ちていた)。理由がはっきりしているので、英語の文言は添えない
+     */
+    if (preg_match('/password[._]rejected/', $code) === 1) {
+        return 'このパスワードは使えません。' . KM_LOGTO_PASSWORD_HINT;
+    }
+
     $hint = match (true) {
-        $status === 401 => 'サインインの有効期限が切れています。入り直してからお試しください。',
+        $status === 401 => 'ログインの有効期限が切れています。入り直してからお試しください。',
         /*
          * profile スコープを足す前からのセッションは古いトークンを持っており、
          * Account API に断られる。「権限がありません」とだけ出すと、
          * 直す手立てが無いように読める。
          */
         $status === 403 => 'この操作に必要な許可がトークンにありません。'
-            . '一度サインアウトして入り直すと解決します。',
+            . '一度ログアウトして入り直すと解決します。',
+        // ここから下の 2 つは設定の話。一般の人には、直せる所と知らせる先だけを言う
+        !$forAdmin && in_array($status, [400, 404, 422], true) && $code !== 'user.username_already_in_use' =>
+            '変更できませんでした。入力した内容を確かめて、もう一度お試しください。'
+                . '直らないときは、お問い合わせフォームからお知らせください。',
         $status === 404 => 'Logto の Account API が有効になっていません。'
             . 'Logto Console の「Sign-in & account」>「Account center」で有効にしてください。',
         $code === 'user.username_already_in_use' => 'その利用者名は既に使われています。',
-        $code !== '' && str_contains($code, 'password_rejected') =>
-            'パスワードが条件を満たしていません。Logto の設定で決められた長さと種類を確認してください。',
         /*
          * **これが実際に踏んだもの。**
          *

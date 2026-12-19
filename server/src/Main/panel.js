@@ -117,11 +117,11 @@ document.addEventListener('DOMContentLoaded', () => {
          * 氏名とメモは先生が許可した地点だけ(lib/node-visibility.php)。入力欄は出さない。
          */
         if (meta.namesUnlocked) {
-            showStatus('教職員氏名', '教職員としてサインインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。', 'check_circle');
+            showStatus('教職員氏名', '教職員としてログインしています。教員室・研究室を表示し、先生が許可した地点では氏名とメモも表示します。', 'check_circle');
             return;
         }
 
-        showStatus('教職員氏名', '教員室・研究室と教職員氏名は、本校の教職員としてサインインしたときだけ表示します。');
+        showStatus('教職員氏名', '教員室・研究室と教職員氏名は、本校の教職員としてログインしたときだけ表示します。');
     }
 
     /**

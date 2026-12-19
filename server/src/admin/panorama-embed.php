@@ -19,12 +19,14 @@ km_csp_send('admin-camera');
 
 $KM_PAGE = [
     'nav' => 'mapSettings',
+    'titleKey' => 'page.panoramaEmbed.title',
     'title' => 'ストリートビューの特徴 | KosenMap 管理',
+    'h1Key' => 'page.panoramaEmbed.h1',
     'h1' => 'ストリートビューの特徴',
     'crumbs' => [
         ['key' => 'side.groupMap', 'text' => '地図'],
         ['key' => 'page.mapSettings.h1', 'text' => '地図の公開設定'],
-        ['key' => '', 'text' => 'ストリートビューの特徴'],
+        ['key' => 'page.panoramaEmbed.h1', 'text' => 'ストリートビューの特徴'],
     ],
 ];
 
@@ -40,29 +42,29 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="col-12 col-xl-8">
                 <div class="card mb-4" id="km-pe">
                   <div class="card-header">
-                    <h3 class="card-title">カメラの景色で今いる場所(Beta)に使う特徴</h3>
+                    <h3 class="card-title" data-i18n="page.panoramaEmbed.card">カメラの景色で今いる場所(Beta)に使う特徴</h3>
                   </div>
                   <div class="card-body">
-                    <p class="mb-2">
+                    <p class="mb-2" data-i18n-html="page.panoramaEmbed.lead">
                       来場者の Beta「カメラの景色で今いる場所を探す」は、カメラの 1 コマと、ストリートビューの写真を 8 方向に切った画像の
                       <strong>特徴</strong>を比べます。特徴はこのページを開いたブラウザが作ります(写真 1 枚に数秒。初めてのときは約 19MB を読みます)。
                     </p>
-                    <p class="mb-3 text-body-secondary fs-7">
+                    <p class="mb-3 text-body-secondary fs-7" data-i18n="page.panoramaEmbed.hint">
                       写真を足したら「まだの分を作る」を押してください。来場者に出すのは、地図に出している地点の写真の分だけです。
                       カメラの映像はサーバーへ送りません(比べるのは来場者の端末の中)。
                     </p>
                     <div class="d-flex flex-wrap gap-2 mb-3">
-                      <button type="button" class="btn btn-primary" id="km-pe-missing" disabled>まだの分を作る</button>
-                      <button type="button" class="btn btn-outline-secondary" id="km-pe-all" disabled>全部作り直す</button>
+                      <button type="button" class="btn btn-primary" id="km-pe-missing" data-i18n="page.panoramaEmbed.missing" disabled>まだの分を作る</button>
+                      <button type="button" class="btn btn-outline-secondary" id="km-pe-all" data-i18n="page.panoramaEmbed.all" disabled>全部作り直す</button>
                     </div>
                     <p class="mb-3 fw-semibold" id="km-pe-status" role="status" aria-live="polite">読み込んでいます…</p>
                     <div class="table-responsive">
                       <table class="table table-sm align-middle mb-0">
                         <thead>
                           <tr>
-                            <th scope="col">写真</th>
-                            <th scope="col">地点</th>
-                            <th scope="col">特徴</th>
+                            <th scope="col" data-i18n="page.panoramaEmbed.colPhoto">写真</th>
+                            <th scope="col" data-i18n="page.panoramaEmbed.colNode">地点</th>
+                            <th scope="col" data-i18n="page.panoramaEmbed.colState">特徴</th>
                           </tr>
                         </thead>
                         <tbody id="km-pe-rows"></tbody>
