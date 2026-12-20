@@ -10,12 +10,12 @@
     "test": "node ../src/scripts/js/editor.test.js"
   },
   "devDependencies": {
-    "vite": "8.3.5"
+    "vite": "8.3.8"
   },
   "dependencies": {
     "monaco-editor": "0.57.0"
   },
   "overrides": {
-    "dompurify": "3.4.17"
+    "dompurify": "3.5.1"
   }
 }

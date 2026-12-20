@@ -3,7 +3,7 @@
 # **土台は web と同じ digest にそろえる。** PHP の修正版が出たときに 2 か所を同じ値へ上げる
 # (scripts/update-containers.ps1 と check-updates.sh はどちらの Dockerfile も読む)。
 # タグ(8.4-apache)は check-updates.sh が「8.4 の修正版が出たか」を読むために残す。
-FROM php:8.4-apache@sha256:db8dc42d99cf6e968d1c0279d5d06f3aa505841e0b20eca41ef91965d90dc60c
+FROM php:8.4-apache@sha256:5c37701d2452fe28f55eb1587a973642fa087044266ea2a39d3ac29fe44fcc1d
 
 # 使う拡張は pdo_mysql だけ(mbstring は土台に入っている)。web と違い mysqli・GD・rewrite・status は入れない
 RUN docker-php-ext-install pdo_mysql \

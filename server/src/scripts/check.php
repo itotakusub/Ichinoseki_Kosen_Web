@@ -17403,6 +17403,15 @@ function km_check_editor(): void
     $pkg = json_decode($read($root . '/editor-src/package.json'), true);
     check_bool('部品の版は固定(^ や ~ を使わない)', is_array($pkg) && array_filter(array_merge($pkg['dependencies'] ?? [], $pkg['devDependencies'] ?? []), static fn ($v) => !preg_match('/^\d+\.\d+\.\d+$/', (string) $v)) === []);
     check_bool('package-lock.json がある', is_file($root . '/editor-src/package-lock.json'));
+    // Monaco は DOMPurify を自分の中に抱えていて、overrides も npm audit も効かない。配る JS の中の版を見る(2026-12-20)
+    $purify = [];
+    foreach (glob($root . '/src/editor/assets/*.js') ?: [] as $f) {
+        $js = (string) file_get_contents($f);
+        if (str_contains($js, 'ALLOWED_URI_REGEXP') && preg_match_all('/\.version\s*=\s*["\'`](\d+\.\d+\.\d+)["\'`]/', $js, $m)) {
+            $purify = array_merge($purify, $m[1]);
+        }
+    }
+    check('配る JS の中の DOMPurify は package.json で決めた版だけ(Monaco の抱えた古い写しを差し替える)', $purify, [$pkg['overrides']['dompurify'] ?? '(なし)']);
     $nginx = $read($root . '/nginx/default.conf.template');
     check_bool('nginx: 静的の長いキャッシュに ttf(Monaco の codicon)', str_contains($nginx, 'location ~* \.(svg|css|js|png|woff2?|ttf)$ {'));
     check_bool('nginx: /editor は https の /editor/ へ(Apache に任せると http:// へ転送する)', str_contains($nginx, "location = /editor {\n        return 308 \${KM_APP_URL}/editor/\$is_args\$args;"));
@@ -17605,7 +17614,7 @@ function km_check_code(): void
     $editorVite = $read($root . '/editor-src/vite.config.js');
     check_bool('11-14: JS の型の定義の MDN の説明は /code/ と /editor/ の組み立てで同じ関数で外す・@deprecated は残す・外せなければ止める', str_contains($viteConfig, "import { stripMdnDocs } from '../editor-src/build/strip-mdn-docs.js';")
         && str_contains($viteConfig, "this.error('km-patched-resources: MDN の説明を持つ型の定義が見つからない(部品の版が変わった?)');")
-        && str_contains($editorVite, "import { monacoLibModule } from './build/strip-mdn-docs.js';") && str_contains($editorVite, 'plugins: [stripMdnDocsPlugin()],')
+        && str_contains($editorVite, "import { monacoLibModule } from './build/strip-mdn-docs.js';") && str_contains($editorVite, 'plugins: [stripMdnDocsPlugin(), swapDompurifyPlugin()],')
         && str_contains($editorVite, 'plugins: () => [stripMdnDocsPlugin()],') && str_contains($editorVite, 'if (result.removed === 0 || result.left !== 0) {')
         && str_contains($read($root . '/editor-src/build/strip-mdn-docs.js'), 'return deprecated ? `${indent}/** ${deprecated.replace(/\*\//g, \'\')} */\n` : \'\';'));
     check_bool('11-14: /code/ の書き換えは組み立ての前(写しは毎回作り直す・指す所が無ければ止める)・出来上がったあとで名前を替えない', str_contains($viteConfig, 'rmSync(PATCHED_DIR, { recursive: true, force: true });')

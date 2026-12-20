@@ -1,13 +1,13 @@
 {
-  "_lspLanguageFeatures-F28XGgbV.js": {
-    "file": "assets/lspLanguageFeatures-F28XGgbV.js",
+  "_lspLanguageFeatures-SkxMkdNS.js": {
+    "file": "assets/lspLanguageFeatures-SkxMkdNS.js",
     "name": "lspLanguageFeatures",
     "imports": [
       "src/main.js"
     ]
   },
-  "_workers-m3tToO5W.js": {
-    "file": "assets/workers-m3tToO5W.js",
+  "_workers-BfKW1p69.js": {
+    "file": "assets/workers-BfKW1p69.js",
     "name": "workers",
     "imports": [
       "src/main.js"
@@ -40,7 +40,7 @@
     "isDynamicEntry": true
   },
   "node_modules/monaco-editor/esm/vs/languages/definitions/html/html.js": {
-    "file": "assets/html-DTOUdN73.js",
+    "file": "assets/html-De-Eiqwb.js",
     "name": "html",
     "src": "node_modules/monaco-editor/esm/vs/languages/definitions/html/html.js",
     "isDynamicEntry": true,
@@ -49,7 +49,7 @@
     ]
   },
   "node_modules/monaco-editor/esm/vs/languages/definitions/javascript/javascript.js": {
-    "file": "assets/javascript-ockOM23_.js",
+    "file": "assets/javascript-BtAgvKIy.js",
     "name": "javascript",
     "src": "node_modules/monaco-editor/esm/vs/languages/definitions/javascript/javascript.js",
     "isDynamicEntry": true,
@@ -64,7 +64,7 @@
     "isDynamicEntry": true
   },
   "node_modules/monaco-editor/esm/vs/languages/definitions/typescript/typescript.js": {
-    "file": "assets/typescript-deFLsqQY.js",
+    "file": "assets/typescript-C-HGqeJL.js",
     "name": "typescript",
     "src": "node_modules/monaco-editor/esm/vs/languages/definitions/typescript/typescript.js",
     "isDynamicEntry": true,
@@ -73,7 +73,7 @@
     ]
   },
   "node_modules/monaco-editor/esm/vs/languages/definitions/xml/xml.js": {
-    "file": "assets/xml-dOmCRiHx.js",
+    "file": "assets/xml-DXdg868D.js",
     "name": "xml",
     "src": "node_modules/monaco-editor/esm/vs/languages/definitions/xml/xml.js",
     "isDynamicEntry": true,
@@ -82,13 +82,13 @@
     ]
   },
   "node_modules/monaco-editor/esm/vs/languages/features/css/cssMode.js": {
-    "file": "assets/cssMode-DIBPKOps.js",
+    "file": "assets/cssMode-B3Jokmpk.js",
     "name": "cssMode",
     "src": "node_modules/monaco-editor/esm/vs/languages/features/css/cssMode.js",
     "isDynamicEntry": true,
     "imports": [
-      "_workers-m3tToO5W.js",
-      "_lspLanguageFeatures-F28XGgbV.js",
+      "_workers-BfKW1p69.js",
+      "_lspLanguageFeatures-SkxMkdNS.js",
       "src/main.js"
     ],
     "assets": [
@@ -96,13 +96,13 @@
     ]
   },
   "node_modules/monaco-editor/esm/vs/languages/features/html/htmlMode.js": {
-    "file": "assets/htmlMode-DJHvn6HO.js",
+    "file": "assets/htmlMode-BlhOIpy5.js",
     "name": "htmlMode",
     "src": "node_modules/monaco-editor/esm/vs/languages/features/html/htmlMode.js",
     "isDynamicEntry": true,
     "imports": [
-      "_workers-m3tToO5W.js",
-      "_lspLanguageFeatures-F28XGgbV.js",
+      "_workers-BfKW1p69.js",
+      "_lspLanguageFeatures-SkxMkdNS.js",
       "src/main.js"
     ],
     "assets": [
@@ -110,13 +110,13 @@
     ]
   },
   "node_modules/monaco-editor/esm/vs/languages/features/json/jsonMode.js": {
-    "file": "assets/jsonMode-D_KXqcEw.js",
+    "file": "assets/jsonMode-C9HTA9vV.js",
     "name": "jsonMode",
     "src": "node_modules/monaco-editor/esm/vs/languages/features/json/jsonMode.js",
     "isDynamicEntry": true,
     "imports": [
-      "_workers-m3tToO5W.js",
-      "_lspLanguageFeatures-F28XGgbV.js",
+      "_workers-BfKW1p69.js",
+      "_lspLanguageFeatures-SkxMkdNS.js",
       "src/main.js"
     ],
     "assets": [
@@ -124,20 +124,20 @@
     ]
   },
   "node_modules/monaco-editor/esm/vs/languages/features/typescript/tsMode.js": {
-    "file": "assets/tsMode-B3GxZHzH.js",
+    "file": "assets/tsMode-BG8WI0nW.js",
     "name": "tsMode",
     "src": "node_modules/monaco-editor/esm/vs/languages/features/typescript/tsMode.js",
     "isDynamicEntry": true,
     "imports": [
       "src/main.js",
-      "_workers-m3tToO5W.js"
+      "_workers-BfKW1p69.js"
     ],
     "assets": [
       "assets/ts.worker-D-YRgf6p.js"
     ]
   },
   "src/main.js": {
-    "file": "assets/main-lUMoUGP_.js",
+    "file": "assets/main-CeNxbB7P.js",
     "name": "main",
     "src": "src/main.js",
     "isEntry": true,

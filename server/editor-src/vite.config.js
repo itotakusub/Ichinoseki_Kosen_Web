@@ -10,6 +10,7 @@
  * - 出力を消して作り直す(emptyOutDir)。index.php は public/ に置いて一緒に出す
  */
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { monacoLibModule } from './build/strip-mdn-docs.js';
@@ -37,10 +38,41 @@ function stripMdnDocsPlugin() {
   };
 }
 
+/*
+ * Monaco が中に抱えている DOMPurify を、package.json の overrides で決めた版(node_modules/dompurify)に差し替える(2026-12-20)。
+ * Monaco は npm の部品としてではなく自分の写し(vs/base/browser/dompurify/dompurify.js)を読むので、overrides だけでは替わらない。
+ * npm audit も写しは見ないので 0 件と出る(3.4.15 のまま気づかずにいた)。1 度も差し替わらなければ組み立てを止める
+ */
+const MONACO_PURIFY = /[\\/]monaco-editor[\\/]esm[\\/]vs[\\/]base[\\/]browser[\\/]dompurify[\\/]dompurify\.js$/;
+function swapDompurifyPlugin() {
+  let hits = 0;
+  return {
+    name: 'km-swap-dompurify',
+    enforce: 'pre',
+    buildStart() {
+      hits = 0;
+    },
+    load(id) {
+      if (!MONACO_PURIFY.test(id.split('?')[0])) return null;
+      hits++;
+      const code = readFileSync(resolve(import.meta.dirname, 'node_modules/dompurify/dist/purify.es.mjs'), 'utf8');
+      if (!/export \{ \w+ as default \};/.test(code)) {
+        this.error('km-swap-dompurify: dompurify の出し方(default)が変わった');
+      }
+      return { code, map: null };
+    },
+    buildEnd(error) {
+      if (!error && hits === 0) {
+        this.error('km-swap-dompurify: Monaco の中の DOMPurify が見つからない(Monaco の版が変わった?)');
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: '/editor/',
   publicDir: 'public',
-  plugins: [stripMdnDocsPlugin()],
+  plugins: [stripMdnDocsPlugin(), swapDompurifyPlugin()],
   resolve: {
     // monaco-editor の exports は .js しか通さない(codicon.css などを読めない)ので、ESM の置き場へ直接の別名を付ける
     // monaco-external は HTML・CSS の標準データ(補完の土台。languages.js が別のファイルとして読む)

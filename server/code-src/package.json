@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@codingame/monaco-vscode-rollup-vsix-plugin": "39.0.3",
-    "vite": "8.3.5"
+    "vite": "8.3.8"
   },
   "dependencies": {
     "@codingame/monaco-vscode-api": "39.0.3",
@@ -95,7 +95,9 @@
   },
   "overrides": {
     "katex": "0.18.11",
-    "minimatch": "11.0.5",
-    "glob": "14.0.4"
+    "minimatch": "11.0.19",
+    "glob": "14.0.9",
+    "dompurify": "3.5.1",
+    "cross-spawn": "7.1.2"
   }
 }

@@ -121,6 +121,15 @@
 
 ## 記録 2026 年 11 月(新しい順)
 
+### 2026-12-20 — エディタ(/editor/・/code/)の部品の勧告を直した・更新の確認・IIS を狙うスキャナー(手元で済み・**配備待ち**)
+- **npm の勧告**: Vite 8.3.5 → 8.3.8(CVE-2026-140097)・cross-spawn 7.1.2・glob 14.0.9・minimatch 11.0.19・DOMPurify 3.5.1(どれも今の系列の中。cross-spawn と DOMPurify は `overrides`)。npm audit は両方 0 件。Monaco・VS Code・ESLint の本体は勧告が無いので上げていない
+- **見つけた抜け**: monaco-editor は DOMPurify を自分の中に写しで抱えていて(`esm/vs/base/browser/dompurify/dompurify.js`・3.4.15)、`overrides` では替わらず、`npm audit` も 0 件と出る。/editor/ は 11-08 から 3.4.15 のままだった → `editor-src/vite.config.js` の `km-swap-dompurify` が組み立てで差し替える(1 度も差し替わらなければ止める)。check.php は配る JS の中の版を見る
+- **残り(上流待ち)**: /code/ の付属の拡張機能(markdown-language-features の `index2.js`。ノートブックの描画)に DOMPurify 3.4.16 が焼き込まれている。出ている 5 件はどれも使っていない設定(SAFE_FOR_TEMPLATES・IN_PLACE・PARSER_MEDIA_TYPE)の話なので当たらない。monaco-vscode-api を上げるときに見直す
+- 確かめ: 手元で新旧の出力を並べて開き、/code/ の表示・色分けが同じ・/editor/ の吹き出しと候補が出る・エラーなし。`php -S` は 1 つずつしか返せず /code/ が真っ暗になるので、静的ファイルは node で返した。check.php 4275 件・editor.test.js 300 件・JS の試験すべて通過
+- **更新の確認(Logto を除く)**: 同じ版の新しい中身があるのは php:8.4-apache(8.4.29 のまま)・python:3.13-slim・phpmyadmin:5.2.3-apache だけ。PHP・composer・USN の勧告なし・OS の未適用 0 件。当てるのは利用者(`update-containers.ps1 -Choice refresh`)
+- **IIS を狙うスキャナー**(UA `nemesiis-go`・CVE-2026-142748): 12-17・19・20 に 1,619 件。全部 80 番の 308 で終わり、https へは進んでいない。Linux + nginx + PHP なので当たらない。12-20 10:34 の /owa/ と 10:41 の /.env は利用者の試し
+- 退避は `Old/npm-advisories-20261220/`(設定と前の組み立て)
+
 ### 2026-12-19 — 段 54: 会期の外に「企画」の番号を出さない・Web とアプリの経路の長さの違い 61 組の原因と直し・アプリの地図の自動更新が止まる不具合(Web は **12-19 22:40 に本番へ・確かめ済み**・アプリは版 131 を受け箱へ)
 
 - **企画の番号**(利用者の指摘「イベント中ではないのに企画が出る」): 番号は地点に残る(本番で 33 か所。登録中のイベントは 0 件)。12-06 の段 33-6 で地点の詳細だけ会期を見るようにしたが、**地図編集の札**・地図編集の詳細・検索・最初の画面のボタンは見ていなかった。Web(`Main/app.js`・`entry.js`・`app-ui.js`・`i18n.js`)もアプリ(`NodeSearch.kt`・`NodeSearchDialog.kt`・`EntryScreen.kt`)も、イベント中だけ出す・引くに。地図編集はイベントを選んで編集しているときは今まで通り出る。番号のデータは消していない(振るのは管理アプリ)
