@@ -121,12 +121,12 @@
 
 ## 記録 2026 年 11 月(新しい順)
 
-### 2026-12-20 — エディタ(/editor/・/code/)の部品の勧告を直した・更新の確認・IIS を狙うスキャナー(手元で済み・**配備待ち**)
+### 2026-12-20 — エディタ(/editor/・/code/)の部品の勧告を直した・更新の確認・IIS を狙うスキャナー(**12-20 に本番へ・確かめ済み**)
 - **npm の勧告**: Vite 8.3.5 → 8.3.8(CVE-2026-140097)・cross-spawn 7.1.2・glob 14.0.9・minimatch 11.0.19・DOMPurify 3.5.1(どれも今の系列の中。cross-spawn と DOMPurify は `overrides`)。npm audit は両方 0 件。Monaco・VS Code・ESLint の本体は勧告が無いので上げていない
 - **見つけた抜け**: monaco-editor は DOMPurify を自分の中に写しで抱えていて(`esm/vs/base/browser/dompurify/dompurify.js`・3.4.15)、`overrides` では替わらず、`npm audit` も 0 件と出る。/editor/ は 11-08 から 3.4.15 のままだった → `editor-src/vite.config.js` の `km-swap-dompurify` が組み立てで差し替える(1 度も差し替わらなければ止める)。check.php は配る JS の中の版を見る
 - **残り(上流待ち)**: /code/ の付属の拡張機能(markdown-language-features の `index2.js`。ノートブックの描画)に DOMPurify 3.4.16 が焼き込まれている。出ている 5 件はどれも使っていない設定(SAFE_FOR_TEMPLATES・IN_PLACE・PARSER_MEDIA_TYPE)の話なので当たらない。monaco-vscode-api を上げるときに見直す
 - 確かめ: 手元で新旧の出力を並べて開き、/code/ の表示・色分けが同じ・/editor/ の吹き出しと候補が出る・エラーなし。`php -S` は 1 つずつしか返せず /code/ が真っ暗になるので、静的ファイルは node で返した。check.php 4275 件・editor.test.js 300 件・JS の試験すべて通過
-- **更新の確認(Logto を除く)**: 同じ版の新しい中身があるのは php:8.4-apache(8.4.29 のまま)・python:3.13-slim・phpmyadmin:5.2.3-apache だけ。PHP・composer・USN の勧告なし・OS の未適用 0 件。当てるのは利用者(`update-containers.ps1 -Choice refresh`)
+- **更新の確認(Logto を除く)**: 同じ版の新しい中身があるのは php:8.4-apache(8.4.29 のまま)・python:3.13-slim・phpmyadmin:5.2.3-apache だけ。PHP・composer・USN の勧告なし・OS の未適用 0 件。**12-20 10:50 に利用者が当てた**: web・jinro・jinro-cpu・web-relay・phpmyadmin が新しい像で健康・web と web-relay に login.defs 4.17.5、web-relay に OpenSSL 3.5.10 と zstd の修正が入った。調べ直しで残り 0 件・勧告なし・30 分の PHP エラーと 5xx は 0
 - **IIS を狙うスキャナー**(UA `nemesiis-go`・CVE-2026-142748): 12-17・19・20 に 1,619 件。全部 80 番の 308 で終わり、https へは進んでいない。Linux + nginx + PHP なので当たらない。12-20 10:34 の /owa/ と 10:41 の /.env は利用者の試し
 - 退避は `Old/npm-advisories-20261220/`(設定と前の組み立て)
 
