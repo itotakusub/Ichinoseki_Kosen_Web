@@ -121,6 +121,13 @@
 
 ## 記録 2026 年 11 月(新しい順)
 
+### 2026-12-22 — アプリ版 132: MapScreen から診断の帯と AR 実測の窓を部品に出した(PR の取り込み)
+- 利用者が Android の控えに出した PR(itotakusub/Ichinoseki_Kosen#33・別のエージェントの作)を読み、利用者の指示で正本の Test に取り込んだ。控えの PR をマージしても Test には入らず、次の push の写しで消えるため
+- 中身: MapScreen の「計算の生表示」を `MapDiagnosticsOverlay.kt`、AR 実測の窓 3 つを `ArSurveyDialogs.kt`(状態は `ArSurveyDialogState` 1 つ)へ。動きは変えていない。移したコメントの「上の activityTracker」の参照切れだけ直した
+- 効果: MapScreen の関数(JVM の上限 65,535 バイト)が 63,131 → 59,504 バイト(javap で測った。余裕 約 2.4KB → 約 6.0KB)
+- 確かめ: 写しに当てて両フレーバーの単体試験 1,170 件ずつ通過・移した部分が呼ぶ物はすべて internal・読む所が変わった 3 つの値は MutableStateFlow(読む人がいなくても止まらない)。管理アプリの帯と AR の窓は画面では見ていない
+- 退避は Test の `Old/pr33-mapscreen-split-20261222`
+
 ### 2026-12-20 — エディタ(/editor/・/code/)の部品の勧告を直した・更新の確認・IIS を狙うスキャナー(**12-20 に本番へ・確かめ済み**)
 - **npm の勧告**: Vite 8.3.5 → 8.3.8(CVE-2026-140097)・cross-spawn 7.1.2・glob 14.0.9・minimatch 11.0.19・DOMPurify 3.5.1(どれも今の系列の中。cross-spawn と DOMPurify は `overrides`)。npm audit は両方 0 件。Monaco・VS Code・ESLint の本体は勧告が無いので上げていない
 - **見つけた抜け**: monaco-editor は DOMPurify を自分の中に写しで抱えていて(`esm/vs/base/browser/dompurify/dompurify.js`・3.4.15)、`overrides` では替わらず、`npm audit` も 0 件と出る。/editor/ は 11-08 から 3.4.15 のままだった → `editor-src/vite.config.js` の `km-swap-dompurify` が組み立てで差し替える(1 度も差し替わらなければ止める)。check.php は配る JS の中の版を見る
