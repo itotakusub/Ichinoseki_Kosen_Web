@@ -5,10 +5,10 @@ declare(strict_types=1);
 /**
  * アプリへ配る通路の網(2026-11-28、段 27-2a。api/app-auto-paths.php・アプリの AutoPathsClient.kt / AutoRoute.kt)。
  *
- * 網そのものは公開の地図と同じ(lib/auto-paths.php の km_auto_paths_public。今の床の画像で作った 1〜5F だけ)。
+ * 網そのものは公開の地図と同じ(lib/auto-paths.php の km_auto_paths_public。今の床の画像で作った 1〜5F・外・別棟。KM_AUTO_PATHS_FLOORS)。
  * ここではそれを**アプリの座標**に直す:
  *
- * - 階は Web の '1' → アプリの '1F'(KM_APP_MAP_FLOOR_MAP)
+ * - 階は Web の '1' → アプリの '1F'・'outside' → 'OUTSIDE'(KM_APP_MAP_FLOOR_MAP)
  * - x はそのまま・**y は反転**(km_app_map_flip_y。アプリは下向き)。点・つなぎの at・扉・前室の中の点を全部直す
  * - 線(点の番号と距離)は反転しても同じなのでそのまま
  * - つなぎ(links)のキーは Web の地点 id のまま(アプリの uuid からハイフンを抜いた 32 字。km_app_map_node_id)。

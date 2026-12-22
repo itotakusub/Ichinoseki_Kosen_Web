@@ -13,7 +13,7 @@ declare(strict_types=1);
  * - つなぎ(links)は**その人に配る地図にある地点の分だけ**(中身の段は app-map.php と同じ決め方・同じ作り置き)。
  *   来場者に出さない教員室・研究室の位置を、つなぎの at で漏らさない
  * - 管理者のトークンだけ(コードなし)でも読める(管理アプリは手元の地図が原本で、コードを持たないことがある)。そのときは絞らない
- * - 網は公開の地図と同じもの(今の床の画像で作った 1〜5F。km_auto_paths_public と同じ決まり)。座標はアプリの形に直す
+ * - 網は公開の地図と同じもの(今の床の画像で作った 1〜5F・外・別棟。KM_AUTO_PATHS_FLOORS と km_auto_paths_floor_allowed。km_auto_paths_public と同じ決まり)。座標はアプリの形に直す
  */
 
 require_once __DIR__ . '/../api_bootstrap.php';
