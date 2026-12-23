@@ -34,6 +34,14 @@ check('辞書に無い名前はそのまま', '電算部の展示', t('電算部
 check('外全体図', 'Campus overview', t('外全体図'));
 check('段 49: 近くまで案内・目的地からの長さ・経由地に着く行', ['Guide me nearby: [Outside] 電算部', 'About 6 m from your destination', 'Stop 2: arrive at 電算部', 'Stop: arrive at 電算部'],
     [t('近くまで案内: [外] 電算部'), t('目的地から約 6 m'), t('経由地 2: 電算部に到着'), t('経由地: 電算部に到着')]);
+// 通路の点の呼び名と、経由地にしたときの文(段 66)
+check('段 66: 通路の点の呼び名(近くの場所あり・なし・道順の中)', ['Path (2F, near Prep Room 3-202)', 'Path (2F)', 'Stop 2: arrive at Path (2F, near Prep Room 3-202)', '1. Start from Path (3F, near 4号棟 中央階段)'],
+    [t('通路(2F・Prep Room 3-202 の近く)'), t('通路(2F)'), t('経由地 2: 通路(2F・Prep Room 3-202 の近く)に到着'), t('1. 通路(3F・4号棟 中央階段 の近く)から出発')]);
+check('段 66: 通路の点の説明は、どの組み合わせも訳がある', [], [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]].map((on) => {
+    // app.js の roadStartHtml と同じ組み立て(check.php が、組み立ての行がこの形のままかを見る)
+    const uses = ['ここまでの道順', 'ここから出発する道順', 'ここを通る道順'].filter((_, i) => on[i]);
+    return uses.length > 1 ? `通路の点です。${uses.map((use) => use + 'も').join('、')}出せます。` : `通路の点です。${uses.join('')}を出せます。`;
+}).filter((s) => /[ぁ-んァ-ヶ一-龠]/.test(t(s))));
 check('HTML の改行と字下げは 1 つの空白にして引く', true, /^\n  Login codes .* to be sure\.\n$/.test(t('\n  ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。\n          このサイトからのメールを受信できるように設定しておくと確実です。\n')));
 check('段 52: 「はじめに」のメールの文(送り主の番地が入る)', 'Login codes and replies to inquiries may be marked as spam. Allow mail from noreply@example.com to be sure.',
     t('ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。\n    noreply@example.com を受信できるように設定しておくと確実です。'));

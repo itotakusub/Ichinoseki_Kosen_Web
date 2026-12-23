@@ -149,7 +149,7 @@
     }
 
     /**
-     * @param points [{id, x, y, floor}] 経路の地点の並び
+     * @param points [{id, x, y, floor, stop?}] 経路の地点の並び。stop は経由地にした通路の点(2026-12-23、段 66)
      * @param opts { yDown?: boolean, minSegment?: number }
      * @return [{index, id, turn: 'right'|'left'|'slight-right'|'slight-left'|'back', degrees}] 曲がる地点(index は points の位置)
      */
@@ -159,12 +159,14 @@
         const minSegment = o.minSegment === undefined ? 3 : o.minSegment;
         /*
          * 行き止まりの往復(2026-11-22、検証 #33)。通路の点が枝の先にあり、経路がそこへ入ってすぐ戻るとき
-         * (曲がる前の点と曲がった先の点がほぼ同じ所)は、「引き返す」と言わない。人は枝の先まで行かない
+         * (曲がる前の点と曲がった先の点がほぼ同じ所)は、「引き返す」と言わない。人は枝の先まで行かない。
+         * 経由地にした通路の点(stop)は別: 廊下の途中まで行って折り返す道順なので、そこで「引き返す」と言う(段 66)
          */
         const spurDistance = o.spurDistance === undefined ? 30 : o.spurDistance;
         const turns = [];
         let bearing = null;
         let from = null;   // いまの向きを決めた区間の始まり
+        let heldStop = -1; // 短くて飛ばした線の始まりにあった経由地。戻る向きは次の線で決まるので、そこまで覚えておく
         for (let i = 0; i < list.length - 1; i++) {
             const a = list[i];
             const b = list[i + 1];
@@ -175,7 +177,12 @@
             }
             const dx = b.x - a.x;
             const dy = b.y - a.y;
-            if (Math.hypot(dx, dy) < minSegment) continue;
+            if (Math.hypot(dx, dy) < minSegment) {
+                if (a.stop) heldStop = i;
+                continue;
+            }
+            const stopAt = a.stop ? i : heldStop;
+            heldStop = -1;
             const next = Math.atan2(dy, dx) * 180 / Math.PI;
             if (bearing !== null) {
                 const turn = normalizeTurn(next - bearing);
@@ -187,8 +194,10 @@
                     if (magnitude > TURN_BACK_DEGREES) kind = 'back';
                     else if (magnitude > SLIGHT_TURN_DEGREES) kind = right ? 'right' : 'left';
                     else kind = right ? 'slight-right' : 'slight-left';
-                    const spur = kind === 'back' && from && Math.hypot(b.x - from.x, b.y - from.y) < spurDistance;
-                    if (!spur) turns.push({ index: i, id: a.id, turn: kind, degrees: Math.round(turn) });
+                    const spur = kind === 'back' && stopAt < 0 && from && Math.hypot(b.x - from.x, b.y - from.y) < spurDistance;
+                    // 引き返す所が経由地なら、札も経由地に付ける(向きが決まるのは、短い線の先の点)
+                    const at = kind === 'back' && stopAt >= 0 ? stopAt : i;
+                    if (!spur) turns.push({ index: at, id: list[at].id, turn: kind, degrees: Math.round(turn) });
                 }
             }
             bearing = next;
@@ -213,8 +222,9 @@
      *      出入口から建物の中の印まで線が続いて、建物の中を歩くように見えた(段 7 の 7号棟)
      *
      *   4. 入れない場所(noEntry: true)の端は描かない(段 33-5)
+     *   5. 経由地にした通路の点(stop: true)は置き換えない。線がその点を通らず、「経由」の印が線から離れてしまうため(段 66)
      *
-     * @param points [{id, x, y, floor, type, noEntry?}] 経路の地点の並び
+     * @param points [{id, x, y, floor, type, noEntry?, stop?}] 経路の地点の並び
      * @return 同じ長さの並び。それぞれ「その地点の代わりに引く点 [{x, y}]」(置き換えない地点は自分 1 つ・描かない地点は空)
      */
     function routeLinePoints(points) {
@@ -246,7 +256,7 @@
             const p = list[end];
             const a = list[road];
             const b = list[far];
-            if (!p || !a || !b || touched[road] || a.type !== 'road' || !passable(b)) return;
+            if (!p || !a || !b || touched[road] || a.stop || a.type !== 'road' || !passable(b)) return;
             if (!sameFloor(p, a) || !sameFloor(a, b)) return;
             const t = along(p, a, b);
             if (t === null) return;

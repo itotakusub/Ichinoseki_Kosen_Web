@@ -239,8 +239,17 @@ $kmNodeIdParam = static function (string $name): ?string {
     $id = strtolower(str_replace('-', '', $value));
     return strlen($id) === 32 ? $id : null;
 };
-$kmFocusFrom = $kmNodeIdParam('from');
-$kmFocusTo = $kmNodeIdParam('to');
+/*
+ * 通路の点(2026-12-23、段 66。Beta「通路の点を出して…」)。経路の端と経由地だけが受ける: `r<階>~<x>~<y>`(見取り図の座標の整数)。
+ * 点の番号(auto:<階>:<番号>)は網を作り直すと別の場所を指すので、場所で渡す。今の網のいちばん近い点を探すのは Main/app.js の roadPointFromShare
+ */
+const KM_SHARE_ROAD_POINT = 'r[0-9A-Za-z_-]{1,40}~\d{1,4}~\d{1,4}';
+$kmRouteEndParam = static function (string $name) use ($kmNodeIdParam): ?string {
+    $value = $_GET[$name] ?? '';
+    return is_string($value) && preg_match('/^' . KM_SHARE_ROAD_POINT . '$/D', $value) === 1 ? $value : $kmNodeIdParam($name);
+};
+$kmFocusFrom = $kmRouteEndParam('from');
+$kmFocusTo = $kmRouteEndParam('to');
 /*
  * 校内に貼る「現在地の QR」(2026-10-30、振り返りのフェーズ 3 の 6)。`/?here=<地点の id>`。
  * その地点を「今いる場所」にする(このタブの間だけ。Main/app.js が sessionStorage に覚える)。経路の出発地・案内チャットの「現在地」に使う。
@@ -260,23 +269,23 @@ if (is_string($poiParam) && preg_match('/^[1-9]\d{0,9}$/', $poiParam) === 1) {
 $kmFocusFromPoi = $kmFocusFrom === null ? $kmPoiParam('fromPoi') : null;
 $kmFocusToPoi = $kmFocusTo === null ? $kmPoiParam('toPoi') : null;
 /*
- * 経由地(2026-11-24、段 9-3。Beta)。`via=<地点の id>` か `viaPoi=<一時地点の番号>`。経路の共有のときだけ読む。
+ * 経由地(2026-11-24、段 9-3。Beta)。`via=<地点の id か通路の点>` か `viaPoi=<一時地点の番号>`。経路の共有のときだけ読む。
  * 開いた人が「経由地を使う」を OFF にしていても、この経路は経由地つきで引く(Main/app.js の focusFromUrl)
  */
-$kmFocusVia = $kmNodeIdParam('via');
+$kmFocusVia = $kmRouteEndParam('via');
 $kmFocusViaPoi = $kmFocusVia === null ? $kmPoiParam('viaPoi') : null;
 /*
- * 経由地が 2 つ以上(2026-11-26、段 23-2。Beta「経由地を無制限に」)。`vias=n<地点の id>,p<一時地点の番号>,…`(通る順)。
+ * 経由地が 2 つ以上(2026-11-26、段 23-2。Beta「経由地を無制限に」)。`vias=n<地点の id>,p<一時地点の番号>,r<階>~<x>~<y>,…`(通る順。r は通路の点)。
  * 2〜20 個。1 つでも形が違う・21 個以上なら全部を捨てる(経由地なしで引く)。1 つのときは今までの via= / viaPoi=(古い版のアプリでも開ける)。
  * 上限は Main/app.js の KM_VIA_SHARE_MAX と同じ(超えたら共有のリンクを作らない)
  */
 $kmFocusVias = null;
 $viasParam = $_GET['vias'] ?? '';
-if (is_string($viasParam) && $viasParam !== '' && strlen($viasParam) <= 20 * 38 + 19) {
+if (is_string($viasParam) && $viasParam !== '' && strlen($viasParam) <= 20 * 51 + 19) {
     $viaTokens = explode(',', $viasParam);
     $viaOk = count($viaTokens) >= 2 && count($viaTokens) <= 20;
     foreach ($viaTokens as $viaToken) {
-        if (preg_match('/^(?:n[0-9A-Fa-f-]{32,36}|p[1-9]\d{0,9})$/', $viaToken) !== 1) {
+        if (preg_match('/^(?:n[0-9A-Fa-f-]{32,36}|p[1-9]\d{0,9}|' . KM_SHARE_ROAD_POINT . ')$/D', $viaToken) !== 1) {
             $viaOk = false;
             break;
         }
@@ -428,11 +437,11 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
             <meta name="km-focus-poster" content="<?= km_home_e($kmFocusPoster) ?>">
         <?php endif; ?>
     <?php endif; ?>
-    <?php /* 共有のリンク(上の $kmFocusFrom など。32 字の 16 進か数字だけ)。Main/app.js の focusFromUrl が読む */ ?>
+    <?php /* 共有のリンク(上の $kmFocusFrom など。32 字の 16 進か、通路の点の形か、数字だけ)。Main/app.js の focusFromUrl が読む */ ?>
     <?php if (($kmFocusFrom !== null || $kmFocusFromPoi !== null) && ($kmFocusTo !== null || $kmFocusToPoi !== null)): ?>
         <?php if ($kmFocusFrom !== null): ?><meta name="km-focus-from" content="<?= km_home_e($kmFocusFrom) ?>"><?php else: ?><meta name="km-focus-from-poi" content="<?= km_home_e((string) $kmFocusFromPoi) ?>"><?php endif; ?>
         <?php if ($kmFocusTo !== null): ?><meta name="km-focus-to" content="<?= km_home_e($kmFocusTo) ?>"><?php else: ?><meta name="km-focus-to-poi" content="<?= km_home_e((string) $kmFocusToPoi) ?>"><?php endif; ?>
-        <?php /* 経由地(段 9-3。上の $kmFocusVia。32 字の 16 進か数字だけ) */ ?>
+        <?php /* 経由地(段 9-3。上の $kmFocusVia。32 字の 16 進か、通路の点の形か、数字だけ) */ ?>
         <?php if ($kmFocusVias !== null): ?><meta name="km-focus-vias" content="<?= km_home_e($kmFocusVias) ?>"><?php elseif ($kmFocusVia !== null): ?><meta name="km-focus-via" content="<?= km_home_e($kmFocusVia) ?>"><?php elseif ($kmFocusViaPoi !== null): ?><meta name="km-focus-via-poi" content="<?= km_home_e((string) $kmFocusViaPoi) ?>"><?php endif; ?>
         <?php /* 共有した人の経路の選択(上の $kmFocusRouteVp など)。この経路を引くときだけ使い、開いた人の保存した設定は変えない */ ?>
         <meta name="km-focus-route-options" content="<?= km_home_e(($kmFocusRouteVp !== '' ? $kmFocusRouteVp : 'any') . ($kmFocusRouteFf ? ',ff' : '') . ($kmFocusRouteRain ? ',rain' : '')) ?>">

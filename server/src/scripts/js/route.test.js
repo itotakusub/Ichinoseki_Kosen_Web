@@ -26,6 +26,9 @@ const sandbox = {
     graphData: { nodes: {} },
     // 入れない場所(段 33-5。app.js の rebuildAutoDijkstra が網の noEntry から作る)。ここでは空
     autoNoEntry: new Set(),
+    // いま出している経路と、その中の経由地の位置(段 66。通路の点の経由地に stop を付ける)
+    currentRoutePath: null,
+    routeViaIndexes: [],
     // 本物(dijkstra.js)と同じ決め方。ここでは名前だけ見れば足りる
     Dijkstra: { isElevator: (node) => /エレベーター|elevator/i.test(String(node.name || '')) },
     // 描く階(段 8-2。建物の中の出入口で着いたとき)は route-view.js の routeNodeFloors
@@ -164,14 +167,178 @@ const scatteredOrder = viaBox.orderViasShortest(10, scatteredCost);
 check('並べ直し: 10 個でも全部の経由地を 1 回ずつ通る', Array.from({ length: 10 }, (_, i) => i), scatteredOrder.slice().sort((a, b) => a - b));
 check('並べ直し: 10 個は今の順より短い(一直線なら最短の 11)', true, lengthOf(scatteredOrder) <= lengthOf(Array.from({ length: 10 }, (_, i) => i)) && lengthOf(scatteredOrder) === 11);
 
+console.log('\n== route: 通路の点を経由地に(段 66。Beta) ==');
+check('共有: 通路の点 1 つは via= にそのまま', 'via=r2~937~1044', viaBox.viaShareParam([{ id: 'r2~937~1044', poi: null }]));
+check('共有: 2 つ以上なら通路の点には n を付けない', 'vias=nV,r2~937~1044,p7', viaBox.viaShareParam([{ id: 'V', poi: null }, { id: 'r2~937~1044', poi: null }, { id: 'X', poi: 7 }]));
+
+// 経由地にした通路の点の印。いま出している経路のときだけ・通路の点だけ(部屋の経由地には付けない)
+const stopPath = ['a', 'r1', 'goal'];
+sandbox.currentRoutePath = stopPath;
+sandbox.routeViaIndexes = [1];
+check('経由地の通路の点に印が付く', [false, true, false], sandbox.routePathPoints(stopPath).map((q) => q.stop === true));
+sandbox.routeViaIndexes = [0];
+check('部屋の経由地には印を付けない', [false, false, false], sandbox.routePathPoints(stopPath).map((q) => q.stop === true));
+sandbox.routeViaIndexes = [1];
+check('ほかの経路(デバッグなど)には印を付けない', [false, false, false], sandbox.routePathPoints(stopPath.slice()).map((q) => q.stop === true));
+sandbox.currentRoutePath = null;
+sandbox.routeViaIndexes = [];
+
+// 長さは案内と同じ順で測る(見取り図の網 → 今の網)。今の網だけで測っていて、道ノードの無い階では並べ直しが効いていなかった
+const legBox = { autoDijkstra: { findRoute: (a, b) => (a + b === 'AB' ? ['A', 'n', 'B'] : null), lastPathCost: 30 }, dijkstra: { findRoute: (a, b) => (a + b === 'CD' ? ['C', 'D'] : null), lastPathCost: 7 } };
+vm.createContext(legBox);
+vm.runInContext(extract('bestLeg') + '\n;0;', legBox, { filename: 'app.js (leg)' });
+check('2 点の長さ: 見取り図の網で引ければそれ', { path: ['A', 'n', 'B'], cost: 30 }, legBox.bestLeg('A', 'B'));
+check('2 点の長さ: 網に無ければ今の網', { path: ['C', 'D'], cost: 7 }, legBox.bestLeg('C', 'D'));
+check('2 点の長さ: どちらにも無ければ null', null, legBox.bestLeg('A', 'D'));
+vm.runInContext('autoDijkstra = null;', legBox);
+check('2 点の長さ: 網をまだ読んでいなくても止まらない', { path: ['C', 'D'], cost: 7 }, legBox.bestLeg('C', 'D'));
+
+// 呼び名と、共有の形の往復
+const netPoint = (floor, x, y) => ({ type: 'road', floor, x, y, name: '', autoPath: true });
+const roadBox = {
+    window: {}, routeEndPoi: null, nodesByFloor: new Map(),
+    plainFloorLabel: (f) => (f === 'outside' ? '外' : f + 'F'), projectDisplayFor: () => null, poiDisplay: (q) => ({ name: q.name }), Dijkstra: sandbox.Dijkstra,
+    graphData: { eventPois: [], nodes: {
+        room: { type: 'room', floor: '2', x: 940, y: 1080, name: '準備室 3-202' }, far: { type: 'room', floor: '2', x: 700, y: 1044, name: '遠い部屋' },
+        secret: { type: 'room', floor: '2', x: 937, y: 1050, name: '出さない部屋', hidden: true }, hall: { type: 'facility', floor: '2', x: 938, y: 1046, name: '3号棟' },
+        old: { type: 'road', floor: '2', x: 500, y: 500, name: '' },
+        'auto:2:7': netPoint('2', 936.5, 1044), 'auto:2:8': netPoint('2', 845.5, 1044), 'auto:2:9': netPoint('2', 1200, 200), 'auto:3:7': netPoint('3', 936.5, 1044),
+    } },
+};
+const joined = (...list) => list.map((id) => ({ source: id, target: 'room' }));
+roadBox.autoRouteGraph = { floors: ['2', '3'], autoNodes: Object.fromEntries(Object.entries(roadBox.graphData.nodes).filter(([id]) => id.startsWith('auto:'))), edges: joined('auto:2:7', 'auto:2:8', 'auto:2:9', 'auto:3:7') };
+roadBox.nodesByFloor.set('2', Object.entries(roadBox.graphData.nodes).filter(([, n]) => n.floor === '2'));
+vm.createContext(roadBox);
+vm.runInContext(['autoPickPoints', 'roadNearbyName', 'roadStartLabel', 'getLabelForNode', 'routeNodeLabel', 'goalLabel', 'shareIdOf', 'roadPointFromShare'].map(extract).join('\n') + '\n;0;', roadBox, { filename: 'app.js (road)' });
+const nodeOf = (id) => roadBox.graphData.nodes[id];
+check('呼び名に近くの部屋を添える(建物の名前と出さない部屋は使わない)', '通路(2F・準備室 3-202 の近く)', roadBox.roadStartLabel(nodeOf('auto:2:7')));
+check('近くに名前のある場所が無ければ階だけ', '通路(2F)', roadBox.roadStartLabel(nodeOf('auto:2:9')));
+check('その階の地点がまだ無くても止まらない', '通路(3F)', roadBox.roadStartLabel(nodeOf('auto:3:7')));
+check('経路の一行の名前も空にしない(「[2F] から出発」になっていた)', '通路(2F・準備室 3-202 の近く)', roadBox.getLabelForNode('auto:2:7', nodeOf('auto:2:7')));
+check('部屋の名前は今までどおり', '[2F] 準備室 3-202', roadBox.getLabelForNode('room', nodeOf('room')));
+check('通路の点に着いたときの名前(「この地点」ではない)', '通路(2F・準備室 3-202 の近く)', roadBox.goalLabel(nodeOf('auto:2:7')));
+check('共有: 網の通路の点は番号でなく場所で', 'r2~937~1044', roadBox.shareIdOf('auto:2:7'));
+check('共有: 部屋と、残っている道ノードは id のまま', ['room', 'old'], [roadBox.shareIdOf('room'), roadBox.shareIdOf('old')]);
+check('共有を開く: 同じ場所の点に戻る', 'auto:2:7', roadBox.roadPointFromShare('r2~937~1044'));
+check('共有を開く: 階が違えばその階の点', 'auto:3:7', roadBox.roadPointFromShare('r3~937~1044'));
+check('共有を開く: 近くに点が無い・階が無い・形が違うなら空', ['', '', '', ''], ['r2~100~100', 'r5~937~1044', 'r2~937', 'nabc'].map((s) => roadBox.roadPointFromShare(s)));
+check('共有を開く: 30 離れた点は選び、56 離れた点は選ばない(上限は 50)', ['auto:2:7', ''], ['r2~937~1074', 'r2~937~1100'].map((s) => roadBox.roadPointFromShare(s)));
+
+// 共有を開く側(openSharedFocus の端と経由地)。地点の id は本物と同じ 16 進の字
+Object.assign(roadBox.graphData.nodes, { a1: nodeOf('room'), b2: nodeOf('secret'), c3: nodeOf('hall'), d4: nodeOf('old') });
+roadBox.graphData.eventPois = [{ id: 7, floor: '2', name: '屋台', anchorNodeId: 'a1' }, { id: 8, floor: '2', name: '片付いた屋台', anchorNodeId: 'gone' }];
+vm.runInContext(['isRoutableNode', 'poiSearchLabel', 'sharedPlace', 'sharedStops'].map(extract).join('\n') + '\n;0;', roadBox, { filename: 'app.js (shared)' });
+check('共有の端: 地点の id', { id: 'a1', label: '[2F] 準備室 3-202', poi: null }, roadBox.sharedPlace('a1', ''));
+check('共有の端: 通路の点は今の網の点に直し、選んだときと同じ呼び名', { id: 'auto:2:7', label: '通路(2F・準備室 3-202 の近く)', poi: null }, roadBox.sharedPlace('r2~937~1044', ''));
+check('共有の端: 一時地点の番号はつなぎ先の地点', { id: 'a1', label: '[2F] 屋台', poi: 7 }, roadBox.sharedPlace('', '7'));
+check('共有の端: どちらも空なら null・今の地図に無ければ false', [null, false, false, false, false, false],
+    [['', ''], ['e5', ''], ['b2', ''], ['r2~100~100', ''], ['', '99'], ['', '8']].map(([shared, poi]) => roadBox.sharedPlace(shared, poi)));
+check('共有の経由地: 地点・通路の点・一時地点・地図に残っている道ノードを、送った順に通る', { ids: ['a1', 'auto:2:8', 'a1', 'd4'], pois: [null, null, 7, null], missing: 0 },
+    ((r) => ({ ids: r.list.map((s) => s.id), pois: r.list.map((s) => s.poi), missing: r.missing }))(roadBox.sharedStops('na1,r2~846~1044,p7,nd4')));
+check('共有の経由地: 今の地図に無い物・出さない地点・行き先にできない地点は外して数える', { ids: ['a1'], missing: 5 },
+    ((r) => ({ ids: r.list.map((s) => s.id), missing: r.missing }))(roadBox.sharedStops('ne5,nb2,nc3,na1,r2~100~100,p99')));
+// 網を作り直して番号が入れ替わり、点が少し動いても、同じ場所の点を選ぶ
+roadBox.autoRouteGraph = { floors: ['2'], autoNodes: { 'auto:2:7': netPoint('2', 845, 1044), 'auto:2:3': netPoint('2', 938, 1043), 'auto:2:4': netPoint('2', 937, 1044) }, edges: joined('auto:2:7', 'auto:2:3') };
+check('共有を開く: 網を作り直して番号が変わっても、同じ場所の点(線の無い点は選ばない)', 'auto:2:3', roadBox.roadPointFromShare('r2~937~1044'));
+
+// 通路の点の詳しい情報のボタン。ON にした Beta の分だけを、場所の詳しい情報と同じ並びで
+const cardBox = { on: [], viaBox: { checked: false }, savedRouteOptions: { via: false, rain: true }, done: [], escapeHtml: String, roadStartLabel: () => '通路(2F)' };
+cardBox.kmBeta = (key) => cardBox.on.includes(key);
+cardBox.viaActive = () => cardBox.savedRouteOptions.via === true;
+['saveRouteOptions', 'syncViaField', 'updateRouteOptionsState', 'renderGlobalEdges'].forEach((name) => { cardBox[name] = () => cardBox.done.push(name); });
+vm.createContext(cardBox);
+vm.runInContext(['roadViaOn', 'roadStartHtml', 'turnOnViaWithRoads'].map(extract).join('\n') + '\n;0;', cardBox, { filename: 'app.js (card)' });
+const picksOf = (...on) => { cardBox.on = on; return [...cardBox.roadStartHtml('auto:2:7', {}).matchAll(/data-km-pick="(\w+)" data-km-node="auto:2:7"/g)].map((m) => m[1]); };
+check('通路の点のボタン: 「経由地を使う」が OFF なら経由地は出さない', [['end', 'start'], []], [picksOf('betaRoadGoal', 'betaRoadStart', 'betaRoadVia'), picksOf('betaRoadVia')]);
+cardBox.done = [];
+cardBox.turnOnViaWithRoads();
+check('Beta「経由地にできるように」を ON にすると「経由地を使う」も ON(ほかの設定は残す)・保存・チェック・点の描き直し',
+    [{ via: true, rain: true }, true, ['saveRouteOptions', 'syncViaField', 'updateRouteOptionsState', 'renderGlobalEdges']], [cardBox.savedRouteOptions, cardBox.viaBox.checked, cardBox.done]);
+check('通路の点のボタン: 組み合わせごとの並び', [['end', 'start', 'via'], ['via'], ['start', 'via'], ['end']],
+    [picksOf('betaRoadGoal', 'betaRoadStart', 'betaRoadVia'), picksOf('betaRoadVia'), picksOf('betaRoadStart', 'betaRoadVia'), picksOf('betaRoadGoal')]);
+cardBox.done = [];
+cardBox.turnOnViaWithRoads();
+cardBox.savedRouteOptions = { via: false };
+cardBox.on = [];
+cardBox.turnOnViaWithRoads();
+check('もう ON のとき・Beta を OFF にしたときは何もしない', [[], { via: false }], [cardBox.done, cardBox.savedRouteOptions]);
+
+// 並べ直しは、行きと帰りを 1 回で済ませる。3 個からは画面が止まるので、先に一言を出す
+const orderBox = { routeStartId: 0, routeEndId: 0, routeStartLabel: '', routeEndLabel: '', legs: 0, said: [], window: { setTimeout: (run) => run() } };
+Object.assign(orderBox, { resolveNodeByLabel: () => '', moveViaInputToList: () => {}, rerouteAfterViaChange: () => {}, toast: (text) => { orderBox.said.push(text); return { remove: () => orderBox.said.push('消す') }; } });
+orderBox.bestLeg = (a, b) => { orderBox.legs++; return { path: [a, b], cost: Math.abs(a - b) }; };
+vm.createContext(orderBox);
+vm.runInContext('var routeVias = [];\n' + extract('orderViasShortest') + '\n' + extract('optimizeVias') + '\n;0;', orderBox, { filename: 'app.js (order)' });
+const reorder = (...xs) => { Object.assign(orderBox, { routeStartId: 1, routeEndId: 100, legs: 0, said: [], routeVias: xs.map((x) => ({ id: x })) }); orderBox.optimizeVias(); return orderBox.routeVias.map((s) => s.id); };
+check('並べ直し: 8 個は近い順に・道を引くのは 44 回(行きと帰りを別に引くと 72 回)', [[10, 20, 30, 40, 50, 60, 70, 80], 44], [reorder(80, 20, 60, 40, 10, 70, 30, 50), orderBox.legs]);
+check('並べ直し: 3 個から先に一言・2 個までは結果だけ', [['並べ直しています…', '消す', '近い順に並べ直しました'], ['近い順に並べ直しました']],
+    [(reorder(30, 20, 10), orderBox.said), (reorder(20, 10), orderBox.said)]);
+
+// 通路の点が入った共有は、アプリが受けない /index.php で渡す(アプリは通路の点を読めず、経由地を黙って外す)
+const linkBox = { routeViaIndexes: [], routeViaStops: [], KM_VIA_SHARE_MAX: 20, currentRoutePath: ['a1', 'a2'], routeStartLabel: 'S', routeEndLabel: 'G', graphData: { nodes: {} }, routeNodeLabel: () => '', showRoomNotice: () => {}, links: [] };
+linkBox.shareUrl = (link) => linkBox.links.push(link);
+linkBox.routeShareQuery = () => linkBox.query;
+vm.createContext(linkBox);
+vm.runInContext(extract('shareRoute') + '\n;0;', linkBox, { filename: 'app.js (link)' });
+['from=a1&to=a2', 'from=a1&to=a2&via=r2~937~1044', 'from=r2~1~1&to=a2'].forEach((query) => { linkBox.query = query; linkBox.shareRoute(); });
+check('共有: 通路の点が入るときだけ /index.php', ['/?from=a1&to=a2', '/index.php?from=a1&to=a2&via=r2~937~1044', '/index.php?from=r2~1~1&to=a2'], linkBox.links);
+
+// 網を読めなかった・まだ届いていないときは、「道が無い」と言わない
+const lateBox = { autoPathsFailed: false, autoPathsLoad: null, dijkstra: { blockedByEvent: 2 }, graphData: { nodes: {} }, window: {} };
+vm.createContext(lateBox);
+vm.runInContext(extract('autoPathsProblem') + '\n' + extract('routeFailureMessage') + '\n;0;', lateBox, { filename: 'app.js (late)' });
+const whyNot = (failed, load) => { Object.assign(lateBox, { autoPathsFailed: failed, autoPathsLoad: load }); return lateBox.routeFailureMessage('a', 'b').slice(0, 14); };
+check('引けないわけ: 読めなかった・読み込み中・網はある', ['通路のデータを読めませんでした', '通路のデータを読み込んでいます', 'イベント中の通行止めにより、'].map((s) => s.slice(0, 14)),
+    [whyNot(true, null), whyNot(false, {}), whyNot(false, null)]);
+
+// 共有を開いて場所が見つからないとき。通路の点が入っていて網を読めなかったなら、そう言う(「今は案内していない」とは言わない)
+const openBox = { said: [], ran: 0, problem: '', document: { querySelector: (q) => { const v = openBox.meta[q.slice(11, -2)]; return v === undefined ? null : { getAttribute: () => v }; } } };
+Object.assign(openBox, { autoPathsProblem: () => openBox.problem, showRoomNotice: (text) => openBox.said.push(text), syncViaField: () => {}, runRoute: () => { openBox.ran++; }, graphData: { nodes: {} } });
+openBox.sharedPlace = (shared, poi) => (shared ? (shared === 'gone' || (/^r/.test(shared) && openBox.problem) ? false : { id: shared, label: shared, poi: null }) : poi ? false : null);
+openBox.sharedStops = (text) => { const list = text.split(',').map((s) => ({ id: s })).filter((s) => !(/^r/.test(s.id) && openBox.problem) && s.id !== 'ngone'); return { list, missing: text.split(',').length - list.length }; };
+vm.createContext(openBox);
+vm.runInContext(extract('openSharedFocus') + '\n;0;', openBox, { filename: 'app.js (open)' });
+const opened = (problem, from, to, via, vias) => {
+    Object.assign(openBox, { problem, said: [], ran: 0, routeVias: [], routeViaId: null });
+    openBox.meta = Object.fromEntries(Object.entries({ from, to, via, vias }).filter(([, v]) => v).map(([k, v]) => ['km-focus-' + k, v]));
+    openBox.openSharedFocus();
+    return [openBox.said.map((s) => s.slice(0, 12)).join(), openBox.ran];
+};
+const lateText = '通路のデータを読めませんでした。ページを読み込み直してください。';
+check('共有を開く: 全部見つかれば何も言わずに引く', [['', 1], ['', 1], ['', 1]], [opened('', 'a', 'b'), opened('', 'r1', 'b', 'r2'), opened('', 'a', 'b', '', 'na,r2')]);
+check('共有を開く: 無くなった場所は「今は案内していません」', ['共有された経路の場所は', '共有された経由地は、今', '共有された経由地のうち'].map((s) => s.slice(0, 11)),
+    [opened(lateText, 'a', 'gone'), opened(lateText, 'a', 'b', 'gone'), opened(lateText, 'a', 'b', '', 'na,ngone')].map((r) => r[0].slice(0, 11)));
+check('共有を開く: 通路の点が網を読めないせいで見つからないなら、そう言う(端・経由地・いくつもの経由地)', [[lateText.slice(0, 12), 0], [lateText.slice(0, 12), 1], [lateText.slice(0, 12), 1]],
+    [opened(lateText, 'r1', 'b'), opened(lateText, 'a', 'b', 'r2'), opened(lateText, 'a', 'b', '', 'na,r2')]);
+
 // 区間は経路の中の位置を持つ(引き返すと同じ地点が 2 度出るので、id から探さない)
 const indexed = sandbox.buildRouteSteps(['a', 'r1', 's1', 's2', 's3', 'r3', 'goal']);
 check('区間は経路の中の位置を持つ', [2, 6], indexed.map((s) => s.index));
 
-console.log('');
-if (failures === 0) {
-    console.log(`すべて通過 (${count} 件)`);
-    process.exit(0);
-}
-console.log(`${failures} 件 失敗 (${count} 件中)`);
-process.exit(1);
+// 経路の共有は網を待ってから開く。止まったままなら見切り、待つ間に自分で選んだ人の経路は上書きしない
+(async () => {
+    const openWith = async ({ load, timeUp, chosen }) => {
+        const box = { focusShareDone: false, routeStartId: null, routeEndId: null, autoPathsLoad: load, log: [], Promise, document: { querySelector: () => ({}) } };
+        box.window = { setTimeout: (run) => { if (timeUp) run(); } };
+        box.showRoomNotice = (text) => { box.log.push(text); return { remove: () => box.log.push('消す') }; };
+        box.openSharedFocus = () => box.log.push('開く');
+        vm.createContext(box);
+        vm.runInContext(extract('focusFromUrl') + '\n;0;', box, { filename: 'app.js (focus)' });
+        box.focusFromUrl();
+        box.focusFromUrl();
+        if (chosen) box.routeEndId = 'a1';
+        await new Promise((resolve) => setImmediate(resolve));
+        return box.log;
+    };
+    const waiting = '共有された経路を読み込んでいます…';
+    const never = new Promise(() => {});
+    check('共有を開く: 網が無い・もう読めているなら待たない(2 回呼んでも 1 回)', ['開く'], await openWith({ load: null }));
+    check('共有を開く: 網を待ち、届いたら知らせを消して開く', [waiting, '消す', '開く'], await openWith({ load: Promise.resolve() }));
+    check('共有を開く: 届かないうちは開かない', [waiting], await openWith({ load: never }));
+    check('共有を開く: 止まったままなら見切って開く', [waiting, '消す', '開く'], await openWith({ load: never, timeUp: true }));
+    check('共有を開く: 待つ間に自分で場所を選んだら上書きしない', [waiting, '消す'], await openWith({ load: Promise.resolve(), chosen: true }));
+
+    console.log('');
+    console.log(failures === 0 ? `すべて通過 (${count} 件)` : `${failures} 件 失敗 (${count} 件中)`);
+    process.exit(failures === 0 ? 0 : 1);
+})();

@@ -239,6 +239,7 @@
          *   betaArrows       … 出発・到着の印を出さず、矢印だけで経路を出す(app.js の drawPath)
          *   betaRoadStart    … 通路の点を地図に出し、出発地にできる
          *   betaRoadGoal     … 通路の点を地図に出し、目的地にできる(2026-11-25。app.js の isGoalableNode)
+         *   betaRoadVia      … 通路の点を地図に出し、経由地にできる(2026-12-23、段 66。app.js の isViaableNode。「経由地を使う」が ON のときに効く)
          *   betaMemo        … 場所に自分のメモを書ける(端末の中だけ。Main/room-memo.js)
          *   betaStreetView   … ストリートビューの写真を出す(管理画面で来場者に出していなくても)
          *   betaCamera       … カメラの景色で今いる場所を判断する(Main/scene-locate.js)
@@ -254,6 +255,7 @@
         betaArrows: false,
         betaRoadStart: false,
         betaRoadGoal: false,
+        betaRoadVia: false,
         betaMemo: false,
         betaStreetView: false,
         betaCamera: false,

@@ -678,7 +678,7 @@ function km_check_map_review_8(): void
     check_bool('G: 階段の札「▲上行き」「▼下行き」を英語に(並びは「, 」・範囲は「–」。試験は i18n.test.js)', str_contains($i18n, "[/^▲上行き (.+)$/, (m) => '▲ Up ' + floorListEn(m[1])],")
         && str_contains($i18n, "[/^▼下行き (.+)$/, (m) => '▼ Down ' + floorListEn(m[1])],"));
     check_bool('言葉を切り替えても出していた経路を from=・to= で引き継ぐ(共有と同じ問い合わせ)', str_contains($app, 'window.kmRouteShareQuery = routeShareQuery;')
-        && str_contains($app, "shareUrl('/?' + query, label + '(高専マップ案内)');") && str_contains($i18n, "if (routeQuery) url = new URL('/?' + routeQuery, root.location.origin);"));
+        && str_contains($app, "shareUrl((query.includes('~') ? '/index.php?' : '/?') + query, label + '(高専マップ案内)');") && str_contains($i18n, "if (routeQuery) url = new URL('/?' + routeQuery, root.location.origin);"));
     check_bool('#25: 英語の札は 1 行 16 字・3 行まで、部屋は「, 建物名」を外す', str_contains($app, 'const max = 16;') && str_contains($app, 'const maxLines = 3;')
         && str_contains($app, 'if (lines.length === maxLines) { cut = true; break; }') && str_contains($app, "return comma > 0 && /棟|館|センター|工場|施設/.test(String(node.subtitle || '')) ? english.slice(0, comma) : english;"));
     check_bool('#25: 英語の画面では一覧の 2 行目の建物の階を英語の建物名に・建物の階の帯も英語', str_contains($app, 'if (building && building.label) return englishBuildingFloorLabel(building.label) || building.label;')
@@ -1272,7 +1272,7 @@ function km_check_map_review_1(): void
         && str_contains($app, 'var pendingEndpoint = null;'));
     // #27・#2・#11(経路の欄の開け閉て・「入力を畳む」・帯の「✕ 案内をやめる」・帯の区間の番号)は、段 41 で欄と帯ごと外した
     check_bool('#32・#10: 案内を始めても寄りすぎない', str_contains($app, 'padding.maxZoom = floorFitZoom + KM_ROUTE_FIT_MAX_STEPS;'));
-    check_bool('#33: 行き止まりの往復では「引き返す」と言わない', str_contains($view, "const spur = kind === 'back' && from && Math.hypot(b.x - from.x, b.y - from.y) < spurDistance;"));
+    check_bool('#33: 行き止まりの往復では「引き返す」と言わない(経由地にした通路の点では言う。段 66)', str_contains($view, "const spur = kind === 'back' && stopAt < 0 && from && Math.hypot(b.x - from.x, b.y - from.y) < spurDistance;"));
     check_bool('#35: 出発地と目的地は目印にしない', str_contains($app, '.filter(([id, n]) => !endpoints.has(id) && !n.hidden'));
     check_bool('#9: 同じ階の中の案内では、ほかの階段の札を出さない', str_contains($app, 'if (routeFloors.length > 0 && routeFloors.every((floor) => floor === routeFloors[0])) return;'));
     check_bool('#34: 最初と最後の線は通路の線へ下ろした足へ', str_contains($app, 'const lineOverrides = routeEndLineOverrides(pathNodeIds);')
@@ -11825,9 +11825,10 @@ function km_check_layout(): void
     check_bool('段 9-3: 詳しい情報の「経由地にする」は ON のときだけ(場所・企画の 2 か所)・setAsLocation の via は OFF なら受けない',
         substr_count($appJs, '${viaActive() ? `<button class="popup-btn secondary km-detail-via" data-km-pick="via"') === 2
         && str_contains($appJs, "if (type === 'via') {\n            // 経由地(段 9-3)。欄が出ていないとき(設定が OFF)は受けない\n            if (!viaActive()) return;\n            if (multiViaActive()) {"));
-    check_bool('段 9-3: 共有のリンクに via= / viaPoi=・開くときは設定が OFF でも経由地つき・index.php は 32 字の id か数字だけ',
-        str_contains($appJs, "? 'viaPoi=' + stops[0].poi : 'via=' + encodeURIComponent(stops[0].id);") && str_contains($appJs, "const via = viasText ? null : end('km-focus-via', 'km-focus-via-poi');")
-        && str_contains($appJs, 'routeViaFromShare = true;') && str_contains($index, "\$kmFocusVia = \$kmNodeIdParam('via');")
+    // 段 66 から index.php は通路の点の形も通す($kmRouteEndParam。下の「段 66」で実物の正規表現を試す)
+    check_bool('段 9-3: 共有のリンクに via= / viaPoi=・開くときは設定が OFF でも経由地つき・index.php は 32 字の id か通路の点の形か数字だけ',
+        str_contains($appJs, "? 'viaPoi=' + stops[0].poi : 'via=' + encodeURIComponent(stops[0].id);") && str_contains($appJs, "const via = viasText ? null : sharedPlace(read('km-focus-via'), read('km-focus-via-poi'));")
+        && str_contains($appJs, 'routeViaFromShare = true;') && str_contains($index, "\$kmFocusVia = \$kmRouteEndParam('via');")
         && str_contains($index, "\$kmFocusViaPoi = \$kmFocusVia === null ? \$kmPoiParam('viaPoi') : null;"));
     // 帯の「経由: …」は段 41 で帯ごと外した(経由地は経路の節の一覧と地図の印)
     check_bool('段 9-3: 地図に「経由」の印(緑の縁)・リセットと案内AIの新しい経路で経由地を外す・英語',
@@ -11850,17 +11851,21 @@ function km_check_layout(): void
         str_contains($appJs, "return viaActive() && (kmBeta('betaMultiVia') || routeVias.length > 0);")
         && str_contains($appJs, "routeVias.push({ id: nodeId, poi: poi ? Number(poi.id) : null, label: label });")
         && str_contains($appJs, "if (!keys.includes('betaMultiVia')) return;") && str_contains($appJs, "} else if (!routeViaFromShare && routeVias.length > 0) {"));
-    check_bool('段 23-2: 並べ直しは出発地と目的地を動かさない・8 個までは全部の順・9 個から近い順 + 2-opt・長さは findRoute の lastPathCost',
+    // 段 66: 長さは案内と同じ網(bestLeg)で測る。今の網だけで測っていて、道ノードを消した 1〜5F では並べ直しが効いていなかった
+    check_bool('段 23-2: 並べ直しは出発地と目的地を動かさない・8 個までは全部の順・9 個から近い順 + 2-opt・長さは案内と同じ網(bestLeg。段 66)',
         str_contains($appJs, 'function orderViasShortest(count, cost) {') && str_contains($appJs, 'if (count >= 2 && count <= 8) {')
-        && str_contains($appJs, "memo.set(key, leg ? dijkstra.lastPathCost : Infinity);") && str_contains($appJs, 'if (stops.length >= 9) {'));
+        && str_contains($appJs, "const leg = bestLeg(points[a], points[b]);\n                    memo.set(key, leg ? leg.cost : Infinity);")
+        && !str_contains($appJs, 'dijkstra.findRoute(points[a], points[b])'));
     check_bool('段 23-2: 共有は 1 つなら via= / viaPoi=・2 つ以上は vias=・20 を超えたら作らない(ボタンも押せない)・index.php は 2〜20 個で形を確かめる',
-        str_contains($appJs, "const KM_VIA_SHARE_MAX = 20;") && str_contains($appJs, "return 'vias=' + stops.map((s) => (s.poi !== null && s.poi !== undefined ? 'p' + s.poi : 'n' + encodeURIComponent(s.id))).join(',');")
+        // 通路の点(段 66)は r で始まる形のまま並べる(n を付けない)
+        str_contains($appJs, "const KM_VIA_SHARE_MAX = 20;") && str_contains($appJs, "return 'vias=' + stops.map((s) => (s.poi !== null && s.poi !== undefined ? 'p' + s.poi : (/^r.+~\\d+~\\d+\$/.test(s.id) ? '' : 'n') + encodeURIComponent(s.id))).join(',');")
         // 押せなくするのは経路の節の「経路を共有」(段 41。routeInfo の shareBlocked)
         && str_contains($appJs, "if (routeViaIndexes.length > KM_VIA_SHARE_MAX) {\n            showRoomNotice(") && str_contains($appJs, 'shareBlocked: routeViaIndexes.length > KM_VIA_SHARE_MAX ?')
-        && str_contains($index, "\$viaOk = count(\$viaTokens) >= 2 && count(\$viaTokens) <= 20;") && str_contains($index, "preg_match('/^(?:n[0-9A-Fa-f-]{32,36}|p[1-9]\\d{0,9})\$/', \$viaToken) !== 1")
+        && str_contains($index, "\$viaOk = count(\$viaTokens) >= 2 && count(\$viaTokens) <= 20;") && str_contains($index, "preg_match('/^(?:n[0-9A-Fa-f-]{32,36}|p[1-9]\\d{0,9}|' . KM_SHARE_ROAD_POINT . ')\$/D', \$viaToken) !== 1")
         && str_contains($index, '<meta name="km-focus-vias" content="<?= km_home_e($kmFocusVias) ?>">'));
     check_bool('段 23-2: vias= で開くと開いた人の Beta が OFF でも全部を通る・経由地にできない地点は外して知らせる・英語(帯の番号は段 41 で帯ごと外した)',
-        str_contains($appJs, "if (node && !node.hidden && isRoutableNode(node)) stop = { id: id, poi: null, label: getLabelForNode(id, node) };")
+        // 読み取り(sharedStops)の試験は route.test.js
+        str_contains($appJs, "const { list, missing } = sharedStops(viasText);\n                routeViaFromShare = true;") && str_contains($appJs, "if (missing > 0) noticeMissing(`共有された経由地のうち")
         && str_contains($i18nJs92, "[/^経由 (\\d+): (.+)\$/, (m, t) => 'Stop ' + m[1] + ': ' + t(m[2])],") && str_contains($i18nJs92, "'近い順に並べ直す': 'Reorder by shortest route',")
         && str_contains($i18nJs92, "'経由地を無制限に(経由地を使うときに、いくつでも足せる)': 'Unlimited stops (add as many stops as you like)',"));
     /*
@@ -11872,6 +11877,7 @@ function km_check_layout(): void
     $routeView20 = (string) file_get_contents(__DIR__ . '/../Main/route-view.js');
     $mapDataApi20 = (string) file_get_contents(__DIR__ . '/../api/map-data.php');
     $panoramaLib20 = (string) file_get_contents(__DIR__ . '/../lib/panorama.php');
+    // betaRoadVia(通路の点を経由地に)は 2026-12-23 に足した(段 66。利用者「道ノードも経由地として設定できるように」)
     // betaRoadGoal(通路の点を目的地に)は 2026-11-25 に足した(利用者の指示)
     // betaMultiVia(経由地を無制限に)は 2026-11-26 に足した(段 23-2。利用者の指示)
     // betaRoomCenter(場所の印を部屋の真ん中に)は 2026-11-26 に足し(段 24)、11-27 に Release にして外した(段 26-2。利用者の指示)
@@ -11880,8 +11886,8 @@ function km_check_layout(): void
     // betaFacilityText(建物は名前だけ)は 2026-12-10 に足した(段 36-2。利用者の指示)
     // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。利用者の文書の案 7+1)
     // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。利用者「正式にする」)
-    $betaKeys20 = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
-    check_bool('段 20-A: Beta の値 11 個はどれも既定 OFF・app.js の一覧と同じ・地図編集では効かない',
+    $betaKeys20 = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
+    check_bool('段 20-A: Beta の値 12 個はどれも既定 OFF・app.js の一覧と同じ・地図編集では効かない',
         array_reduce($betaKeys20, static fn ($ok, $key) => $ok && str_contains($mapStyle20, $key . ': false,'), true)
         && str_contains($appJs, "const KM_BETA_KEYS = ['" . implode("', '", $betaKeys20) . "'];")
         && str_contains($appJs, "return !window.isAdmin && tuning[key] === true;"));
@@ -12496,15 +12502,16 @@ function km_check_layout(): void
     $memoJs20b = (string) file_get_contents(__DIR__ . '/../Main/room-memo.js');
     $index20b = (string) file_get_contents(__DIR__ . '/../index.php');
     $i18n20b = (string) file_get_contents(__DIR__ . '/../Main/i18n.js');
-    check_bool('段 20-B: 通路の点は Beta のときだけ描いて出発地・目的地にできる(経由地は isRoutableNode のまま)・呼び名は「通路(1F)」',
+    check_bool('段 20-B: 通路の点は Beta のときだけ描いて出発地・目的地・経由地にできる(経由地は段 66 の isViaableNode)・呼び名は「通路(1F・…の近く)」か「通路(1F)」',
         str_contains($appJs20b, "return Boolean(node) && !node.hidden && node.type === 'road' && kmBeta('betaRoadStart');")
-        && str_contains($appJs20b, "!(type === 'start' ? isStartableNode(node) : type === 'via' ? isRoutableNode(node) : isGoalableNode(node))")
+        && str_contains($appJs20b, "!(type === 'start' ? isStartableNode(node) : type === 'via' ? isViaableNode(node) : isGoalableNode(node))")
         // 段 58(12-23): 道ノードに加えて、通路の網の本体の点も出す(道ノードは段 28 で消した)
-        && str_contains($appJs20b, "if (kmBeta('betaRoadStart') || kmBeta('betaRoadGoal')) {\n            // 道ノード(残っている地図だけ)と、通路の網の本体の点")
+        && str_contains($appJs20b, "if (kmBeta('betaRoadStart') || kmBeta('betaRoadGoal') || roadViaOn()) {\n            // 道ノード(残っている地図だけ)と、通路の網の本体の点")
         && str_contains($appJs20b, ".concat(autoPickPoints(autoRouteGraph, window.currentFloor));")
         && str_contains($appJs20b, "if (!graph.floors.map(String).includes(f)) return [];")
-        && str_contains($appJs20b, ".filter((id) => /^auto:[^:]+:\\d+$/.test(id) && String(graph.autoNodes[id].floor) === f)")
-        && str_contains($appJs20b, 'const label = `通路(${plainFloorLabel(node.floor)})`;')
+        // 段 66: 線の無い点は出さない(押しても経路が引けない)
+        && str_contains($appJs20b, ".filter((id) => /^auto:[^:]+:\\d+$/.test(id) && String(graph.autoNodes[id].floor) === f && linked.has(id))")
+        && str_contains($appJs20b, 'const label = near ? `通路(${plainFloorLabel(node.floor)}・${near} の近く)` : `通路(${plainFloorLabel(node.floor)})`;')
         && str_contains($i18n20b, "[/^通路\\((.+)\\)$/, (m, t) => 'Path (' + t(m[1]) + ')'],"));
     // 2026-11-25、利用者の指示「Beta の項目に、通路の点を出して、目的地にできるようにする、を追加」
     check_bool('Beta: 通路の点を目的地に(isGoalableNode・ON にした方のボタンだけ・英語・既定 OFF)',
@@ -12514,6 +12521,52 @@ function km_check_layout(): void
         && str_contains((string) file_get_contents(__DIR__ . '/../Main/map-tuning.js'), "toggle('通路の点を出して、目的地にできるようにする', 'betaRoadGoal');")
         && str_contains($i18n20b, "'通路の点を出して、目的地にできるようにする': 'Show path points and allow them as a destination',")
         && str_contains($i18n20b, "'通路の点です。ここまでの道順を出せます。':") && str_contains($i18n20b, "'通路の点です。ここまでの道順も、ここから出発する道順も出せます。':"));
+    /*
+     * 段 66(2026-12-23、利用者「Website側で道ノードも経由地として設定できるようにお願いします」)。Beta「通路の点を出して、経由地にできるようにする」。
+     * 動きの試験は src/scripts/js/ の routable・route・auto-route・route-view・i18n。ここは、試験が写している形と、つなぎ目を見る
+     */
+    $tuning66 = (string) file_get_contents(__DIR__ . '/../Main/map-tuning.js');
+    $autoRoute66 = (string) file_get_contents(__DIR__ . '/../Main/auto-route.js');
+    $routeView66 = (string) file_get_contents(__DIR__ . '/../Main/route-view.js');
+    check_bool('段 66: 通路の点を経由地に(isViaableNode)・点とボタンは「経由地を使う」も ON のときだけ・切り替えと英語',
+        str_contains($appJs20b, "return Boolean(node) && !node.hidden && node.type === 'road' && kmBeta('betaRoadVia');")
+        && str_contains($appJs20b, "return kmBeta('betaRoadVia') && viaActive();") && str_contains($appJs20b, 'const canVia = roadViaOn();')
+        && str_contains($appJs20b, "const viaBtn = canVia ? `<button class=\"popup-btn \${canGoal || canStart ? 'secondary' : 'km-detail-route'} km-detail-via\" data-km-pick=\"via\" data-km-node=\"\${escapeHtml(id)}\">経由地にする</button>` : '';")
+        && str_contains($tuning66, "toggle('通路の点を出して、経由地にできるようにする(「経由地を使う」も ON になります)', 'betaRoadVia');")
+        && str_contains($i18n20b, "'通路の点を出して、経由地にできるようにする(「経由地を使う」も ON になります)':"));
+    check_bool('段 66: 通路の点の説明の組み立ては i18n.test.js が写している形のまま(英語の辞書は組み合わせごと)',
+        str_contains($appJs20b, "const uses = [canGoal ? 'ここまでの道順' : '', canStart ? 'ここから出発する道順' : '', canVia ? 'ここを通る道順' : ''].filter(Boolean);")
+        && str_contains($appJs20b, "const note = uses.length > 1 ? `通路の点です。\${uses.map((use) => use + 'も').join('、')}出せます。` : `通路の点です。\${uses.join('')}を出せます。`;"));
+    check_bool('段 66: Beta を ON にしたら「経由地を使う」も ON・「経由地を使う」を切り替えたら点を出し入れする',
+        str_contains($appJs20b, "if (keys.includes('betaRoadVia')) turnOnViaWithRoads();")
+        && str_contains($appJs20b, "if (kmBeta('betaRoadVia')) renderGlobalEdges();"));
+    check_bool('段 66: 経由地にした通路の点は間引かない・線の引き直しで動かさない・ほかの経路には印を付けない',
+        str_contains($appJs20b, 'window.KM_AUTO_ROUTE.simplifyAutoPath(joined.path, graphData.nodes, joined.viaIndexes);') && str_contains($autoRoute66, 'if (mustKeep.has(k)) {')
+        && str_contains($appJs20b, 'const viaAt = pathNodeIds === currentRoutePath ? routeViaIndexes : [];') && str_contains($appJs20b, "node.type === 'road' && viaAt.includes(i) ? { stop: true } : {});")
+        && str_contains($appJs20b, 'src: i, stop: base[i].stop === true }));') && str_contains($routeView66, "if (!p || !a || !b || touched[road] || a.stop || a.type !== 'road' || !passable(b)) return;"));
+    check_bool('段 66: 「経由地が原因で引けないか」も案内と同じ網で見る', str_contains($appJs20b, '} else if (stops.length > 0 && bestLeg(startNode, endNode)) {')
+        && str_contains($appJs20b, 'for (const finder of [autoDijkstra, dijkstra]) {'));
+    check_bool('段 66: 共有は通路の点を番号でなく場所で入れる(端と経由地)・経路の共有は網を読み終えてから開く・部屋の共有は待たない',
+        str_contains($appJs20b, "'from=' + encodeURIComponent(shareIdOf(from));") && str_contains($appJs20b, "'to=' + encodeURIComponent(shareIdOf(to));")
+        && str_contains($appJs20b, 'return { id: shareIdOf(id), poi: stop && stop.id === id ? stop.poi : null };')
+        && str_contains($appJs20b, "if (document.querySelector('meta[name=\"km-focus-route-options\"]') && autoPathsLoad) {")
+        && substr_count($index20b, 'name="km-focus-route-options"') === 1);
+    // 待ち方・見切り・地点への直し方の試験は route.test.js(focusFromUrl・sharedPlace)。ここは PHP の受け口から画面までのつなぎ目
+    check_bool('段 66: 共有の端は from=・to= とも通路の点の形を受け(前後に余分な字があれば断る)、画面が今の網の点に直す',
+        str_contains($index20b, "\$kmFocusFrom = \$kmRouteEndParam('from');\n\$kmFocusTo = \$kmRouteEndParam('to');")
+        && str_contains($index20b, "return is_string(\$value) && preg_match('/^' . KM_SHARE_ROAD_POINT . '\$/D', \$value) === 1 ? \$value : \$kmNodeIdParam(\$name);")
+        && str_contains($appJs20b, "const from = sharedPlace(read('km-focus-from'), read('km-focus-from-poi'));\n        const to = sharedPlace(read('km-focus-to'), read('km-focus-to-poi'));"));
+    // 受け口の正規表現は index.php から取り出した実物で試す
+    preg_match("/const KM_SHARE_ROAD_POINT = '([^']+)';/", $index20b, $roadPoint66);
+    $roadPass66 = static fn (string $value): bool => preg_match('/^' . ($roadPoint66[1] ?? '(?!)') . '$/D', $value) === 1;
+    check('段 66: 共有の受け口が通す通路の点の形(階 ~ x ~ y)', [true, true, true], array_map($roadPass66, ['r2~937~1044', 'routside~0~0', 'rbldg_library_1f~600~12']));
+    check('段 66: 共有の受け口が断る形', array_fill(0, 10, false), array_map($roadPass66, [
+        '', 'r2~937', "r2~937~1044\n", 'r2~937~10444', 'r2~-5~10', 'r~1~1', 'auto:2:7', 'r"><script>~1~1', 'r2~937~1044,n0', 'r' . str_repeat('a', 41) . '~1~1',
+    ]));
+    check('段 66: vias= の長さの上限は、いちばん長い形 20 個と区切り', true,
+        str_contains($index20b, 'strlen($viasParam) <= 20 * ' . strlen('r' . str_repeat('a', 40) . '~1600~1200') . ' + 19'));
+    check_bool('段 66: 現在地の QR(here=)と部屋の共有(room=)は通路の点の形を受けない',
+        str_contains($index20b, "\$kmHere = \$kmNodeIdParam('here');") && str_contains($index20b, "preg_match('/^[0-9A-Fa-f-]{32,36}\$/', \$roomParam) === 1"));
     // 入力欄の value と textarea の placeholder は i18n の見張りが訳さない(本番で日本語のままだった)。英語の画面では作る側で訳す
     check_bool('段 20-B: 英語の画面では、出発の欄の「通路(1F)」とメモの placeholder を作る側で訳す(見張りは value と textarea を訳さない)',
         str_contains($appJs20b, "return i18n && i18n.lang === 'en' && typeof i18n.translate === 'function' ? i18n.translate(label) : label;")
@@ -12793,7 +12846,7 @@ function km_check_layout(): void
     $gmIndex = (string) file_get_contents(__DIR__ . '/../index.php');
     $gmCss = (string) file_get_contents(__DIR__ . '/../Main/styles.css');
     check_bool('出発地・目的地は地点の id で持つ・一時地点はつなぎ先(道でも)で断らない', str_contains($gmApp, 'const startNode = routeStartId || resolveNodeByLabel(startText);')
-        && str_contains($gmApp, "if (poi ? String(poi.anchorNodeId) !== String(nodeId) : !(type === 'start' ? isStartableNode(node) : type === 'via' ? isRoutableNode(node) : isGoalableNode(node))) return;")
+        && str_contains($gmApp, "if (poi ? String(poi.anchorNodeId) !== String(nodeId) : !(type === 'start' ? isStartableNode(node) : type === 'via' ? isViaableNode(node) : isGoalableNode(node))) return;")
         && str_contains($gmApp, 'data-km-poi="${Number(poi.id)}"'));
     check_bool('片方だけ選んだら経路の欄を開いて、もう片方を尋ねる', str_contains($gmApp, "openRoutePanel(type === 'start' ? 'end' : 'start');") && str_contains($gmApp, "openRoutePanel(startNode ? 'end' : 'start');"));
     check_bool('出発・到着の印は札より前の層・経路の線は点より前', str_contains($gmApp, "window.map.createPane('kmRoutePins').style.zIndex = '680';")
@@ -12808,7 +12861,7 @@ function km_check_layout(): void
     check_bool('共有: 場所・一時地点・経路の URL。navigator.share が無ければ写す', str_contains($gmApp, "shareUrl('/?poi=' + Number(button.dataset.kmPoi)")
         // 2026-11-23(段 8-6)から経路の問い合わせは routeShareQuery(言葉の切り替えと共用)
         // 段 9-3 から経由地(viaPart。経由地なしなら空で外す)も載せる
-        && str_contains($gmApp, "return [fromPart, toPart, viaPart].filter(Boolean).concat(optionParts).join('&');") && str_contains($gmApp, "shareUrl('/?' + query, label") && str_contains($gmApp, "'fromPoi=' + routeStartPoi") && str_contains($gmApp, 'await navigator.clipboard.writeText(url);'));
+        && str_contains($gmApp, "return [fromPart, toPart, viaPart].filter(Boolean).concat(optionParts).join('&');") && str_contains($gmApp, "+ query, label + '(高専マップ案内)');") && str_contains($gmApp, "'fromPoi=' + routeStartPoi") && str_contains($gmApp, 'await navigator.clipboard.writeText(url);'));
     check_bool('共有のリンクは字の形だけ確かめて meta で渡す(from/to は 32 字の 16 進・poi は数字)', str_contains($gmIndex, "preg_match('/^[0-9A-Fa-f-]{32,36}\$/', \$value) !== 1")
         && str_contains($gmIndex, "preg_match('/^[1-9]\\d{0,9}\$/', \$poiParam) === 1") && str_contains($gmIndex, '<meta name="km-focus-from" content="<?= km_home_e($kmFocusFrom) ?>">') && str_contains($gmIndex, '$kmFocusFromPoi = $kmFocusFrom === null ? $kmPoiParam(\'fromPoi\') : null;'));
     check_bool('表示調整・履歴・予定も左の引き出しに出す', str_contains((string) file_get_contents(__DIR__ . '/../Main/map-tuning.js'), "sheet.open({ key: 'tuning', title: '表示調整'")

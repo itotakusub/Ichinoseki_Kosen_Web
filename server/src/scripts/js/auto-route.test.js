@@ -164,6 +164,41 @@ console.log('\n== 前室の中の並び(v 2・段 26-3) ==');
     check('扉で行き過ぎて戻る点は消す(線の上を戻るだけ)', ['P', 'auto:1:0', 'auto:1:1', 'Q'], slim.path);
 }
 
+console.log('\n== 通路の点を経由地に(段 66) ==');
+{
+    /*
+     * world() の 1F: 廊下 (0,0)—(50,0)—(100,0)—(150,0)—(200,0)。部屋 A(50,30) から、廊下の点(経由地)を通って部屋 B(150,30) へ。
+     * app.js の routeThrough と同じく区間ごとに引いてつなぎ、経由地の位置を渡して間引く
+     */
+    const { nodes, edges, auto } = world();
+    const g = autoRoute.buildRouteGraph(nodes, edges, auto);
+    const d = new Dijkstra(g.nodes, g.edges, {});
+    const through = (from, via, to) => {
+        const first = d.findRoute(from, via);
+        return { path: first.concat(d.findRoute(via, to).slice(1)), at: first.length - 1 };
+    };
+    const straight = through('A', 'auto:1:2', 'B');
+    const kept = autoRoute.simplifyAutoPath(straight.path, g.nodes, [straight.at]);
+    check('真っ直ぐな廊下の途中の経由地も残る', ['auto:1:2', true], [kept.path[kept.keep.indexOf(straight.at)], kept.keep.includes(straight.at)]);
+    const lost = autoRoute.simplifyAutoPath(straight.path, g.nodes);
+    check('位置を渡さなければ今までどおり間引く(曲がらない点は消える)', false, lost.path.includes('auto:1:2'));
+
+    // 廊下の先まで行って折り返す: A → (200,0) → B
+    const back = through('A', 'auto:1:4', 'B');
+    const slim = autoRoute.simplifyAutoPath(back.path, g.nodes, [back.at]);
+    check('折り返す所の経由地も残り、行きと帰りの真っ直ぐな点は消える', ['A', 'auto:1:1', 'auto:1:4', 'auto:1:3', 'B'], slim.path);
+    const at = slim.keep.indexOf(back.at);
+    const points = slim.path.map((id, i) => Object.assign({ id }, g.nodes[id], i === at ? { stop: true } : {}));
+    const expanded = [];
+    view.routeLinePoints(points).forEach((list, i) => list.forEach((q) => expanded.push({ id: points[i].id, x: q.x, y: q.y, floor: points[i].floor, stop: points[i].stop === true })));
+    check('折り返す所で「引き返す」と言う', ['auto:1:4'], view.routeTurns(expanded).filter((turn) => turn.turn === 'back').map((turn) => turn.id));
+    check('線は経由地の点を通る', true, expanded.some((q) => q.x === 200 && q.y === 0));
+    // 経由地の先の曲がりは、経由地から測る。手前の部屋から測ると 2.6° に見えて消え、線が 4.5 ずれる
+    const after = { A: { floor: '1', x: 0, y: 0 }, 'auto:1:0': { floor: '1', x: 100, y: 0 }, 'auto:1:1': { floor: '1', x: 110, y: 5 }, 'auto:1:2': { floor: '1', x: 200, y: 5 }, B: { floor: '1', x: 210, y: 5 } };
+    check('経由地のすぐ先の曲がりは消さない', [0, 1, 2, 4], autoRoute.simplifyAutoPath(Object.keys(after), after, [1]).keep);
+    check('壊れた位置を渡しても止まらない', slim.path.filter((id) => id !== 'auto:1:4'), autoRoute.simplifyAutoPath(back.path, g.nodes, [-1, 999]).path.filter((id) => id !== 'auto:1:4'));
+}
+
 console.log('\n== 古いつなぎ・通行止め・壊れた網 ==');
 {
     const { nodes, edges, auto } = world();

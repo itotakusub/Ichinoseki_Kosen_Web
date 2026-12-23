@@ -24,8 +24,8 @@
                       **3DGS の自動化ツールの面の向きの決まりに合わせて確かめること**
   --landmarks <json>  見取り図との合わせ方の目印。[{"frame": "frame_0001", "x": 812.5, "y": 433.0}, …](2 つ以上)。
                       「このコマを撮った所は見取り図のここ」を、管理画面の見取り図で押した x・y(Web の座標。y は上へ増える)で書く
-  --camera-height 1.5 カメラの床からの高さ(m)。分かれば、縮尺の確かめに使う(合わせ方は変えない)
-  --spacing 3         点の間隔(m)。歩く矢印は 30 m 以内をつなぐので、それより短く
+  --camera-height 1.5 カメラの床からの高さ(m)。分かれば、見取り図のこの場所の縮み方を出すのに使う(合わせ方は変えない)
+  --spacing 3         点の間隔(m)。歩く矢印は 30 m 以内をつなぐので、それより短く。往復した所は、先に通ったコマの点 1 つにまとめる
   --snap-walls 5      壁の向きが見取り図の縦横から この度以内なら、縦横にそろえる(0 でしない)
   --frames <dir>      正距円筒(横:縦 = 2:1)のコマのフォルダ。名前はコマの名前(拡張子は jpg・jpeg・png・webp)
   --label-prefix      点の名前の頭(既定 "動画")。名前は「動画 001」のようになる
@@ -38,12 +38,16 @@
   summary.txt     床・天井・壁の向き・縮尺・合わせの誤差・飛ばしたコマとその理由
 
 座標と角度:
-  - 見取り図の座標は Web と同じ(1 m = 10・y は上へ増える。lib/street-view-points.php)
+  - 見取り図の座標は Web と同じ(y は上へ増える。lib/street-view-points.php)。長さは「1 m = 10」として書くが、見取り図は
+    **面積や距離を無視した、見やすさのための図**(利用者 2026-12-24)なので、実際の長さとは合わない
   - 向き(heading)は、写真の真ん中が見取り図のどの向きか(見取り図の上 = 0°・右回り。Main/panorama-viewer.js と同じ)
 
 限界(2026-12-23):
   - 見取り図のどこかを写真だけから決める方法は無いので、最初に目印を 2 つ以上もらう(--landmarks)
   - 1 回に 1 つの階だけ。別の撮影(別の 3D の地図)は座標が違うので、目印はその都度要る
+  - 縮尺は 1 つだけなので、見取り図の縮み方が違う廊下をまたぐと、曲がった先で点が数 m ずれる。取り込む前に下見で確かめる
+  - 床と天井は、歩いた道筋の真下・真上の点で探す。撮影者を隠して足元の床がまったく写っていないと、床は「見つからなかった」になり、
+    カメラの高さと縮尺の確かめを出さない(点の位置と向きは出る)
   - **人の顔は、この道具はぼかさない**。来場者に出す前に scripts\\ar-blur-faces.ps1 の考え方でぼかすか、人のいない時間に撮る
 """
 
@@ -249,49 +253,132 @@ def group_frames(shots: list[Shot], pattern: str, face_yaw: dict[str, float]) ->
 
 # ---------------------------------------------------------------- 平面と線
 
-def ransac_plane(points: np.ndarray, threshold: float, normal_hint: np.ndarray | None = None, max_angle: float = 15.0,
-                 iterations: int = 600, seed: int = 0):
+FOOT_RATIO = 0.6            # 足元(頭の上)とみなす細さ = 水平の離れ ÷ 上下の離れ。廊下の壁が入らない細さ
+FLOOR_RATIO = 0.35          # 床はまずこの細さで探す。壁から 0.5 m ほどを歩くと、FOOT_RATIO では壁の下の方と窓が入る
+SPOT_RATIO = 0.2            # 同じ場所とみなす広さ = 面までの離れのこの割合。同じ所に長く止まっても 1 つと数える
+LAYER_STEP = 1.04           # 上下の離れを比で刻む幅。3D の地図の 1 単位が何 m か分からなくても同じに働く
+LAYER_STRONG = 0.3          # いちばん濃い所のこの割合以上なら、そこに面があるとみる
+LAYER_MIN_POINTS = 30       # 面とみなす点の数
+LAYER_MIN_SPOTS = 0.2       # 面の点が足元にある場所が、通った場所のこの割合より少なければ信じない(1 か所だけの台・浮いたゴミの点)
+LAYER_MAX_POINTS = 200_000  # 3DGS の点群は数百万あるので、面を探すときはここまで間引く
+TILT_SPREAD = 4.0           # 傾きを直すのに要る点の広がり(カメラから面までの離れの何倍か)
+TILT_MAX_DEG = 15.0         # カメラの上の向きの見当から、これより傾いた面は使わない
+HAND_HEIGHT_M = (0.8, 2.8)  # 手で持って歩いた高さとしてあり得る範囲。見取り図の縮み方で 6 割〜1.6 倍に出るので広めにとる
+
+
+@dataclass
+class Layer:
+    """道筋の真下(真上)で見つけた水平な面"""
+    index: np.ndarray   # 面の点の番号
+    reach: float        # カメラから面までの上下の離れ(3D の地図の単位)
+    seen: float         # 面の点が足元(頭の上)にある場所の割合(0〜1)
+
+
+def thin_out(count: int, limit: int, seed: int) -> np.ndarray:
+    """0〜count-1 の番号を、多すぎれば limit 個まで一様に間引く"""
+    if count <= limit:
+        return np.arange(count)
+    return np.sort(np.random.default_rng(seed).choice(count, limit, replace=False))
+
+
+def nearest_camera(flat: np.ndarray, cameras: np.ndarray, chunk: int = 4000) -> tuple[np.ndarray, np.ndarray]:
+    """上から見て、それぞれの点にいちばん近いコマの番号と、その水平の離れ"""
+    index = np.empty(len(flat), dtype=int)
+    distance = np.empty(len(flat))
+    for start in range(0, len(flat), chunk):
+        square = ((flat[start:start + chunk, None, :] - cameras[None]) ** 2).sum(axis=2)
+        near = square.argmin(axis=1)
+        index[start:start + chunk] = near
+        distance[start:start + chunk] = np.sqrt(square[np.arange(len(near)), near])
+    return index, distance
+
+
+def spots_of(centers: np.ndarray, e1: np.ndarray, e2: np.ndarray, size: float) -> np.ndarray:
+    """コマごとの、通った場所の番号(上から見た size 四方のます目)"""
+    cells = np.floor(np.stack([centers @ e1, centers @ e2], axis=1) / size).astype(int)
+    return np.unique(cells, axis=0, return_inverse=True)[1].reshape(-1)
+
+
+def level_layer(points: np.ndarray, centers: np.ndarray, up: np.ndarray, sign: int, seed: int = 0, ratio: float = FOOT_RATIO) -> Layer | None:
     """
-    点群から平面を 1 つ見つける(RANSAC。Open3D の segment_plane と同じ考え方)。normal_hint があれば、
-    その向きから max_angle 度以内の平面だけを候補にする。戻り (法線 n, d, 当たった点の印)。平面は n·p + d = 0
+    歩いた道筋の真下(sign = -1)か真上(+1)にある、水平な面の点を探す(2026-12-23)。
+
+    **道筋の真下には壁も窓も無い**ので、足元の細い円すい(水平の離れ ≦ ratio × 上下の離れ)の点だけを見る。
+    それまでは「カメラより下の点の中で一番大きい平面」を床にしていたので、壁や窓の点が濃い高さを床と取り違えた
+    (撮影者を隠すと床の点が減って起きる。本物の廊下で、床までの離れが本当の 1/4 になった)。
+    カメラから離れる向きに見て**最初に現れる濃い面**を選ぶ。一番濃い面にしないのは、磨いた床に映った天井や、窓の外の地面が
+    床より下に面のように出るため。濃さは「点の数 ÷ 上下の離れ」(円すいは深いほど広がって点を多く拾うので、その分を割る)。
+    上下の離れはコマごとに測るので、カメラの上の向きの見当が少し傾いていても、長い廊下で面がぼやけない。
+    見つからなければ None
     """
-    rng = np.random.default_rng(seed)
-    count = len(points)
-    if count < 3:
+    picked = thin_out(len(points), LAYER_MAX_POINTS, seed)
+    if len(picked) == 0:
         return None
-    cos_limit = math.cos(math.radians(max_angle))
-    best = None
-    best_hits = 0
-    for _ in range(iterations):
-        a, b, c = points[rng.choice(count, 3, replace=False)]
-        normal = np.cross(b - a, c - a)
-        norm = np.linalg.norm(normal)
-        if norm < 1e-12:
+    pts = points[picked]
+    e1, e2 = plane_basis(up)
+    near, away = nearest_camera(np.stack([pts @ e1, pts @ e2], axis=1), np.stack([centers @ e1, centers @ e2], axis=1))
+    reach = sign * (pts @ up - (centers @ up)[near])
+    cone = np.flatnonzero((reach > 0) & (away <= ratio * reach))
+    if len(cone) < LAYER_MIN_POINTS:
+        return None
+    step = math.log(LAYER_STEP)
+    scaled = np.log(reach[cone])
+    base = float(scaled.min())
+    bins = ((scaled - base) / step).astype(int)
+    # となりどうし 3 つの合計で見る(面の厚みと、カメラの上下の揺れのぶん)
+    count = np.convolve(np.bincount(bins, minlength=int(bins.max()) + 1), [1, 1, 1], "same")
+    dense = np.where(count >= LAYER_MIN_POINTS, count / np.exp(np.arange(len(count)) * step), 0.0)
+    strong = (dense > 0) & (dense >= LAYER_STRONG * float(dense.max()))
+    start = 0
+    while start < len(strong):
+        if not strong[start]:
+            start += 1
             continue
-        normal = normal / norm
-        if normal_hint is not None:
-            if abs(float(np.dot(normal, normal_hint))) < cos_limit:
-                continue
-            if float(np.dot(normal, normal_hint)) < 0:
-                normal = -normal
-        d = -float(np.dot(normal, a))
-        hits = np.abs(points @ normal + d) < threshold
-        n_hits = int(hits.sum())
-        if n_hits > best_hits:
-            best_hits, best = n_hits, (normal, d, hits)
-    if best is None:
-        return None
-    # 当たった点で最小二乗に直す
-    normal, d, hits = best
-    inl = points[hits]
-    centroid = inl.mean(axis=0)
-    _, _, vt = np.linalg.svd(inl - centroid)
-    refined = vt[-1]
-    if float(np.dot(refined, normal)) < 0:
-        refined = -refined
-    d = -float(np.dot(refined, centroid))
-    hits = np.abs(points @ refined + d) < threshold
-    return refined, d, hits
+        stop = start
+        while stop < len(strong) and strong[stop]:
+            stop += 1
+        peak = start + int(dense[start:stop].argmax())
+        inside = cone[np.abs(bins - peak) <= 1]
+        distance = float(np.median(reach[inside]))
+        spot = spots_of(centers, e1, e2, SPOT_RATIO * distance)
+        seen = len(np.unique(spot[near[inside]])) / (int(spot.max()) + 1)
+        if seen >= LAYER_MIN_SPOTS:
+            return Layer(index=picked[inside], reach=distance, seen=seen)
+        start = stop
+    return None
+
+
+def fit_level_plane(points: np.ndarray, up: np.ndarray, reach: float) -> tuple[np.ndarray, float]:
+    """
+    水平に近い面を当てはめる(最小二乗。外れた点を除いてやり直す)。戻り (上の向き, d)。面は 上の向き·p + d = 0。
+
+    傾きを直すのは、点が TILT_SPREAD × reach より広がっている向きだけ。廊下が 1 本だけだと、道に直角の向きの傾きは決まらない
+    (決めようとすると、少しの外れで大きく傾く)ので、もとの up のままにする
+    """
+    e1, e2 = plane_basis(up)
+    flat = np.stack([points @ e1, points @ e2], axis=1)
+    height = points @ up
+    middle = flat.mean(axis=0)
+    spread, axes = np.linalg.eigh(np.cov((flat - middle).T))
+    # 一様に広がる点の標準偏差は、長さの 1/√12
+    wide = [axes[:, k] for k in range(2) if math.sqrt(12.0 * max(0.0, float(spread[k]))) >= TILT_SPREAD * reach]
+    design = np.stack([np.ones(len(points))] + [(flat - middle) @ axis for axis in wide], axis=1)
+    keep = np.ones(len(points), dtype=bool)
+    answer = np.zeros(design.shape[1])
+    for _ in range(4):
+        answer = np.linalg.lstsq(design[keep], height[keep], rcond=None)[0]
+        close = np.abs(design @ answer - height) <= 0.03 * reach
+        if int(close.sum()) < LAYER_MIN_POINTS or bool((close == keep).all()):
+            break
+        keep = close
+    normal = up.astype(float).copy()
+    for slope, axis in zip(answer[1:], wide):
+        normal = normal - slope * (axis[0] * e1 + axis[1] * e2)
+    normal = normal / np.linalg.norm(normal)
+    if float(np.dot(normal, up)) < math.cos(math.radians(TILT_MAX_DEG)):
+        normal = up.astype(float).copy()
+    on_plane = middle[0] * e1 + middle[1] * e2 + answer[0] * up
+    return normal, -float(np.dot(normal, on_plane))
 
 
 def ransac_lines_2d(points: np.ndarray, threshold: float, max_lines: int = 8, min_inliers: int = 30,
@@ -340,14 +427,15 @@ def manhattan_angle(lines: list[tuple[float, int]]) -> float | None:
 @dataclass
 class Structure:
     up: np.ndarray
-    floor_d: float
+    floor_d: float | None          # 床の面(up·p + floor_d = 0)。床が見つからなければ None
     e1: np.ndarray
     e2: np.ndarray
-    camera_height: float           # 床からカメラまで(3D の地図の単位)
-    ceiling_height: float | None   # 床から天井まで(同じ単位)
+    camera_height: float | None    # 床からカメラまで(3D の地図の単位)。床が見つからなければ None
+    ceiling_height: float | None   # 床から天井まで(同じ単位)。床か天井が見つからなければ None
     wall_angle: float | None       # 壁の向き(床の平面の座標で、0〜90 度)
     wall_lines: int
     floor_points: int
+    floor_seen: float = 0.0        # 足元に床の点がある場所の割合(0〜1)
 
 
 def plane_basis(up: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -361,43 +449,48 @@ def plane_basis(up: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def find_structure(points: np.ndarray, frames: list[Frame], seed: int = 0) -> Structure:
     """
-    床: カメラの上の向きの見当(カメラの下の向きの逆の平均)から 15° 以内で、全部のカメラより下の点の中の一番大きい平面。
-    天井: 全部のカメラより上の点の同じ平面(無くてもよい)。壁: 床と天井の間の点を上から見た線
+    床・天井: 歩いた道筋の真下・真上にある水平な面(level_layer)。傾きは床で直し、床が無ければ天井で直す(fit_level_plane)。
+    壁: 床と天井の間の点を上から見た線。
+    **床が見つからなくても止めない**(2026-12-23)。点の位置と向きは床が無くても決まる。床からの高さだけを None にして返す
     """
     if len(frames) < 2:
         raise ValueError("コマが 2 つ以上要ります")
     downs = [d for f in frames for d in f.downs]
-    up_hint = -np.mean(downs, axis=0)
-    up_hint = up_hint / (np.linalg.norm(up_hint) or 1.0)
+    up = -np.mean(downs, axis=0)
+    up = up / (np.linalg.norm(up) or 1.0)
     centers = np.array([f.center for f in frames])
-    heights = points @ up_hint
-    cam_h = centers @ up_hint
-    extent = float(np.percentile(heights, 95) - np.percentile(heights, 5)) or 1.0
-    threshold = 0.01 * extent
-    below = points[heights < cam_h.min() - 0.02 * extent]
-    found = ransac_plane(below, threshold, up_hint, 15.0, seed=seed)
-    if found is None:
-        raise ValueError("床の平面が見つかりません(カメラより下に点が足りない)")
-    up, floor_d, hits = found
-    up = up / np.linalg.norm(up)
-    if float(np.mean(centers @ up + floor_d)) < 0:
-        up, floor_d = -up, -floor_d
-    cam_height = float(np.median(centers @ up + floor_d))
-    rel = points @ up + floor_d
-    ceiling = None
-    above = points[rel > float((centers @ up + floor_d).max()) + 0.02 * extent]
-    if len(above) >= 30:
-        top = ransac_plane(above, threshold, up, 15.0, seed=seed + 1)
-        if top is not None and int(top[2].sum()) >= 30:
-            ceiling = float(np.median(above[top[2]] @ up + floor_d))
-    lo = 0.25 * (ceiling if ceiling else 2 * cam_height)
-    hi = 0.75 * (ceiling if ceiling else 2 * cam_height)
-    middle = points[(rel > lo) & (rel < hi)]
+    floor = level_layer(points, centers, up, -1, seed, FLOOR_RATIO) or level_layer(points, centers, up, -1, seed)
+    ceiling = level_layer(points, centers, up, 1, seed)
+    base = floor if floor is not None else ceiling
+    if base is not None:
+        up, plane_d = fit_level_plane(points[base.index], up, base.reach)
     e1, e2 = plane_basis(up)
-    flat = np.stack([middle @ e1, middle @ e2], axis=1) if len(middle) else np.zeros((0, 2))
-    lines = ransac_lines_2d(flat, threshold, min_inliers=max(20, len(flat) // 50), seed=seed + 2) if len(flat) >= 20 else []
-    return Structure(up=up, floor_d=floor_d, e1=e1, e2=e2, camera_height=cam_height, ceiling_height=ceiling,
-                     wall_angle=manhattan_angle(lines), wall_lines=len(lines), floor_points=int(hits.sum()))
+    walked = centers
+    if base is not None:  # 通った場所ごとに 1 コマだけ使う。長く止まった所の高さに引かれないように
+        walked = centers[np.unique(spots_of(centers, e1, e2, SPOT_RATIO * base.reach), return_index=True)[1]]
+    camera = float(np.median(walked @ up))
+    floor_d = plane_d if floor is not None else None
+    cam_height = camera + plane_d if floor is not None else None
+    # 天井の高さ(3D の地図の上の向きの座標)
+    top = float(np.median(points[ceiling.index] @ up)) if ceiling is not None else None
+    ceiling_height = top + plane_d if floor is not None and top is not None else None
+    # 壁を見る高さの範囲: 床と天井の間の真ん中の半分。片方しか無ければ、カメラとの離れから決める
+    if cam_height is not None:
+        full = ceiling_height if ceiling_height is not None else 2 * cam_height
+        low, high = -plane_d + 0.25 * full, -plane_d + 0.75 * full
+    elif top is not None:
+        full = 2 * (top - camera)
+        low, high = camera - 0.5 * full, camera + 0.25 * full
+    else:
+        full, low, high = 0.0, 0.0, 0.0
+    heights = points @ up
+    band = np.flatnonzero((heights > low) & (heights < high))
+    band = band[thin_out(len(band), LAYER_MAX_POINTS, seed)]
+    flat = np.stack([points[band] @ e1, points[band] @ e2], axis=1)
+    lines = ransac_lines_2d(flat, 0.02 * full, min_inliers=max(20, len(flat) // 50), seed=seed + 2) if len(flat) >= 20 else []
+    return Structure(up=up, floor_d=floor_d, e1=e1, e2=e2, camera_height=cam_height, ceiling_height=ceiling_height,
+                     wall_angle=manhattan_angle(lines), wall_lines=len(lines),
+                     floor_points=0 if floor is None else len(floor.index), floor_seen=0.0 if floor is None else floor.seen)
 
 
 # ---------------------------------------------------------------- 見取り図に合わせる
@@ -473,14 +566,23 @@ def bearing_of(direction: np.ndarray) -> float | None:
     return math.degrees(math.atan2(dx, dy)) % 360.0
 
 
-def pick_keyframes(positions: list[np.ndarray], spacing_px: float) -> list[int]:
-    """歩いた道に沿って、前に選んだコマから spacing_px 以上離れたコマを選ぶ(最初のコマは必ず)"""
+def pick_keyframes(positions: list[np.ndarray], spacing_px: float) -> tuple[list[int], int]:
+    """
+    歩いた道に沿って、**これまでに選んだどのコマからも** spacing_px 以上離れたコマを選ぶ(最初のコマは必ず)。
+    直前のコマとだけ比べていた間は、廊下を往復すると同じ所に点が 2 つずつできた(2026-12-23 に直した。先に通ったコマを残す)。
+    戻り (選んだコマの番号, 前に通った所と重なって使わなかったコマの数)
+    """
+    # 浮動小数の誤差でちょうどの間隔を落とさないように、ほんの少しだけ甘くする
+    limit = spacing_px * (1 - 1e-6)
     chosen: list[int] = []
+    overlapped = 0
     for index, pos in enumerate(positions):
-        # 浮動小数の誤差でちょうどの間隔を落とさないように、ほんの少しだけ甘くする
-        if not chosen or float(np.linalg.norm(pos - positions[chosen[-1]])) >= spacing_px * (1 - 1e-6):
+        away = [float(np.linalg.norm(pos - positions[c])) for c in chosen]
+        if not away or min(away) >= limit:
             chosen.append(index)
-    return chosen
+        elif away[-1] >= limit:
+            overlapped += 1
+    return chosen, overlapped
 
 
 # ---------------------------------------------------------------- 写真
@@ -539,7 +641,7 @@ def build(frames: list[Frame], points: np.ndarray, landmarks: list[dict], floor:
     fit = fit_similarity_2d(np.array(src), np.array(dst))
     fit = snap_to_walls(fit, structure.wall_angle, snap_limit, np.array(src), np.array(dst))
     positions = [fit.apply(np.array([[f.center @ structure.e1, f.center @ structure.e2]]))[0] for f in frames]
-    chosen = pick_keyframes(positions, spacing_m * PX_PER_M)
+    chosen, overlapped = pick_keyframes(positions, spacing_m * PX_PER_M)
     out_points = []
     for number, index in enumerate(chosen, start=1):
         frame = frames[index]
@@ -554,21 +656,25 @@ def build(frames: list[Frame], points: np.ndarray, landmarks: list[dict], floor:
             "heading": None if heading is None else round(heading, 1) % 360.0,
         })
     meters_per_unit = fit.scale / PX_PER_M
+    camera_m = None if structure.camera_height is None else structure.camera_height * meters_per_unit
     checks = {
-        "cameraHeightM": round(structure.camera_height * meters_per_unit, 3),
+        "cameraHeightM": None if camera_m is None else round(camera_m, 3),
         "ceilingHeightM": None if structure.ceiling_height is None else round(structure.ceiling_height * meters_per_unit, 3),
-        "scaleErrorPercent": None if not camera_height_m else round(
-            100.0 * (structure.camera_height * meters_per_unit - camera_height_m) / camera_height_m, 1) + 0.0,
+        "scaleErrorPercent": None if not camera_height_m or camera_m is None else round(
+            100.0 * (camera_m - camera_height_m) / camera_height_m, 1) + 0.0,
         "landmarkRmsM": round(fit.rms_px / PX_PER_M, 3),
         "wallAngleDeg": None if structure.wall_angle is None else round(structure.wall_angle, 1),
         "wallLines": structure.wall_lines,
         "snappedDeg": round(fit.snapped, 2) + 0.0,  # -0.0 を 0.0 に
         "floorPoints": structure.floor_points,
+        "floorSeenPercent": round(100.0 * structure.floor_seen, 1),
         "frames": len(frames),
+        "overlappedFrames": overlapped,
     }
     manifest = {"format": FORMAT, "version": FORMAT_VERSION, "floor": str(floor), "points": out_points}
     alignment = {
-        "up": [round(float(v), 6) for v in structure.up], "floorD": round(structure.floor_d, 6),
+        "up": [round(float(v), 6) for v in structure.up],
+        "floorD": None if structure.floor_d is None else round(structure.floor_d, 6),
         "e1": [round(float(v), 6) for v in structure.e1], "e2": [round(float(v), 6) for v in structure.e2],
         "scale": fit.scale, "angle": fit.angle, "tx": fit.tx, "ty": fit.ty, "snapped": fit.snapped,
         "landmarks": landmarks, "checks": checks,
@@ -582,15 +688,29 @@ def summary_text(result: dict, skipped: list[tuple[str, str]]) -> str:
         "ストリートビューの点を 3D から作った結果",
         "",
         "階: " + result["manifest"]["floor"] + "・点 " + str(len(result["manifest"]["points"])) + " 個(コマ " + str(c["frames"]) + " から)",
-        "床の点: " + str(c["floorPoints"]) + "・カメラの高さ 約 " + str(c["cameraHeightM"]) + " m"
-        + ("・天井 約 " + str(c["ceilingHeightM"]) + " m" if c["ceilingHeightM"] is not None else "・天井は見つからず"),
+    ]
+    if c["overlappedFrames"] > 0:
+        lines.append("前に通った所と重なったコマ " + str(c["overlappedFrames"]) + " 枚は使わず、先に通ったコマの点 1 つにまとめた")
+    if c["cameraHeightM"] is None:
+        lines.append("床: 見つからなかった(歩いた道筋の足元の点が足りない。撮影者を広く隠すとこうなる)。"
+                     "点の位置と向きには響かないが、カメラの高さと縮尺の確かめはできない")
+    else:
+        lines.append("床: 足元の点 " + str(c["floorPoints"]) + "(通った所の " + str(c["floorSeenPercent"]) + " % で見えた)・カメラの高さ 約 "
+                     + str(c["cameraHeightM"]) + " m"
+                     + ("・天井 約 " + str(c["ceilingHeightM"]) + " m" if c["ceilingHeightM"] is not None else "・天井は見つからず")
+                     + "(見取り図の 1 m = 10 として。見取り図は面積や距離を無視した図なので、実際の高さとは違って出る)")
+        if not HAND_HEIGHT_M[0] <= c["cameraHeightM"] <= HAND_HEIGHT_M[1]:
+            lines.append("注意: 手で持つ高さ(" + str(HAND_HEIGHT_M[0]) + "〜" + str(HAND_HEIGHT_M[1]) + " m)ではない。"
+                         "床の下の映り込み・窓の外の地面・撮影者の点を床と取り違えたか、目印の位置が違う")
+    lines += [
         "壁の線: " + str(c["wallLines"]) + " 本・壁の向き " + (str(c["wallAngleDeg"]) + "°" if c["wallAngleDeg"] is not None else "分からず")
         + "・縦横にそろえた角度 " + str(c["snappedDeg"]) + "°",
         "目印の合わせの誤差: 約 " + str(c["landmarkRmsM"]) + " m(目印が 2 つだけのときは 0 になる)",
     ]
     if c["scaleErrorPercent"] is not None:
         lines.append("縮尺の確かめ: カメラの高さが、渡した高さより " + str(c["scaleErrorPercent"]) + " % ずれている"
-                     + ("(10 % を超えているので、目印を見直してください)" if abs(c["scaleErrorPercent"]) > 10 else ""))
+                     + ("(見取り図のこの場所が 1 m = 10 で描かれていなければ、これがふつう。点の位置と向きには響かない。"
+                        "大きすぎるときは、目印の位置が違うか、床を取り違えている)" if abs(c["scaleErrorPercent"]) > 10 else ""))
     if skipped:
         lines.append("")
         lines.append("写真を付けられなかったコマ(manifest からも外した):")

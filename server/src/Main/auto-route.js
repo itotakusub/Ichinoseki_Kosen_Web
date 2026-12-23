@@ -229,12 +229,16 @@
      * **曲がりが SIMPLIFY_TURN_DEGREES(10°)未満**か、**前後を結ぶ線から SIMPLIFY_JITTER(2)未満しか外れない**点だけを消す。
      * 扉で行き過ぎて戻る点(曲がり SIMPLIFY_BACKTRACK_DEGREES(150°)超で、前か後ろの点が来た線・行く線の上)も消す(線の上を戻るだけなので壁を越えない)。
      * 返すのは {path, keep}(keep は元の経路の何番目を残したか。経由地の位置を付け直すのに使う)
+     *
+     * stops(2026-12-23、段 66。省ける)は、必ず残す位置の並び。通路の点を経由地にできるようになったので、真っ直ぐな廊下の途中の経由地や
+     * 折り返す所の経由地も自動の点になる。そこで区切って間引く(省けば今までと同じ。アプリの AutoRoute.kt と同じ動き)
      */
     const SIMPLIFY_TURN_DEGREES = 10;
     const SIMPLIFY_JITTER = 2;
     const SIMPLIFY_BACKTRACK_DEGREES = 150;
-    function simplifyAutoPath(path, nodes) {
+    function simplifyAutoPath(path, nodes, stops) {
         const list = Array.isArray(path) ? path : [];
+        const mustKeep = new Set(Array.isArray(stops) ? stops : []);
         const keepFlags = list.map((id) => !isAutoId(id));
         const at = (i) => nodes[list[i]];
         const sameFloor = (i, j) => at(i) && at(j) && String(at(i).floor) === String(at(j).floor);
@@ -257,6 +261,11 @@
             keepFlags[to] = true;
             let anchor = from;
             for (let k = from + 1; k < to; k++) {
+                if (mustKeep.has(k)) {
+                    keepFlags[k] = true;
+                    anchor = k;
+                    continue;
+                }
                 const a = at(anchor);
                 const b = at(k);
                 const c = at(k + 1);

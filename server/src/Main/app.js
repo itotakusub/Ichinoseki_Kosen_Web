@@ -905,7 +905,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // betaFacilityText(建物は名前だけ)は 2026-12-10 に足した(段 36-2。createNodeMarker)
     // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。renderTurnPins。前へ・次へは段 41 からカードと経路の節)
     // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。appUiOn は地図編集のほかいつも true)
-    const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
+    // betaRoadVia(通路の点を経由地に)は 2026-12-23 に足した(段 66。利用者「道ノードも経由地として設定できるように」)
+    const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
     function kmBeta(key) {
         return !window.isAdmin && tuning[key] === true;
     }
@@ -1028,6 +1029,13 @@ document.addEventListener('DOMContentLoaded', async () => {
      * 読めたら自動の網の Dijkstra を作り、経路が出ていれば探し直す。地図エディタでは読まない(今の網で探す)
      */
     let autoPathsLoad = null;
+    // 網を読めなかった(通信の失敗・サーバーの誤り)。まだ作っていないだけの空の網とは分ける(段 66)
+    let autoPathsFailed = false;
+    /** 通路の網が手元に無いわけ(段 66)。1〜5F は網が無いとどこへも引けないので、そのときに「道が無い」と言わない。網があれば '' */
+    function autoPathsProblem() {
+        if (autoPathsFailed) return '通路のデータを読めませんでした。ページを読み込み直してください。';
+        return autoPathsLoad ? '通路のデータを読み込んでいます。少し待ってから、もう一度お試しください。' : '';
+    }
     function rerouteIfShown() {
         if (currentRoutePath && (routeStartId || routeStartLabel) && (routeEndId || routeEndLabel)) runRoute();
     }
@@ -1042,14 +1050,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (autoPathsLoad) return;
         autoPathsLoad = fetchWithTimeout('/api/map-data.php?autoPaths=1', { credentials: 'same-origin' })
-            .then((response) => (response.ok ? response.json() : null))
+            .then((response) => {
+                autoPathsFailed = !response.ok;
+                return response.ok ? response.json() : null;
+            })
             .then((body) => {
                 autoPathsData = body && body.autoPaths && typeof body.autoPaths === 'object' ? body.autoPaths : {};
                 rebuildAutoDijkstra();
                 renderGlobalEdges();
                 rerouteIfShown();
             })
-            .catch((error) => console.warn('見取り図の通路の網を読めませんでした:', error))
+            .catch((error) => {
+                autoPathsFailed = true;
+                console.warn('見取り図の通路の網を読めませんでした:', error);
+            })
             .finally(() => { autoPathsLoad = null; });
     }
     kmSyncAutoPaths();
@@ -1431,7 +1445,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /**
      * 出発地にできるか(2026-11-24、段 20。Beta「通路の点を出して、出発地にできるようにする」)。
-     * 行き先にできる地点に加えて、Beta が ON のときだけ通路の点(road)も受ける。**経由地には使わない**(isRoutableNode のまま)
+     * 行き先にできる地点に加えて、Beta が ON のときだけ通路の点(road)も受ける。経由地は isViaableNode
      */
     function isStartableNode(node) {
         if (isRoutableNode(node)) return true;
@@ -1441,7 +1455,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /**
      * 目的地にできるか(2026-11-25。Beta「通路の点を出して、目的地にできるようにする」。利用者の指示)。
-     * 出発地(isStartableNode)と同じく、Beta が ON のときだけ通路の点も受ける。経由地は isRoutableNode のまま
+     * 出発地(isStartableNode)と同じく、Beta が ON のときだけ通路の点も受ける。経由地は isViaableNode
      */
     function isGoalableNode(node) {
         if (isRoutableNode(node)) return true;
@@ -1450,25 +1464,64 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.kmIsGoalableNode = isGoalableNode;
 
     /**
+     * 経由地にできるか(2026-12-23、段 66。Beta「通路の点を出して、経由地にできるようにする」。利用者「道ノードも経由地として設定できるように」)。
+     * 廊下の途中まで行って折り返す・遠回りの廊下を選ぶ、が部屋の無い所でもできる。「経由地を使う」が OFF なら、呼ぶ側(viaActive)が受けない
+     */
+    function isViaableNode(node) {
+        if (isRoutableNode(node)) return true;
+        return Boolean(node) && !node.hidden && node.type === 'road' && kmBeta('betaRoadVia');
+    }
+    window.kmIsViaableNode = isViaableNode;
+
+    /**
      * Beta「通路の点を…」で出す網の点(段 58。2026-12-23)。段 28 で道ノードを消したので、網の本体の点
      * (`auto:<階>:<番号>`)を出す。扉・足を下ろした点・前室の点は出さない。
      * [graph] は autoRouteGraph。網を使っている階(graph.floors)の [floor] の点だけ ——
      * 通行止めで網を外した階(fallbackFloors)は、押しても経路が引けないので出さない。
+     * 線の無い点も同じ理由で出さない(段 66。網を整えたときに残る点。本番では 1,111 点のうち 91 点が、押すと必ず「経路が見つかりません」だった)
      * @returns {Array<[string, Object]>} [点の id, 点]
      */
     function autoPickPoints(graph, floor) {
         if (!graph || !graph.autoNodes || !Array.isArray(graph.floors)) return [];
         const f = String(floor);
         if (!graph.floors.map(String).includes(f)) return [];
+        const linked = new Set();
+        (graph.edges || []).forEach((edge) => {
+            linked.add(edge.source);
+            linked.add(edge.target);
+        });
         return Object.keys(graph.autoNodes)
-            .filter((id) => /^auto:[^:]+:\d+$/.test(id) && String(graph.autoNodes[id].floor) === f)
+            .filter((id) => /^auto:[^:]+:\d+$/.test(id) && String(graph.autoNodes[id].floor) === f && linked.has(id))
             .map((id) => [id, graph.autoNodes[id]]);
     }
     window.kmAutoPickPoints = autoPickPoints;
 
-    /** 通路の点の呼び名(段 20)。「通路(1F)」 */
+    /**
+     * 通路の点のいちばん近くにある、名前のある場所(部屋・階段・出入口)。60(6 m ほど)より遠ければ ''(2026-12-23、段 66)。
+     * 建物の名前は広すぎて手がかりにならないので使わない。地図の描き始めからも呼ばれるので、後ろで決まる定数(KM_LANDMARK_…)は使わない
+     */
+    function roadNearbyName(node) {
+        let best = '';
+        let bestDistance = 60;
+        (nodesByFloor.get(String(node.floor)) || []).forEach(([, other]) => {
+            if (other.hidden || (other.type !== 'room' && other.type !== 'stairs' && other.type !== 'entrance')) return;
+            const name = String(other.alias || other.name || '').trim();
+            const distance = Math.hypot(Number(other.x) - Number(node.x), Number(other.y) - Number(node.y));
+            if (name && distance < bestDistance) {
+                best = name;
+                bestDistance = distance;
+            }
+        });
+        return best;
+    }
+
+    /**
+     * 通路の点の呼び名(段 20)。「通路(1F・準備室 1-101 の近く)」。近くに名前のある場所が無ければ「通路(1F)」。
+     * 段 66 で近くの場所を添えた: 経由地にすると一覧に何個も並ぶので、「通路(2F)」だけではどれか分からない
+     */
     function roadStartLabel(node) {
-        const label = `通路(${plainFloorLabel(node.floor)})`;
+        const near = roadNearbyName(node);
+        const label = near ? `通路(${plainFloorLabel(node.floor)}・${near} の近く)` : `通路(${plainFloorLabel(node.floor)})`;
         // 入力欄の value は i18n の見張りが訳さないので、英語の画面ではここで訳す(段 20。本番で「通路(1F)」のまま入っていた)
         const i18n = window.KmI18n;
         return i18n && i18n.lang === 'en' && typeof i18n.translate === 'function' ? i18n.translate(label) : label;
@@ -2426,13 +2479,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    function showRoomNotice(text) {
+    function showRoomNotice(text, ms = 6000) {
+        // どれも同じ所に出る。前の知らせが残っていると重なって、どちらも読めない
+        document.querySelectorAll('.km-room-notice').forEach((old) => old.remove());
         const notice = document.createElement('div');
         notice.className = 'km-room-notice';
         notice.setAttribute('role', 'status');
         notice.textContent = text;
         document.body.append(notice);
-        window.setTimeout(() => notice.remove(), 6000);
+        window.setTimeout(() => notice.remove(), ms);
+        return notice;
     }
 
     (async () => {
@@ -3160,9 +3216,12 @@ document.addEventListener('DOMContentLoaded', async () => {
      *   - 屋外と中をまたぐのに出入口の対応付けが1つも無いなら、**地図の登録漏れ**。
      *     これは「経路が見つかりません」と言われても直しようが無い ——
      *     利用者の指摘(2026-09-05)は、まさにこの状態を「壊れている」と読んだもの
-     *   - どちらでもなければ、素直に繋がっていない
+     *   - 通路の網がまだ届いていない・読めなかったなら、道ではなく通信のせい(段 66)
+     *   - どれでもなければ、素直に繋がっていない
      */
     function routeFailureMessage(startId, endId) {
+        const problem = autoPathsProblem();
+        if (problem) return problem;
         if (dijkstra.blockedByEvent > 0) {
             return 'イベント中の通行止めにより、経路が見つかりませんでした。\n地図上の赤い破線が通れない場所です。';
         }
@@ -3243,6 +3302,7 @@ document.addEventListener('DOMContentLoaded', async () => {
      * 経路は「出発地 → 経由地」と「経由地 → 目的地」を findRoute で引いてつなぐ(routeThrough。段 23-2 で経由地をいくつでも)。帯の案内・曲がる所・使う階は、
      * つないだ経路で数える。帯の区間は増やさない(同じ階で経由地に着いても、区間を進める手立てが無いため)。
      * 経由地がいまの区間の中にあれば、帯に「経由: …」を添える。共有のリンクには via= を足す(OFF の人が開いても経由地つきで引く)。
+     * Beta「通路の点を出して、経由地にできるようにする」(段 66)も ON なら、地図の通路の点も経由地にできる(isViaableNode)
      */
     function viaActive() {
         return savedRouteOptions.via === true || routeViaFromShare;
@@ -3315,31 +3375,44 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         moveViaInputToList();
         const stops = routeVias.slice();
-        // 経由地が多いと長さの表(経由地の数の 2 乗ほど findRoute を引く)に時間がかかる。そのときだけ一言を出してから数える
+        // 長さの表は経由地の数の 2 乗ほど道を引く(8 個で 44 回・1 秒ほど)。その間は画面が止まるので、先に一言を出してから数える。
+        // 一言は画面の下に出す。詳細の経路の行(setRouteHint)は、経路が出ている間は一言を出さない
+        const waiting = stops.length >= 3 ? toast('並べ直しています…', 20000) : null;
         const run = () => {
             const points = [startNode].concat(stops.map((s) => s.id), [endNode]);
             const memo = new Map();
             const cost = (a, b) => {
                 if (points[a] === points[b]) return 0;
-                const key = a + '>' + b;
+                // 行きと帰りは同じ長さなので、1 回だけ引く
+                const key = Math.min(a, b) + '>' + Math.max(a, b);
                 if (!memo.has(key)) {
-                    const leg = dijkstra.findRoute(points[a], points[b]);
-                    memo.set(key, leg ? dijkstra.lastPathCost : Infinity);
+                    // 案内と同じ網で測る(段 66)。今の網だけで測っていたので、道ノードを消した 1〜5F ではどの長さも「道なし」になり、順が変わらなかった
+                    const leg = bestLeg(points[a], points[b]);
+                    memo.set(key, leg ? leg.cost : Infinity);
                 }
                 return memo.get(key);
             };
             const order = orderViasShortest(stops.length, cost);
             routeVias = order.map((i) => stops[i]);
-            // 引き直しが一言を消すので、引き直してから出す
             rerouteAfterViaChange();
-            setRouteHint('近い順に並べ直しました');
+            if (waiting) waiting.remove();
+            toast('近い順に並べ直しました');
         };
-        if (stops.length >= 9) {
-            setRouteHint('並べ直しています…');
-            window.setTimeout(run, 30);
-        } else {
-            run();
-        }
+        if (waiting) window.setTimeout(run, 30);
+        else run();
+    }
+    /**
+     * 「通路の点を出して、経由地にできるようにする」を ON にしたら、「経由地を使う」も ON にする(段 66)。
+     * 片方だけでは点もボタンも出ず、ON にしたのに何も起きないように見える。あとで「経由地を使う」を OFF にすれば、点も消える
+     */
+    function turnOnViaWithRoads() {
+        if (!kmBeta('betaRoadVia') || savedRouteOptions.via === true) return;
+        savedRouteOptions = Object.assign({}, savedRouteOptions, { via: true });
+        saveRouteOptions();
+        if (viaBox) viaBox.checked = true;
+        syncViaField();
+        updateRouteOptionsState();
+        renderGlobalEdges();
     }
     /*
      * Beta を切り替えたとき(段 23-2)。ON: 1 つで選んであった経由地を一覧へ。OFF: 一覧の最初の 1 つを 1 つの形へ戻し、残りは外す
@@ -3347,6 +3420,7 @@ document.addEventListener('DOMContentLoaded', async () => {
      */
     window.addEventListener('km:beta-change', (event) => {
         const keys = event.detail && Array.isArray(event.detail.keys) ? event.detail.keys : [];
+        if (keys.includes('betaRoadVia')) turnOnViaWithRoads();
         if (!keys.includes('betaMultiVia')) return;
         if (kmBeta('betaMultiVia')) {
             moveViaInputToList();
@@ -3471,6 +3545,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const hadVia = routeViaIndexes.length > 0;
             syncViaField();
             updateRouteOptionsState();
+            // 経由地にする通路の点を出し入れする(段 66)
+            if (kmBeta('betaRoadVia')) renderGlobalEdges();
             // 詳しい情報の「経由地にする」は、次に場所を開いたときから出し入れする
             // 経由地つきの経路を出していて OFF にしたら、経由地なしで引き直す
             if (hadVia && !viaBox.checked && currentRoutePath) runRoute();
@@ -3630,8 +3706,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             if (!joined) joined = routeThrough(startNode, stops.map((s) => s.id), endNode);
             if (joined && autoMode === 'auto') {
-                // 網の分かれ目の小さな折れを曲がり角と数えないよう、自動の点が続く所を間引く(経由地は自動の点ではないので残る)
-                const slim = window.KM_AUTO_ROUTE.simplifyAutoPath(joined.path, graphData.nodes);
+                // 網の分かれ目の小さな折れを曲がり角と数えないよう、自動の点が続く所を間引く。経由地は通路の点でも残す(段 66)
+                const slim = window.KM_AUTO_ROUTE.simplifyAutoPath(joined.path, graphData.nodes, joined.viaIndexes);
                 joined = { path: slim.path, viaIndexes: joined.viaIndexes.map((at) => slim.keep.indexOf(at)) };
             }
             const path = joined ? joined.path : null;
@@ -3678,7 +3754,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 } else {
                     drawPath(path);
                 }
-            } else if (stops.length > 0 && dijkstra.findRoute(startNode, endNode)) {
+            } else if (stops.length > 0 && bestLeg(startNode, endNode)) {
                 // 経由地を通らなければ引ける(経由地への道が無い)
                 showRouteFailure('経由地を通る経路が見つかりませんでした。経由地を変えるか、空にしてください');
             } else {
@@ -3708,6 +3784,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         return { path: path, viaIndexes: viaIndexes };
     }
 
+    /**
+     * 2 点の間の道と長さ(段 66)。案内(runRoute)と同じ順で、見取り図の網 → 見つからなければ今の網。どちらにも無ければ null
+     * @returns {{path: string[], cost: number}|null}
+     */
+    function bestLeg(a, b) {
+        for (const finder of [autoDijkstra, dijkstra]) {
+            const path = finder ? finder.findRoute(a, b) : null;
+            if (path) return { path: path, cost: finder.lastPathCost };
+        }
+        return null;
+    }
+
     /*
      * 帯の一言(段 25-2。段 27-1 で Release)。auto = 自動の網を通った(ふつうなので何も出さない)・fallback = 自動の網で見つからず今の網で案内。
      * 通行止めのある階(autoRouteGraph.fallbackFloors)を経路が通るときは、その階は今の網だと出す
@@ -3728,15 +3816,73 @@ document.addEventListener('DOMContentLoaded', async () => {
     /**
      * 共有のリンクの経由地の部分(段 9-3・段 23-2)。stops は {id, poi}(poi は一時地点の番号か null)を通る順に。
      * 1 つなら今までの via= / viaPoi=(古い版のアプリでも開ける)、2 つ以上なら vias=n<id>,p<番号>,…(index.php が読む)。無ければ ''
+     * 通路の点は shareIdOf の形(r<階>~<x>~<y>)で来る。vias= でも n を付けずにそのまま並べる(段 66)
      */
     function viaShareParam(stops) {
         if (!stops || stops.length === 0) return '';
         if (stops.length === 1) {
             return stops[0].poi !== null && stops[0].poi !== undefined ? 'viaPoi=' + stops[0].poi : 'via=' + encodeURIComponent(stops[0].id);
         }
-        return 'vias=' + stops.map((s) => (s.poi !== null && s.poi !== undefined ? 'p' + s.poi : 'n' + encodeURIComponent(s.id))).join(',');
+        return 'vias=' + stops.map((s) => (s.poi !== null && s.poi !== undefined ? 'p' + s.poi : (/^r.+~\d+~\d+$/.test(s.id) ? '' : 'n') + encodeURIComponent(s.id))).join(',');
     }
 
+    /**
+     * 共有のリンクに入れる地点の id(段 66)。網の通路の点は番号(auto:<階>:<番号>)ではなく**場所**で入れる: r<階>~<x>~<y>。
+     * 番号は網を作り直すと別の場所を指すようになる。index.php も UUID の形しか通さなかったので、通路の点を端にした共有は開けなかった
+     */
+    function shareIdOf(id) {
+        const node = graphData.nodes[id];
+        return node && node.autoPath && /^auto:/.test(String(id)) ? `r${node.floor}~${Math.round(node.x)}~${Math.round(node.y)}` : String(id);
+    }
+
+    /** 共有のリンクの通路の点(shareIdOf の形)→ 今の網のいちばん近い点の id。50(5 m ほど)より離れていれば ''(段 66) */
+    function roadPointFromShare(token) {
+        const m = /^r(.+)~(\d+)~(\d+)$/.exec(String(token));
+        if (!m) return '';
+        let best = '';
+        let bestDistance = 50;
+        autoPickPoints(autoRouteGraph, m[1]).forEach(([id, node]) => {
+            const distance = Math.hypot(node.x - Number(m[2]), node.y - Number(m[3]));
+            if (distance < bestDistance) {
+                best = id;
+                bestDistance = distance;
+            }
+        });
+        return best;
+    }
+
+    /**
+     * 共有のリンクの場所 → 今の地図の地点(段 66)。shared は地点の id か通路の点(shareIdOf の形)、poiNo は一時地点の番号。
+     * どちらも空なら null、今の地図に無ければ false。通路の点は、開いた人の Beta が OFF でも送ったとおり通す
+     * @returns {{id: string, label: string, poi: number|null}|null|false}
+     */
+    function sharedPlace(shared, poiNo) {
+        if (shared) {
+            const id = /^r/.test(shared) ? roadPointFromShare(shared) : shared;
+            const node = graphData.nodes[id];
+            if (!node || node.hidden) return false;
+            return { id: id, label: node.type === 'road' ? roadStartLabel(node) : getLabelForNode(id, node), poi: null };
+        }
+        if (!poiNo) return null;
+        const poi = (graphData.eventPois || []).find((p) => Number(p.id) === Number(poiNo));
+        return poi && poi.anchorNodeId && graphData.nodes[poi.anchorNodeId] ? { id: poi.anchorNodeId, label: poiSearchLabel(poi), poi: Number(poi.id) } : false;
+    }
+
+    /**
+     * 共有のリンクの 2 つ以上の経由地(vias=。n<地点の id>・p<一時地点の番号>・通路の点)→ 通る順の一覧(段 23-2・段 66)。
+     * 今の地図に無い物と、経由地にできない地点は外し、その数を missing に入れる
+     * @returns {{list: Array<{id: string, label: string, poi: number|null}>, missing: number}}
+     */
+    function sharedStops(text) {
+        const stops = text.split(',').map((token) => {
+            const kind = token.charAt(0);
+            if (kind === 'p') return sharedPlace('', token.slice(1));
+            const stop = sharedPlace(kind === 'r' ? token : token.slice(1), '');
+            return stop && (graphData.nodes[stop.id].type === 'road' || isRoutableNode(graphData.nodes[stop.id])) ? stop : false;
+        });
+        const list = stops.filter(Boolean);
+        return { list: list, missing: stops.length - list.length };
+    }
 
     /**
      * 経路を出せなかったとき(2026-11-22、検証 #28・#31)。前の経路と帯を消し、理由を出す(詳細の下の経路の行。詳細が閉じていれば画面の下の知らせ。Main/app-ui.js)。
@@ -4321,6 +4467,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function getLabelForNode(id, node) {
+        // 通路の点には名前が無い(段 66。経路の一行と道順が「[3F] から出発」と空になっていた)
+        if (node.type === 'road' && !String(node.alias || node.name || '').trim()) return roadStartLabel(node);
         const floorLabel = plainFloorLabel(node.floor);
         // 臨時名称があるときは、その名前で引く(2026-10-14 から置き換え。displayNameFor と同じ)
         const name = node.alias || node.name;
@@ -4786,11 +4934,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         /*
-         * 通路の点(2026-11-24、段 20。Beta「通路の点を出して、出発地にできるようにする」。11-25 に「…目的地にできるようにする」も)。
-         * どちらかが ON なら、いまの階の点だけを小さく描き、押すと詳しい情報に「通路(1F)」と、ON にした方のボタンだけを出す
-         * (roadStartHtml)。地図編集の画面では出さない(kmBeta)
+         * 通路の点(2026-11-24、段 20。Beta「通路の点を出して、出発地にできるようにする」。11-25 に「…目的地に…」、12-23 の段 66 に「…経由地に…」も)。
+         * どれかが ON なら、いまの階の点だけを小さく描き、押すと詳しい情報に「通路(1F・…の近く)」と、ON にした物のボタンだけを出す
+         * (roadStartHtml)。地図編集の画面では出さない(kmBeta)。経由地は「経由地を使う」も ON のときだけ(押しても何もできない点を出さない)
          */
-        if (kmBeta('betaRoadStart') || kmBeta('betaRoadGoal')) {
+        if (kmBeta('betaRoadStart') || kmBeta('betaRoadGoal') || roadViaOn()) {
             // 道ノード(残っている地図だけ)と、通路の網の本体の点(段 58。道ノードは段 28 で消した)
             const roadPoints = Object.keys(graphData.nodes).map((id) => [id, graphData.nodes[id]])
                 .filter(([, node]) => node && node.type === 'road' && !node.hidden && String(node.floor) === String(window.currentFloor))
@@ -4814,24 +4962,31 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    /** 通路の点を経由地にできる状態か(段 66)。Beta と「経由地を使う」の両方が ON */
+    function roadViaOn() {
+        return kmBeta('betaRoadVia') && viaActive();
+    }
+
     /**
-     * 通路の点の詳しい情報(段 20)。呼び名と、Beta で ON にした方のボタンだけ(「目的地にする」は 11-25 から)。経由地にはしない。
-     * 並びは場所の詳しい情報と同じ(目的地にする → ここから出発)
+     * 通路の点の詳しい情報(段 20)。呼び名と、Beta で ON にした物のボタンだけ(「目的地にする」は 11-25 から・「経由地にする」は段 66 から)。
+     * 並びは場所の詳しい情報と同じ(目的地にする → ここから出発 → 経由地にする)
      */
     function roadStartHtml(id, node) {
         const canGoal = kmBeta('betaRoadGoal');
         const canStart = kmBeta('betaRoadStart');
-        const note = canGoal && canStart
-            ? '通路の点です。ここまでの道順も、ここから出発する道順も出せます。'
-            : (canGoal ? '通路の点です。ここまでの道順を出せます。' : '通路の点です。ここから出発する道順を出せます。');
+        const canVia = roadViaOn();
+        // できることを並べる(文は i18n.js の辞書と同じ組み合わせだけ)
+        const uses = [canGoal ? 'ここまでの道順' : '', canStart ? 'ここから出発する道順' : '', canVia ? 'ここを通る道順' : ''].filter(Boolean);
+        const note = uses.length > 1 ? `通路の点です。${uses.map((use) => use + 'も').join('、')}出せます。` : `通路の点です。${uses.join('')}を出せます。`;
         const goalBtn = canGoal ? `<button class="popup-btn km-detail-route" data-km-pick="end" data-km-node="${escapeHtml(id)}">目的地にする</button>` : '';
         const startBtn = canStart ? `<button class="popup-btn ${canGoal ? 'secondary' : 'km-detail-route'}" data-km-pick="start" data-km-node="${escapeHtml(id)}">ここから出発</button>` : '';
+        const viaBtn = canVia ? `<button class="popup-btn ${canGoal || canStart ? 'secondary' : 'km-detail-route'} km-detail-via" data-km-pick="via" data-km-node="${escapeHtml(id)}">経由地にする</button>` : '';
         return `
             <div class="popup-content km-detail">
                 <span class="popup-title">${escapeHtml(roadStartLabel(node))}</span>
                 <p class="km-detail-note">${note}</p>
                 <div class="km-detail-actions">
-                    ${goalBtn}${startBtn}
+                    ${goalBtn}${startBtn}${viaBtn}
                 </div>
             </div>`;
     }
@@ -5158,7 +5313,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const base = routePathPoints(pathNodeIds);
         const expanded = [];
         (view.routeLinePoints ? view.routeLinePoints(base) : base.map((p) => [p])).forEach((pts, i) => {
-            pts.forEach((p) => expanded.push({ id: base[i].id, x: p.x, y: p.y, floor: base[i].floor, src: i }));
+            pts.forEach((p) => expanded.push({ id: base[i].id, x: p.x, y: p.y, floor: base[i].floor, src: i, stop: base[i].stop === true }));
         });
         const candidatesByFloor = new Map();
         // 出発地と目的地は目印にしない(2026-11-22、検証 #35。「目的地を目印に右へ」は、着く前に目的地の名前が出て紛らわしい)
@@ -5615,12 +5770,15 @@ document.addEventListener('DOMContentLoaded', async () => {
      * 曲がる所の数え方(computeRouteTurns)と距離は元の座標のまま(案内の文を変えない)
      */
     function routePathPoints(pathNodeIds, forDrawing) {
-        return pathNodeIds.map((id) => {
+        // 経由地にした通路の点(段 66)には stop を付ける。線の引き直しで動かさず、そこでの折り返しを「引き返す」と言う(route-view.js)
+        const viaAt = pathNodeIds === currentRoutePath ? routeViaIndexes : [];
+        return pathNodeIds.map((id, i) => {
             const node = graphData.nodes[id];
             const at = forDrawing ? displayPointOf(id, node) : node;
             // 入れない場所(段 33-5。網の noEntry)は線を近い道で止める(route-view.js の routeLinePoints)
             return Object.assign({ id: id, x: at.x, y: at.y, floor: String(node.floor), type: String(node.type || '') },
-                autoNoEntry.has(String(id)) ? { noEntry: true } : {});
+                autoNoEntry.has(String(id)) ? { noEntry: true } : {},
+                node.type === 'road' && viaAt.includes(i) ? { stop: true } : {});
         });
     }
     /**
@@ -5885,8 +6043,8 @@ document.addEventListener('DOMContentLoaded', async () => {
          * ただし一時地点のつなぎ先は道・階段のことがある(取り込みが道を先に選ぶ)ので、一時地点のときは弾かない
          * —— ここで弾いていたのが「ボタンが反応しない」の原因だった(2026-10-23)
          */
-        // 出発地・目的地は、Beta が ON なら通路の点も受ける(段 20 の isStartableNode・11-25 の isGoalableNode)。経由地は受けない
-        if (poi ? String(poi.anchorNodeId) !== String(nodeId) : !(type === 'start' ? isStartableNode(node) : type === 'via' ? isRoutableNode(node) : isGoalableNode(node))) return;
+        // Beta が ON なら通路の点も受ける(出発地 = 段 20 の isStartableNode・目的地 = 11-25 の isGoalableNode・経由地 = 段 66 の isViaableNode)
+        if (poi ? String(poi.anchorNodeId) !== String(nodeId) : !(type === 'start' ? isStartableNode(node) : type === 'via' ? isViaableNode(node) : isGoalableNode(node))) return;
         const label = poi ? poiSearchLabel(poi) : (node.type === 'road' ? roadStartLabel(node) : getLabelForNode(nodeId, node));
         if (type === 'via') {
             // 経由地(段 9-3)。欄が出ていないとき(設定が OFF)は受けない
@@ -6151,6 +6309,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const poi = (graphData.eventPois || []).find(p => Number(p.id) === routeEndPoi);
             if (poi) return poiDisplay(poi).name;
         }
+        // 通路の点を目的地にしたとき(段 66。それまでは「この地点に到着」)
+        if (node && node.type === 'road' && !String(node.name || '').trim()) return roadStartLabel(node);
         return routeNodeLabel(node);
     }
 
@@ -6550,7 +6710,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const node = graphData.nodes[id];
             if (!node) return false;
             const project = projectDisplayFor(id, node);
-            // 通路の点(段 20。Beta)は呼び名と、ON にした方のボタン(目的地にする・ここから出発)だけ
+            // 通路の点(段 20。Beta)は呼び名と、ON にした物のボタン(目的地にする・ここから出発・経由地にする)だけ
             html = node.type === 'road' ? roadStartHtml(id, node) : nodeDetailHtml(id, node, String(node.type || 'room'));
             title = node.type === 'road' ? roadStartLabel(node) : (project ? project.name : displayNameFor(node));
             const at = displayPointOf(id, node);
@@ -7206,13 +7366,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /* ---------------- 共有 ---------------- */
 
-    function toast(text) {
-        const note = document.createElement('div');
-        note.className = 'km-room-notice km-toast';
-        note.setAttribute('role', 'status');
-        note.textContent = text;
-        document.body.append(note);
-        window.setTimeout(() => note.remove(), 3500);
+    /** 引き出しや窓より上に出す知らせ(showRoomNotice と同じ形) */
+    function toast(text, ms = 3500) {
+        const note = showRoomNotice(text, ms);
+        note.classList.add('km-toast');
+        return note;
     }
 
     /** URL を共有する。共有の画面があればそれ、無ければクリップボードへ写す */
@@ -7253,13 +7411,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const from = currentRoutePath[0];
         const to = currentRoutePath[currentRoutePath.length - 1];
         // 一時地点はその番号で渡す(?fromPoi= / ?toPoi=)。開いた人の欄に、つなぎ先の道ではなく一時地点の名前が出る
-        const fromPart = routeStartPoi !== null && routeStartId === from ? 'fromPoi=' + routeStartPoi : 'from=' + encodeURIComponent(from);
-        const toPart = routeEndPoi !== null && routeEndId === to ? 'toPoi=' + routeEndPoi : 'to=' + encodeURIComponent(to);
+        const fromPart = routeStartPoi !== null && routeStartId === from ? 'fromPoi=' + routeStartPoi : 'from=' + encodeURIComponent(shareIdOf(from));
+        const toPart = routeEndPoi !== null && routeEndId === to ? 'toPoi=' + routeEndPoi : 'to=' + encodeURIComponent(shareIdOf(to));
         // 経由地(段 9-3・段 23-2)。いまの経路が経由地を通るときだけ・すべてを通る順に。開いた人の設定が OFF でも経由地つきで引く
         const viaPart = viaShareParam(routeViaIndexes.map((at, n) => {
             const id = currentRoutePath[at];
             const stop = routeViaStops[n];
-            return { id: id, poi: stop && stop.id === id ? stop.poi : null };
+            return { id: shareIdOf(id), poi: stop && stop.id === id ? stop.poi : null };
         }));
         // 経路の選択も載せる(2026-10-29)。載せないと、開いた人の端末の設定で別の経路が引かれる(階段を避けたのに階段の経路が出る)
         const optionParts = [
@@ -7286,7 +7444,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const to = currentRoutePath[currentRoutePath.length - 1];
         const viaLabel = routeViaIndexes.map((at, n) => ` → ${routeViaStops[n] && routeViaStops[n].label ? routeViaStops[n].label : routeNodeLabel(graphData.nodes[currentRoutePath[at]])}`).join('');
         const label = `${routeStartLabel || routeNodeLabel(graphData.nodes[from])}${viaLabel} → ${routeEndLabel || routeNodeLabel(graphData.nodes[to])}`;
-        shareUrl('/?' + query, label + '(高専マップ案内)');
+        // 通路の点(~ が入る)は、まだアプリが読めない。リンクでアプリが開くと、経由地が知らせも無く外れる。アプリが受けるのは / だけなので /index.php で渡し、ブラウザで開かせる(段 66)
+        shareUrl((query.includes('~') ? '/index.php?' : '/?') + query, label + '(高専マップ案内)');
     }
 
     /* ---------------- ポスター(拡大・♡・地図で見る) ---------------- */
@@ -7469,26 +7628,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     function focusFromUrl() {
         if (focusShareDone) return;
         focusShareDone = true;
+        /*
+         * 経路の共有は、通路の網を読み終えてから開く(2026-12-23、段 66)。1〜5F は網が無いと経路が引けず、網が後から届いても
+         * 失敗した経路は引き直さない。端や経由地が通路の点のときは、点を探すのにも網が要る。
+         * 本文の途中で通信が止まると読み込みが終わらないので、20 秒で見切って進む。待つ間に自分で場所を選んだ人の経路は上書きしない
+         */
+        if (document.querySelector('meta[name="km-focus-route-options"]') && autoPathsLoad) {
+            const waiting = showRoomNotice('共有された経路を読み込んでいます…', 20000);
+            Promise.race([autoPathsLoad, new Promise((resolve) => window.setTimeout(resolve, 20000))]).then(() => {
+                waiting.remove();
+                if (!routeStartId && !routeEndId) openSharedFocus();
+            });
+            return;
+        }
+        openSharedFocus();
+    }
+    function openSharedFocus() {
         const read = (name) => {
             const meta = document.querySelector(`meta[name="${name}"]`);
             return meta ? meta.getAttribute('content') : '';
         };
         const poiId = read('km-focus-poi');
-        // 経路の端は地点の id か一時地点の番号。どちらも、いまの地図にあるものだけ
-        const end = (idName, poiName) => {
-            const id = read(idName);
-            // 通路の点(段 20。Beta で出発地にした人の共有)は「通路(1F)」。開いた人の Beta が OFF でも経路は引く
-            if (id) return graphData.nodes[id] && !graphData.nodes[id].hidden ? { id: id, label: graphData.nodes[id].type === 'road' ? roadStartLabel(graphData.nodes[id]) : getLabelForNode(id, graphData.nodes[id]), poi: null } : false;
-            const poiNo = read(poiName);
-            if (!poiNo) return null;
-            const poi = (graphData.eventPois || []).find(p => Number(p.id) === Number(poiNo));
-            return poi && poi.anchorNodeId && graphData.nodes[poi.anchorNodeId] ? { id: poi.anchorNodeId, label: poiSearchLabel(poi), poi: Number(poi.id) } : false;
-        };
-        const from = end('km-focus-from', 'km-focus-from-poi');
-        const to = end('km-focus-to', 'km-focus-to-poi');
+        // 通路の点は、網が手元に無いと探せない。そのときは「今は案内していない」と言わず、網を読めなかったことを言う(段 66)
+        const hasRoadPoint = ['km-focus-from', 'km-focus-to', 'km-focus-via', 'km-focus-vias'].some((name) => /(^|,)r/.test(read(name)));
+        const noticeMissing = (text) => showRoomNotice((hasRoadPoint && autoPathsProblem()) || text);
+        const from = sharedPlace(read('km-focus-from'), read('km-focus-from-poi'));
+        const to = sharedPlace(read('km-focus-to'), read('km-focus-to-poi'));
         if (from !== null && to !== null) {
             if (!from || !to) {
-                showRoomNotice('共有された経路の場所は、今は案内していません。地図から探してください。');
+                noticeMissing('共有された経路の場所は、今は案内していません。地図から探してください。');
                 return;
             }
             routeStartId = from.id;
@@ -7506,29 +7674,16 @@ document.addEventListener('DOMContentLoaded', async () => {
              * いまの地図に無い経由地・経由地にできない地点は外して知らせる
              */
             const viasText = read('km-focus-vias');
-            const via = viasText ? null : end('km-focus-via', 'km-focus-via-poi');
+            const via = viasText ? null : sharedPlace(read('km-focus-via'), read('km-focus-via-poi'));
             if (viasText) {
-                const list = [];
-                let missing = 0;
-                viasText.split(',').forEach((token) => {
-                    let stop = null;
-                    if (token.charAt(0) === 'p') {
-                        const poi = (graphData.eventPois || []).find(p => Number(p.id) === Number(token.slice(1)));
-                        if (poi && poi.anchorNodeId && graphData.nodes[poi.anchorNodeId]) stop = { id: poi.anchorNodeId, poi: Number(poi.id), label: poiSearchLabel(poi) };
-                    } else {
-                        const id = token.slice(1);
-                        const node = graphData.nodes[id];
-                        if (node && !node.hidden && isRoutableNode(node)) stop = { id: id, poi: null, label: getLabelForNode(id, node) };
-                    }
-                    if (stop) list.push(stop); else missing++;
-                });
+                const { list, missing } = sharedStops(viasText);
                 routeViaFromShare = true;
                 routeViaId = null;
                 routeViaPoi = null;
                 routeViaLabel = '';
                 routeVias = list;
                 syncViaField();
-                if (missing > 0) showRoomNotice(`共有された経由地のうち ${missing} か所は、今は案内していません。その経由地を外して経路を出します。`);
+                if (missing > 0) noticeMissing(`共有された経由地のうち ${missing} か所は、今は案内していません。その経由地を外して経路を出します。`);
             } else if (via) {
                 routeViaFromShare = true;
                 syncViaField();
@@ -7536,7 +7691,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 routeViaPoi = via.poi;
                 routeViaLabel = via.label;
             } else if (via === false) {
-                showRoomNotice('共有された経由地は、今は案内していません。経由地なしで経路を出します。');
+                noticeMissing('共有された経由地は、今は案内していません。経由地なしで経路を出します。');
             }
             /*
              * 共有した人の経路の選択で引く(2026-10-29)。**このページの間だけ**で、端末に保存した設定は書き換えない

@@ -434,6 +434,9 @@
         'この部屋は今は案内していません。地図から探してください。': 'This room is not available now. Find it on the map.',
         'この QR の場所は今は案内していません。地図から探してください。': "This QR code's place is not available now.",
         '共有された経路の場所は、今は案内していません。地図から探してください。': 'The shared route is not available now.',
+        '共有された経路を読み込んでいます…': 'Loading the shared route…',
+        '通路のデータを読めませんでした。ページを読み込み直してください。': 'Could not load the path data. Please reload the page.',
+        '通路のデータを読み込んでいます。少し待ってから、もう一度お試しください。': 'The path data is still loading. Please wait a moment and try again.',
         'このポスターは今は掲示していません。': 'This poster is not on display now.',
         // ---- 設定(⚙️)・アカウント ----
         '管理者ログイン': 'Admin login',
@@ -478,6 +481,7 @@
         '矢印だけで経路を出す(出発・到着の印を出さない)': 'Show the route as arrows only (no start/arrival pins)',
         '通路の点を出して、出発地にできるようにする': 'Show path points and allow them as a start',
         '通路の点を出して、目的地にできるようにする': 'Show path points and allow them as a destination',
+        '通路の点を出して、経由地にできるようにする(「経由地を使う」も ON になります)': 'Show path points and allow them as a stop (also turns on "Use a stop on the way")',
         '場所に自分のメモを書く(この端末の中だけ)': 'Write your own notes on places (kept on this device only)',
         'ストリートビューの写真を出す': 'Show street view photos',
         'カメラの景色で今いる場所を探す': 'Find where you are from the camera view',
@@ -511,6 +515,11 @@
         // 通路の点を目的地に(2026-11-25)
         '通路の点です。ここまでの道順を出せます。': 'This is a path point. You can get a route to here.',
         '通路の点です。ここまでの道順も、ここから出発する道順も出せます。': 'This is a path point. You can get a route to here or start one from here.',
+        // 通路の点を経由地に(段 66)。文は app.js の roadStartHtml が組み立てる(組み合わせはこの 4 つと上の 3 つだけ)
+        '通路の点です。ここを通る道順を出せます。': 'This is a path point. You can get a route through here.',
+        '通路の点です。ここまでの道順も、ここを通る道順も出せます。': 'This is a path point. You can get a route to here or through here.',
+        '通路の点です。ここから出発する道順も、ここを通る道順も出せます。': 'This is a path point. You can start a route from here or get one through here.',
+        '通路の点です。ここまでの道順も、ここから出発する道順も、ここを通る道順も出せます。': 'This is a path point. You can get a route to here, start one from here, or get one through here.',
         '自分のメモ': 'My note',
         'この場所について自分用に書き残せます': 'Write a note about this place for yourself',
         'メモはこの端末の中だけに残ります(送りません)。': 'Notes stay on this device only (never sent).',
@@ -612,7 +621,8 @@
         [/^ここ\((.+)\)から$/, (m, t) => 'From here (' + t(m[1]) + ')'],
         [/^今いる場所\((.+)\)の近く$/, (m, t) => 'Near where I am (' + t(m[1]) + ')'],
         [/^(\d+)月(\d+)日\((.)\)$/, (m) => (WEEKDAYS[m[3]] || m[3]) + ', ' + MONTHS[Number(m[1]) - 1] + ' ' + Number(m[2])],
-        // 通路の点の呼び名(段 20。Beta で出発地にしたとき)
+        // 通路の点の呼び名(段 20。Beta で出発地にしたとき)。近くの場所を添えた形(段 66)が先
+        [/^通路\((.+?)・(.+) の近く\)$/, (m, t) => 'Path (' + t(m[1]) + ', near ' + t(m[2]) + ')'],
         [/^通路\((.+)\)$/, (m, t) => 'Path (' + t(m[1]) + ')'],
         // ストリートビューの歩く矢印(段 59 の A。Main/panorama-viewer.js)
         [/^(.+) へ進む\(約 (\d+) m\)$/, (m, t) => 'Go to ' + t(m[1]) + ' (about ' + m[2] + ' m)'],

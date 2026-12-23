@@ -125,6 +125,28 @@ startSandbox.betaOn = false;
 check('目的地の Beta だけでは、通路の点を出発地にしない', false, isStartableNode(node({ type: 'road', name: '' })));
 
 /*
+ * 経由地にも通路の点を(2026-12-23、段 66。Beta「通路の点を出して、経由地にできるようにする」)。これも別の鍵
+ */
+const viaMatch = appJs.match(/function isViaableNode\(node\) \{[\s\S]*?\n    \}/);
+if (!viaMatch) {
+    console.log('  isViaableNode を app.js から取り出せませんでした。');
+    process.exit(1);
+}
+const viaSandbox = { isRoutableNode: isRoutableNode, on: {} };
+viaSandbox.kmBeta = (key) => viaSandbox.on[key] === true;
+vm.createContext(viaSandbox);
+const isViaableNode = vm.runInContext(viaMatch[0] + '\n;isViaableNode;', viaSandbox, { filename: 'app.js (isViaableNode)' });
+check('Beta が OFF なら通路の点は経由地にできない', false, isViaableNode(node({ type: 'road', name: '' })));
+viaSandbox.on = { betaRoadStart: true, betaRoadGoal: true };
+check('出発地・目的地の Beta だけでは、通路の点を経由地にしない', false, isViaableNode(node({ type: 'road', name: '' })));
+viaSandbox.on = { betaRoadVia: true };
+check('経由地の Beta が ON なら通路の点を経由地にできる', true, isViaableNode(node({ type: 'road', name: '' })));
+check('隠した通路の点は Beta でも経由地にしない', false, isViaableNode(node({ type: 'road', name: '', hidden: true })));
+check('壁は Beta でも経由地にしない', false, isViaableNode(node({ type: 'wall', name: '' })));
+check('部屋は今までどおり経由地にできる', true, isViaableNode(node({})));
+check('中の階の建物名は今までどおり経由地にしない', false, isViaableNode(node({ type: 'facility', floor: '1', name: '管理棟' })));
+
+/*
  * Beta で出す網の点(段 58。2026-12-23)。段 28 で道ノードを消したので、通路の網の本体の点を出す。
  * autoPickPoints も app.js から同じ本文で取り出す
  */
@@ -150,10 +172,18 @@ const graph = {
         'auto:1:x:door1': autoNode('1', { door: true }),
         'auto:outside:0': autoNode('outside'),
         'auto:2:0': autoNode('2'),
+        // どの線にもつながっていない点(網を整えたときに残る。段 66)
+        'auto:1:2': autoNode('1'),
     },
+    edges: [
+        { source: 'auto:1:0', target: 'auto:1:1' }, { source: 'auto:1:1', target: 'auto:1:f:abc' }, { source: 'auto:1:d:abc:0', target: 'auto:1:c:abc:0:0' },
+        { source: 'room', target: 'auto:outside:0' }, { source: 'auto:2:0', target: 'auto:1:x:door1' },
+    ],
 };
 const ids = (list) => list.map(([id]) => id).join(',');
 check('1F は本体の点だけ(扉・足・前室は出さない)', 'auto:1:0,auto:1:1', ids(autoPickPoints(graph, '1')));
+check('線の無い点は出さない(押しても経路が引けない。段 66)', false, autoPickPoints(graph, '1').some(([id]) => id === 'auto:1:2'));
+check('線の一覧が無ければ何も出さない(止まらない)', '', ids(autoPickPoints(Object.assign({}, graph, { edges: undefined }), '1')));
 check('外も同じ', 'auto:outside:0', ids(autoPickPoints(graph, 'outside')));
 check('階が数値でも同じに扱う', 'auto:1:0,auto:1:1', ids(autoPickPoints(graph, 1)));
 check('通行止めで網を外した階は出さない', '', ids(autoPickPoints(graph, '2')));
@@ -164,6 +194,7 @@ startSandbox.betaOn = true;
 check('網の点は Beta が ON なら出発地にできる', true, isStartableNode(graph.autoNodes['auto:1:0']));
 goalSandbox.on = { betaRoadGoal: true };
 check('網の点は Beta が ON なら目的地にできる', true, isGoalableNode(graph.autoNodes['auto:1:0']));
+check('網の点は Beta が ON なら経由地にできる(段 66)', true, isViaableNode(graph.autoNodes['auto:1:0']));
 check('網の点は行き先の一覧には入らない', false, isRoutableNode(graph.autoNodes['auto:1:0']));
 
 console.log('');

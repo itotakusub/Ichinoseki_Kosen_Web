@@ -74,6 +74,16 @@ check('150° は引き返す', 'back', view.routeTurns([p('a', 0, 0), p('b', 100
 check('行き止まりの往復は引き返すと言わない', [], view.routeTurns([p('a', 0, 0), p('tip', 40, 0), p('a2', 2, 3)]));
 // 戻ったあとは西向き。そこから +y(上)へ行くのは右
 check('行き止まりの往復のあとの曲がり角は数える', ['right'], view.routeTurns([p('a', 0, 0), p('tip', 40, 0), p('a2', 0, 0), p('d', 0, 50)]).map((t) => t.turn));
+// 段 66: 経由地にした通路の点(stop)での往復は、人がそこまで行って戻るので「引き返す」と言う
+check('経由地にした通路の点での往復は「引き返す」', [['tip', 'back']],
+    view.routeTurns([p('a', 0, 0), Object.assign(p('tip', 40, 0), { stop: true }), p('a2', 2, 3)]).map((t) => [t.id, t.turn]));
+// 経由地のすぐ隣(3 未満)に点があると、その短い線は向きに使わない。戻る向きは次の線で決まるが、引き返すのは経由地
+const nearTip = (stop) => [p('a', 0, 0), p('n', 40, 0), Object.assign(p('tip', 42.7, 0), stop ? { stop: true } : {}), p('n', 40, 0), p('a2', 2, 3)];
+check('経由地の隣の点が近すぎても「引き返す」と言い、札は経由地に', [[2, 'tip', 'back']], view.routeTurns(nearTip(true)).map((t) => [t.index, t.id, t.turn]));
+check('同じ形でも、経由地でなければ言わない', [], view.routeTurns(nearTip(false)));
+check('覚えた経由地は次の線までで、その先の行き止まりには持ち越さない', ['tip'],
+    view.routeTurns(nearTip(true).concat([p('c', 2, 90), p('end', 42, 90), p('c2', 4, 92)])).filter((t) => t.turn === 'back').map((t) => t.id));
+check('真っ直ぐ通り過ぎる経由地では何も言わない', [], view.routeTurns([p('a', 0, 0), Object.assign(p('mid', 40, 0), { stop: true }), p('b', 80, 0)]));
 check('階が変わる所で向きを数え直す', [], view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('s2', 10, 0, '2'), p('c', 10, 10, '2')]));
 check('短すぎる区間は向きに使わない(点のずれで曲がらない)', [], view.routeTurns([p('a', 0, 0), p('b', 10, 0), p('b2', 10, 1), p('c', 20, 1)]));
 
@@ -139,6 +149,8 @@ check('通路の端より斜め後ろなら L 字に曲げる', [{ x: -5, y: 0 }
     view.routeLinePoints([lp('P', 'room', -5, 5), lp('A', 'road', 0, 0), lp('B', 'road', 10, 0), lp('Q', 'room', 10, 5)])[1]);
 check('もう横に真っ直ぐ引けるなら L 字にしない(#34 のジグザグ)', [{ x: 0, y: 0 }],
     view.routeLinePoints([lp('P', 'room', -5, 0.5), lp('A', 'road', 0, 0), lp('B', 'road', 10, 0), lp('Q', 'room', 10, 5)])[1]);
+check('経由地にした通路の点は足に置き換えない(線が印を通る。段 66)', [{ x: 0, y: 0 }],
+    view.routeLinePoints([lp('P', 'room', 5, 5), Object.assign(lp('A', 'road', 0, 0), { stop: true }), lp('B', 'road', 10, 0), lp('Q', 'room', 10, 5)])[1]);
 check('建物へ出入口まで案内するとき、建物の点は描かない', [1, 1, 1, 1, 0],
     view.routeLinePoints([lp('S', 'room', 0, 5, 'outside'), lp('A', 'road', 0, 0, 'outside'), lp('B', 'road', 10, 0, 'outside'),
         lp('E', 'entrance', 12, 0, 'outside'), lp('F', 'facility', 13, 0, 'outside')]).map((pts) => pts.length));

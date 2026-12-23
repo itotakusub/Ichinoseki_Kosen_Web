@@ -219,11 +219,149 @@ check("3° のずれを縦にそろえる(向きが 0°)", all(min(h, 360 - h) <
 check("縦にそろえた向きは 360.0 ではなく 0.0", all(h < 360 for h in headings), str(headings[:3]))
 check("そろえた角度は約 −3°", abs(fixed["checks"]["snappedDeg"] + 3.0) < 0.5, str(fixed["checks"]["snappedDeg"]))
 
+print("\n== street_view_3d: 本物の廊下に近い点群(床の取り違え。2026-12-23) ==")
+rng2 = np.random.default_rng(7)
+CAMERA_M, CEILING_M = 1.9, 2.7  # 頭より少し高く持って歩いた形
+
+
+def make_frames(path, height=CAMERA_M, tilt=None):
+    """廊下の座標の道筋 [(x, y), …] → コマ。tilt は、カメラの上の向きの見当を傾ける回転(廊下の座標)"""
+    down = (np.eye(3) if tilt is None else tilt) @ np.array([0.0, 0.0, -1.0])
+    return [sv.Frame(name="walk_" + format(number, "04d"), center=to_world(np.array([x, y, height])),
+                     forward=WORLD_ROT @ np.array([0.0, 1.0, 0.0]), downs=[WORLD_ROT @ down])
+            for number, (x, y) in enumerate(path, start=1)]
+
+
+def sheet(count_of, xs, ys, z, noise=0.01):
+    """水平な面の点"""
+    return np.stack([rng2.uniform(*xs, count_of), rng2.uniform(*ys, count_of), z + rng2.normal(0, noise, count_of)], axis=1)
+
+
+def walls(count_of, xs, ys, zs):
+    """x = xs[0] と xs[1] の壁の点(高さは zs の間)"""
+    side = rng2.integers(0, 2, count_of)
+    return np.stack([np.where(side == 0, xs[0], xs[1]) + rng2.normal(0, 0.01, count_of), rng2.uniform(*ys, count_of), rng2.uniform(*zs, count_of)], axis=1)
+
+
+def tilt_error(found):
+    return math.degrees(math.acos(min(1.0, float(np.dot(found.up, true_up)))))
+
+
+# 幅 2.4 m・長さ 30 m。床は模様が少なく点が薄い。窓の下の枠の高さに点が濃い。床の下に映った天井・窓の外の地面
+HALL_X, HALL_Y = (0.0, 2.4), (0.0, 30.0)
+hall_floor = sheet(500, HALL_X, HALL_Y, 0.0)
+hall_rest = np.concatenate([
+    sheet(4000, HALL_X, HALL_Y, CEILING_M), walls(4000, HALL_X, HALL_Y, (0.0, CEILING_M)), walls(6000, HALL_X, HALL_Y, (0.9, 1.3)),
+    sheet(1500, HALL_X, HALL_Y, -CEILING_M), sheet(6000, (3.0, 15.0), HALL_Y, -7.0),
+])
+hall_path = [(1.2, y) for y in np.arange(1.0, 28.01, 0.5)]
+hall_frames = make_frames(hall_path)
+hall_points = to_world(np.concatenate([hall_floor, hall_rest]))
+hall = sv.find_structure(hall_points, hall_frames)
+check("窓の点が床より濃くても、床までの高さが出る", hall.camera_height is not None and abs(hall.camera_height / WORLD_SCALE - CAMERA_M) < 0.02,
+      str(None if hall.camera_height is None else hall.camera_height / WORLD_SCALE))
+check("天井までの高さも出る", hall.ceiling_height is not None and abs(hall.ceiling_height / WORLD_SCALE - CEILING_M) < 0.02,
+      str(None if hall.ceiling_height is None else hall.ceiling_height / WORLD_SCALE))
+check("床が見えた所の割合が付く", hall.floor_seen > 0.8, str(hall.floor_seen))
+check("上の向きが傾かない", tilt_error(hall) < 0.3, str(tilt_error(hall)))
+
+# 壁から 0.5 m の所を行って戻る(人とすれ違う歩き方)。足元の円すいが太いと、壁の下の方と窓が入る
+hug_path = [(0.5, y) for y in np.arange(1.0, 28.6, 0.5)] + [(1.9, y) for y in np.arange(28.5, 0.9, -0.5)]
+plain_points = to_world(np.concatenate([
+    sheet(2000, HALL_X, HALL_Y, 0.0), sheet(4000, HALL_X, HALL_Y, CEILING_M),
+    walls(4000, HALL_X, HALL_Y, (0.0, CEILING_M)), walls(2000, HALL_X, HALL_Y, (0.9, 1.3)),
+]))
+
+
+def height_error(found, meters=CAMERA_M):
+    return math.inf if found.camera_height is None else abs(found.camera_height / WORLD_SCALE - meters)
+
+
+hugged = sv.find_structure(plain_points, make_frames(hug_path))
+check("壁から 0.5 m を歩いても、床までの高さが出る", height_error(hugged) < 0.05, str(hugged.camera_height))
+# 始めに 8 分止まっていた(同じ所のコマが 960 枚)。そのときだけカメラを 1.5 m に下ろしていた
+waited = sv.find_structure(plain_points, make_frames([(1.2, 1.0)] * 960, height=1.5) + make_frames(hall_path))
+check("長く止まっていても、床と天井が見つかる", waited.camera_height is not None and waited.ceiling_height is not None, str(waited.camera_height))
+check("カメラの高さは、止まっていた所でなく歩いた道の高さ", height_error(waited) < 0.05, str(waited.camera_height))
+# 床の点が、道の 3 分の 1 にだけある(磨いた床や敷物で、点の付く所が限られる)
+partial = sv.find_structure(to_world(np.concatenate([
+    sheet(800, HALL_X, (10.0, 20.0), 0.0), sheet(4000, HALL_X, HALL_Y, CEILING_M), walls(4000, HALL_X, HALL_Y, (0.0, CEILING_M)),
+])), hall_frames)
+check("床が道の 3 分の 1 でしか見えなくても見つける", height_error(partial) < 0.05 and 0.2 < partial.floor_seen < 0.6, str((partial.camera_height, partial.floor_seen)))
+# 1 か所だけに濃い台(高さ 0.9 m)。床より手前にあるが、道のほとんどでは見えない
+bench = sv.find_structure(np.concatenate([plain_points, to_world(sheet(600, (0.7, 1.7), (10.0, 11.0), 0.9))]), hall_frames)
+check("1 か所だけの濃い台を床にしない", height_error(bench) < 0.05, str(bench.camera_height))
+
+# 床の点がまったく無いとき(撮影者を広く隠した)。止めずに、位置と向きは同じ物が出る
+hall_marks = [
+    {"frame": hall_frames[0].name, "x": float(to_map([1.2, 1.0])[0]), "y": float(to_map([1.2, 1.0])[1])},
+    {"frame": hall_frames[-1].name, "x": float(to_map([1.2, 28.0])[0]), "y": float(to_map([1.2, 28.0])[1])},
+]
+no_floor_points = to_world(hall_rest[hall_rest[:, 2] > 0.5])
+with_floor = sv.build(hall_frames, hall_points, hall_marks, "3", camera_height_m=CAMERA_M)
+no_floor = sv.build(hall_frames, no_floor_points, hall_marks, "3", camera_height_m=CAMERA_M)
+check("床が無ければ、高さと縮尺の確かめは出さない",
+      no_floor["checks"]["cameraHeightM"] is None and no_floor["checks"]["ceilingHeightM"] is None and no_floor["checks"]["scaleErrorPercent"] is None)
+check("床が無くても、点の位置と向きは同じ", len(no_floor["manifest"]["points"]) == len(with_floor["manifest"]["points"])
+      and all(math.hypot(a["x"] - b["x"], a["y"] - b["y"]) < 0.5 and abs((a["heading"] - b["heading"] + 180) % 360 - 180) < 0.5
+              for a, b in zip(no_floor["manifest"]["points"], with_floor["manifest"]["points"])))
+check("要約に、床が見つからなかったと書く", "床: 見つからなかった" in sv.summary_text(no_floor, []) and "床: 足元の点" in sv.summary_text(with_floor, []))
+check("床が無い結果も JSON に書ける", "\"floorD\": null" in json.dumps(no_floor["alignment"]))
+# 床の点は無く、磨いた床に映った天井だけがある。見分けられないので、要約が注意を出す
+mirror = sv.build(hall_frames, to_world(hall_rest[(hall_rest[:, 2] > 0.5) | (np.abs(hall_rest[:, 2] + CEILING_M) < 0.1)]), hall_marks, "3")
+check("床の下の映り込みを床と取り違えたら、要約が注意を出す", "注意: 手で持つ高さ" in sv.summary_text(mirror, []), str(mirror["checks"]["cameraHeightM"]))
+check("床が正しく見つかれば、注意は出さない", "注意" not in sv.summary_text(with_floor, []), sv.summary_text(with_floor, []))
+only_walls = sv.find_structure(to_world(walls(4000, HALL_X, HALL_Y, (1.0, 2.0))), hall_frames)
+check("床も天井も無ければ、壁の向きも言わない", only_walls.camera_height is None and only_walls.wall_angle is None)
+
+# カメラの上の向きの見当が 6° 傾いた撮影
+corner_points = to_world(np.concatenate([
+    sheet(1500, HALL_X, HALL_Y, 0.0), sheet(1500, HALL_X, HALL_Y, CEILING_M),
+    sheet(1500, (0.0, 30.0), (30.0, 32.4), 0.0), sheet(1500, (0.0, 30.0), (30.0, 32.4), CEILING_M),
+]))
+corner_path = [(1.2, y) for y in np.arange(1.0, 31.21, 0.5)] + [(x, 31.2) for x in np.arange(1.7, 29.01, 0.5)]
+corner = sv.find_structure(corner_points, make_frames(corner_path, tilt=rot_axis([1.0, 0.4, 0.0], 6.0)))
+check("L 字の廊下なら、6° の傾きを床で直す", tilt_error(corner) < 0.3 and abs(corner.camera_height / WORLD_SCALE - CAMERA_M) < 0.03,
+      str((tilt_error(corner), None if corner.camera_height is None else corner.camera_height / WORLD_SCALE)))
+corner_ceiling = sv.find_structure(np.concatenate([corner_points[1500:3000], corner_points[4500:]]), make_frames(corner_path, tilt=rot_axis([1.0, 0.4, 0.0], 6.0)))
+check("床が無ければ、天井で傾きを直す", corner_ceiling.camera_height is None and tilt_error(corner_ceiling) < 0.3, str(tilt_error(corner_ceiling)))
+# 点が多すぎて間引いたあとも、元の点の番号で面を当てはめる(点の順は混ざっている)
+most, sv.LAYER_MAX_POINTS = sv.LAYER_MAX_POINTS, 1500
+thinned = sv.find_structure(np.random.default_rng(0).permutation(corner_points), make_frames(corner_path, tilt=rot_axis([1.0, 0.4, 0.0], 6.0)))
+sv.LAYER_MAX_POINTS = most
+check("間引いても、傾きと高さが出る", tilt_error(thinned) < 0.3 and height_error(thinned) < 0.03, str((tilt_error(thinned), thinned.camera_height)))
+# 1 本の廊下では、道に直角の傾きは決まらない。床の片側だけが 3 cm 高くても、勝手に傾けない
+lopsided = np.concatenate([sheet(800, (0.0, 1.2), HALL_Y, 0.0, 0.005), sheet(800, (1.2, 2.4), HALL_Y, 0.03, 0.005)])
+straight = sv.find_structure(to_world(lopsided), hall_frames)
+check("1 本の廊下では、横の傾きは動かさない", tilt_error(straight) < 0.2, str(tilt_error(straight)))
+
+print("\n== street_view_3d: 往復した所をまとめる(2026-12-23) ==")
+there_and_back = [(0.9, y) for y in np.arange(1.0, 28.01, 0.5)] + [(1.5, y) for y in np.arange(28.0, 0.99, -0.5)]
+back_frames = make_frames(there_and_back)
+back_marks = [
+    {"frame": back_frames[0].name, "x": float(to_map([0.9, 1.0])[0]), "y": float(to_map([0.9, 1.0])[1])},
+    {"frame": back_frames[54].name, "x": float(to_map([0.9, 28.0])[0]), "y": float(to_map([0.9, 28.0])[1])},
+]
+both = sv.build(back_frames, hall_points, back_marks, "3", spacing_m=3.0)
+both_points = both["manifest"]["points"]
+gaps = [math.hypot(a["x"] - b["x"], a["y"] - b["y"]) for i, a in enumerate(both_points) for b in both_points[i + 1:]]
+check("往復しても、点の数は行きだけのときと同じ(10 個)", len(both_points) == 10, str(len(both_points)))
+check("どの 2 つの点も 3 m より近くない", min(gaps) >= 30 - 1e-3, str(min(gaps)))
+check("残すのは先に通ったコマ", all(int(p["frame"][-4:]) <= 55 for p in both_points))
+check("使わなかったコマの数を要約に書く", both["checks"]["overlappedFrames"] > 0 and "先に通ったコマの点 1 つにまとめた" in sv.summary_text(both, []))
+check("往復していなければ、要約に書かない", with_floor["checks"]["overlappedFrames"] == 0 and "まとめた" not in sv.summary_text(with_floor, []))
+branch = there_and_back + [(x, 1.0) for x in np.arange(2.0, 15.01, 0.5)]
+branch_result = sv.build(make_frames(branch), hall_points, back_marks, "3", spacing_m=3.0)
+branch_new = [p for p in branch_result["manifest"]["points"] if int(p["frame"][-4:]) > len(there_and_back)]
+check("往復のあとで入った新しい廊下は、点が続く", len(branch_new) == 4, str([p["frame"] for p in branch_new]))
+
 print("\n== street_view_3d: 細かい計算 ==")
 check("方角: 上・右・下・左", [sv.bearing_of(np.array(v)) for v in ([0, 1], [1, 0], [0, -1], [-1, 0])] == [0.0, 90.0, 180.0, 270.0])
 check("方角: 長さ 0 なら None", sv.bearing_of(np.array([0.0, 0.0])) is None)
 pos = [np.array([0.0, float(v)]) for v in range(0, 100, 5)]
-check("コマ選び: 30 ごと", sv.pick_keyframes(pos, 30.0) == [0, 6, 12, 18])
+check("コマ選び: 30 ごと", sv.pick_keyframes(pos, 30.0) == ([0, 6, 12, 18], 0))
+check("コマ選び: 来た道を戻っても増えない", sv.pick_keyframes(pos + pos[::-1], 30.0)[0] == [0, 6, 12, 18] and sv.pick_keyframes(pos + pos[::-1], 30.0)[1] > 0)
+check("間引き: 上限までなら全部・超えたら上限の数だけ", len(sv.thin_out(10, 20, 0)) == 10 and len(set(sv.thin_out(100, 20, 0).tolist())) == 20)
 fit = sv.fit_similarity_2d(np.array([[0, 0], [1, 0], [0, 1]]), np.array([[10, 10], [10, 12], [8, 10]]))
 check("相似変換: 縮尺 2・左回り 90°", abs(fit.scale - 2) < 1e-9 and abs(fit.angle - 90) < 1e-9 and fit.rms_px < 1e-9)
 try:
