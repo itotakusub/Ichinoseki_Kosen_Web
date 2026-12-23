@@ -182,6 +182,9 @@
         'ドラッグで横に見回す(この端末では上下は見られません)': 'Drag to look left and right (up and down is not available on this device)',
         '写真を読み込んでいます…': 'Loading the photo…',
         '写真を読み込めませんでした。通信の状態を確かめてから開き直してください。': 'Could not load the photo. Check your connection and open it again.',
+        // 歩く矢印(2026-12-23、段 59 の A)。矢印の文は下の型(「… 約 n m」「… へ進む(約 n m)」)で訳す
+        '近くのストリートビュー': 'Nearby street views',
+        'ストリートビュー': 'Street view',
         '☆ ブックマーク': '☆ Bookmark',
         '★ ブックマーク済み': '★ Bookmarked',
         '普段の名前': 'Usual name',
@@ -611,6 +614,10 @@
         [/^(\d+)月(\d+)日\((.)\)$/, (m) => (WEEKDAYS[m[3]] || m[3]) + ', ' + MONTHS[Number(m[1]) - 1] + ' ' + Number(m[2])],
         // 通路の点の呼び名(段 20。Beta で出発地にしたとき)
         [/^通路\((.+)\)$/, (m, t) => 'Path (' + t(m[1]) + ')'],
+        // ストリートビューの歩く矢印(段 59 の A。Main/panorama-viewer.js)
+        [/^(.+) へ進む\(約 (\d+) m\)$/, (m, t) => 'Go to ' + t(m[1]) + ' (about ' + m[2] + ' m)'],
+        [/^約 (\d+) m$/, (m) => 'about ' + m[1] + ' m'],
+        [/^(.+) 約 (\d+) m$/, (m, t) => t(m[1]) + ' (about ' + m[2] + ' m)'],
         // カメラの景色で今いる場所の候補の近さ(段 20-C。Main/camera-locate.js)
         [/^近さ (\d+)%$/, (m) => 'Similarity ' + m[1] + '%'],
         [/^(\d+) 人待ち$/, (m) => m[1] + ' waiting'],

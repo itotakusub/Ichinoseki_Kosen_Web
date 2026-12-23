@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/map-floors.php';
 require_once dirname(__DIR__) . '/lib/street-view-points.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
+require_once dirname(__DIR__) . '/lib/assets.php';
 
 /**
  * ストリートビューの点(2026-11-28、段 28-1。lib/street-view-points.php)。
@@ -17,6 +18,8 @@ require_once dirname(__DIR__) . '/lib/admin-log.php';
  * - 点ごとに 360° 写真を上げる・外す(地点の写真と同じ表・同じ上限。lib/panorama.php)
  * - 点を動かす・名前を直す・消す(消すと写真も外す)
  * - 道ノードに付いた写真をまとめて点へ移す(段 28-4 で道ノードを消す前に)
+ * - 写真の向きを決める(2026-12-23、段 59 の B)。「向きを決める」で 360° を開き、目印を真ん中の線に合わせて
+ *   見取り図で目印を選ぶか、正面を地図の上にする → 入力欄に入る。「向きを保存」を押すまで保存しない(assets/js/street-view.js)
  *
  * 公開の地図とアプリには、写真のある点だけが出る(管理画面「地図の公開設定」の「ストリートビューを来場者にも出す」に従う)。
  */
@@ -100,6 +103,23 @@ try {
                 header('Location: ' . $back . '&saved=photo_deleted#sv-' . rawurlencode($uuid), true, 303);
                 exit;
             }
+            if ($formAction === 'photo_heading') {
+                // 写真の向き(段 59 の B)。この画面で直せるのは点の写真だけ(地点の写真は管理アプリから)。空なら向きを外す
+                $photoId = (int) ($_POST['photo_id'] ?? 0);
+                $owner = $pdo->prepare('SELECT node_uuid FROM km_node_panoramas WHERE id = ?');
+                $owner->execute([$photoId]);
+                if (!km_street_view_is_point_uuid((string) $owner->fetchColumn())) {
+                    throw new InvalidArgumentException('その写真はありません。');
+                }
+                $headingRaw = trim((string) ($_POST['heading'] ?? ''));
+                $heading = $headingRaw === '' ? null : (is_numeric($headingRaw) ? (float) $headingRaw : NAN);
+                if (!km_panorama_set_heading($pdo, $photoId, $heading)) {
+                    throw new InvalidArgumentException('その写真はありません。');
+                }
+                km_admin_log_record('content', 'map.panorama_heading', '#' . $photoId . ' / ' . $uuid . '(' . ($heading === null ? 'なし' : round($heading, 1) . '°') . ')');
+                header('Location: ' . $back . '&saved=photo_heading#sv-' . rawurlencode($uuid), true, 303);
+                exit;
+            }
             if ($formAction === 'adopt_roads') {
                 $made = km_street_view_adopt_road_photos($pdo, $actorName);
                 km_admin_log_record('content', 'map.street_view_adopt', '道ノードの写真を点へ: ' . $made . ' か所');
@@ -118,6 +138,7 @@ try {
         'deleted' => '点を消しました(付いていた写真も外しました)。',
         'photo_added' => '写真を足しました。アプリには次に地図を取得・更新したときに届きます。',
         'photo_deleted' => '写真を外しました。',
+        'photo_heading' => '写真の向きを保存しました。',
         'adopted' => '道ノードの写真を ' . (int) ($_GET['count'] ?? 0) . ' か所の点へ移しました。',
     ][$saved] ?? null;
 
@@ -159,6 +180,8 @@ $KM_PAGE = [
     'crumbs' => [
         ['key' => 'page.streetView.h1', 'text' => 'ストリートビューの点'],
     ],
+    // 向きを決める道具の 360° の画面(段 59 の B。Main/panorama-viewer.js の見た目)
+    'css' => ['/' . km_public_asset('Main/panorama.css')],
 ];
 
 require __DIR__ . '/_inc/partials/head.php';
@@ -225,8 +248,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                              title="<?= km_e($point['label'] !== '' ? $point['label'] : '名前なし') ?>(写真 <?= count($photosByPoint[$point['uuid']] ?? []) ?> 枚)"></a>
                         <?php endforeach; ?>
                         <span class="km-sv-dot km-sv-dot-new" data-km-sv-new hidden></span>
+                        <?php // 向きを決める道具で目印を選ぶ間だけ(段 59 の B): 撮った位置の紫の点と一言 ?>
+                        <span class="km-sv-dot km-sv-dot-shot" data-km-sv-shot hidden></span>
+                        <p class="km-sv-pick-note" data-km-sv-pick-note role="status" hidden></p>
                       </div>
-                      <div class="form-text">青い点 = 写真あり・灰色の点 = 写真なし(地図に出ません)・赤い点 = これから置く位置。</div>
+                      <div class="form-text">青い点 = 写真あり・灰色の点 = 写真なし(地図に出ません)・赤い点 = これから置く位置・紫の点 = 向きを決めている写真を撮った位置。</div>
                     </div>
                   </div>
                 </div>
@@ -305,6 +331,22 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <li class="d-flex flex-wrap align-items-center gap-2 mb-1">
                               <span>#<?= (int) $photo['id'] ?>・<?= (int) $photo['width'] ?>×<?= (int) $photo['height'] ?>・<?= km_e(km_upload_format_size((int) $photo['bytes'])) ?><?= $photo['heading'] !== null ? '・向き ' . km_e((string) $photo['heading']) . '°' : '' ?></span>
                               <a href="/api/panorama.php?h=<?= km_e($photo['sha256']) ?>" target="_blank" rel="noopener">写真を開く</a>
+                              <?php // 向きを決める(段 59 の B)。押しても保存しない。入力欄に入るので「向きを保存」で保存する ?>
+                              <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-km-sv-heading-tool
+                                      data-sha256="<?= km_e($photo['sha256']) ?>" data-target="km-sv-heading-<?= (int) $photo['id'] ?>"
+                                      data-x="<?= km_e($fmt($point['x'])) ?>" data-y="<?= km_e($fmt($point['y'])) ?>"
+                                      data-label="<?= km_e($point['label'] !== '' ? $point['label'] : '名前なし') ?>">向きを決める</button>
+                              <form method="post" class="m-0 d-flex align-items-center gap-1">
+                                <?= km_csrf_field() ?>
+                                <input type="hidden" name="form_action" value="photo_heading">
+                                <input type="hidden" name="uuid" value="<?= km_e($point['uuid']) ?>">
+                                <input type="hidden" name="floor_id" value="<?= km_e($point['floor']) ?>">
+                                <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
+                                <label class="visually-hidden" for="km-sv-heading-<?= (int) $photo['id'] ?>">写真 #<?= (int) $photo['id'] ?> の向き(度)</label>
+                                <input class="form-control form-control-sm km-sv-heading-input" id="km-sv-heading-<?= (int) $photo['id'] ?>" type="number" name="heading"
+                                       min="0" max="359.9" step="0.1" placeholder="向き(度)" value="<?= $photo['heading'] !== null ? km_e((string) $photo['heading']) : '' ?>">
+                                <button type="submit" class="btn btn-sm btn-outline-primary py-0">向きを保存</button>
+                              </form>
                               <form method="post" class="m-0" data-km-confirm="この写真を外します。よろしいですか?">
                                 <?= km_csrf_field() ?>
                                 <input type="hidden" name="form_action" value="photo_delete">
@@ -352,5 +394,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
           </div>
         </div>
         <!--end::App Content-->
+        <?php // 360° の見る画面(段 59 の B。公開の地図と同じ Main/panorama-viewer.js。管理用のホストも /Main/ を通す) ?>
+        <script src="<?= km_e('/' . km_public_asset('Main/panorama-viewer.js')) ?>"></script>
         <script src="<?= km_e(km_asset('./assets/js/street-view.js')) ?>"></script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

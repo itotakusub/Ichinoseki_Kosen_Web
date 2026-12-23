@@ -7783,7 +7783,8 @@ function km_check_hardening(): void
     check_bool('段 53: 折りたたみと絞り込みは見せないだけ(欄を外さない・止めない。隠れた欄の値も送られる)', str_contains((string) $file('src/admin/_inc/partials/scripts.php'), "km_asset('./assets/js/km-layout.js')")
         && !str_contains($layout53, '.remove()') && !str_contains($layout53, 'disabled') && !str_contains($layout53, '.style.'));
     $editorPage53 = (string) $file('src/admin/map-editor.php');
-    check('段 53: 地図編集は、公開の地図と共通の台本と見た目を版つきで読む(版が無いと 30 日は古いものが残る)', [0, 6], [
+    // 7 つ目は段 59(12-23)の Main/panorama.css
+    check('段 53: 地図編集は、公開の地図と共通の台本と見た目を版つきで読む(版が無いと 30 日は古いものが残る)', [0, 7], [
         preg_match_all('#(?:src|href)="/Main/#', $editorPage53), substr_count($editorPage53, "km_public_asset('Main/"),
     ]);
     $noName53 = [];
@@ -8988,7 +8989,8 @@ function km_check_hardening(): void
         && str_contains($file('src/Main/camera-locate.js'), "encodeURIComponent(place.here || entry.node)"));
     $svApp = $file('src/Main/app.js');
     check_bool('公開の地図: いまの階の点を印で出し、押すと 360°(階の絵を載せるたびに描き直す・宣言前でも落ちない)',
-        str_contains($svApp, 'var streetViewState = {') && str_contains($svApp, "window.KmPanorama.open({ title: label, photos: point.panoramas })")
+        // 段 59(12-23)で歩く矢印(walk)を渡す形にした
+        str_contains($svApp, 'var streetViewState = {') && str_contains($svApp, "marker.on('click', () => window.KmPanorama.open({\n                title: label,\n                photos: point.panoramas,")
         && substr_count($svApp, 'renderStreetViewPoints();') >= 4 && !str_contains($svApp, "setAttribute('style'"));
     $svAdmin = $file('src/admin/street-view.php');
     check_bool('管理画面: CSRF の後に書く・写真は点のものだけ外せる・道ノードの写真を移す口・記録の文言がある',
@@ -8999,6 +9001,49 @@ function km_check_hardening(): void
         && str_contains($file('src/admin/_inc/partials/sidebar.php'), "['streetView', './street-view.php', 'bi-camera', 'side.streetView', 'ストリートビューの点'],")
         && str_contains($file('src/admin/assets/i18n/en.js'), '"page.streetView.h1": "Street view points",')
         && !str_contains($file('src/admin/assets/js/street-view.js'), 'innerHTML'));
+
+    // 歩く矢印と向きを決める道具(2026-12-23、段 59。ストリートビュー全体計画書の段A・段B)
+    km_check_heading('ストリートビュー: 歩く矢印と向きを決める道具(段 59)');
+    $walkViewer = $file('src/Main/panorama-viewer.js');
+    check_bool('段 59-A: 歩く矢印は同じ階・30m・25°・6 本の決まりの純粋な関数・矢印はボタン・回すのは CSSOM',
+        str_contains($walkViewer, 'const WALK_MAX_UNITS = 30 * UNITS_PER_METER;') && str_contains($walkViewer, 'const WALK_MERGE_DEG = 25;')
+        && str_contains($walkViewer, 'const WALK_LIMIT = 6;') && str_contains($walkViewer, "if (String(point.floor) !== String(here.floor)) return;")
+        && str_contains($walkViewer, "const button = el('button', 'km-pano-link');") && str_contains($walkViewer, "button.type = 'button';")
+        && str_contains($walkViewer, "const focusables = () => [canvas].concat(linkButtons, toolButtons, [prev, next, close])")
+        && str_contains($walkViewer, 'show(0, math.carryYaw(facing, photos[0].heading));')
+        && !str_contains($walkViewer, 'innerHTML') && !str_contains($walkViewer, "setAttribute('style'"));
+    check_bool('段 59-A: 公開の地図はストリートビューの点から開くときに点の一覧を渡し、進んだら地図を寄せる・英語の型がある',
+        str_contains($svApp, "                walk: {\n                    here: point,\n                    points: streetViewState.points,")
+        && str_contains($svApp, 'onMove: (next) => window.map.panTo([Number(next.y), Number(next.x)]),')
+        && str_contains($file('src/Main/i18n.js'), "[/^(.+) へ進む\\(約 (\\d+) m\\)$/, (m, t) => 'Go to ' + t(m[1]) + ' (about ' + m[2] + ' m)'],"));
+    $panoCss = $file('src/Main/panorama.css');
+    check_bool('段 59: 見る画面の見た目は Main/panorama.css(styles.css から移した)・公開の地図・地図編集・ストリートビューの点の 3 か所で読む',
+        str_contains($panoCss, '.km-pano {') && str_contains($panoCss, '.km-pano-walk {') && str_contains($panoCss, '.km-pano-aim {')
+        && str_contains($panoCss, 'var(--km-touch, 40px)') && !str_contains($file('src/Main/styles.css'), '.km-pano {')
+        && str_contains($file('src/index.php'), "km_public_asset('Main/panorama.css')")
+        && str_contains($file('src/admin/map-editor.php'), "km_public_asset('Main/panorama.css')")
+        && str_contains($svAdmin, "'css' => ['/' . km_public_asset('Main/panorama.css')],")
+        && str_contains($svAdmin, "km_public_asset('Main/panorama-viewer.js')"));
+    $svAdminJs = $file('src/admin/assets/js/street-view.js');
+    check_bool('段 59-B: 向きの保存は CSRF の後・点の写真だけ・範囲を確かめる・記録の文言がある・道具は入力欄に入れるだけ(送信しない)',
+        strpos($svAdmin, '!km_csrf_verify()') < strpos($svAdmin, "if (\$formAction === 'photo_heading') {")
+        && str_contains($svAdmin, "if (!km_panorama_set_heading(\$pdo, \$photoId, \$heading)) {")
+        && preg_match("/'photo_heading'\\) \\{.*?km_street_view_is_point_uuid\\(\\(string\\) \\\$owner->fetchColumn\\(\\)\\)/s", $svAdmin) === 1
+        && str_contains($file('src/lib/panorama.php'), "function km_panorama_set_heading(PDO \$pdo, int \$id, ?float \$heading): bool")
+        && str_contains($file('src/lib/admin-log.php'), "'map.panorama_heading' =>")
+        && str_contains($svAdminJs, 'onMapTop: (yaw) => fillHeading(input, math.headingFor(0, yaw)),')
+        && str_contains($svAdminJs, 'fillHeading(state.input, math.headingFor(landmark, state.yaw));')
+        && !str_contains($svAdminJs, '.submit(') && !str_contains($svAdminJs, 'requestSubmit') && !str_contains($svAdminJs, 'fetch('));
+    // 向きを直す関数は範囲の外を断る(DB に触る前に)
+    $headingRejected = false;
+    try {
+        km_panorama_set_heading(new PDO('sqlite::memory:'), 1, 360.0);
+    } catch (InvalidArgumentException $exception) {
+        $headingRejected = true;
+    } catch (Throwable $exception) {
+        $headingRejected = false;
+    }
+    check_bool('段 59-B: 向きは 0 以上 360 未満(360 は断る)', $headingRejected);
 
     // 取り込みの下見の内訳(2026-11-28、段 28-3)。道ノードを消す取り込みで、消えるのが道だけかを適用の前に見る
     km_check_heading('app-map-sync: 下見の内訳(段 28-3)');

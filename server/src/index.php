@@ -519,6 +519,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <!-- Leaflet.js CSS -->
     <link rel="stylesheet" href="<?= km_home_e(km_public_asset('vendor-web/leaflet/leaflet.css')) ?>" />
     <link rel="stylesheet" href="<?= km_home_e(km_public_asset('Main/styles.css')) ?>">
+    <?php // ストリートビューの見る画面(段 59 で styles.css から分けた。Main/panorama-viewer.js) ?>
+    <link rel="stylesheet" href="<?= km_home_e(km_public_asset('Main/panorama.css')) ?>">
     <?php
     /*
      * ログアウトはフォームになった(sign-out.php の説明)。フォーム自体は箱を作らず、

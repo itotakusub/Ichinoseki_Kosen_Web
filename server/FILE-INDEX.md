@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-19 19:03)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-23 21:51)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 764(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 768(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -503,7 +503,7 @@
 - `taskmgr.php` — タスクマネージャー(2026-10-05、利用者の指示)。
 - `test-mode.php` — テスト用アカウント(展示の PC。2026-10-15、利用者の指示。lib/test-mode.php)。
 - `timeline.php`
-- `users.php` — 表示に使う画像を1人ぶん決める。
+- `users.php`
 - `visitors.php` — 訪問者と大まかな位置(2026-10-06。2026-10-05 の計画 B、利用者の指示「外国からのアクセスを確かめる」)。
 
 ## src/admin/_inc/
@@ -517,7 +517,7 @@
 ## src/admin/_inc/partials/
 
 - `app-tabs.php` — アプリまわりの 2 つの画面の頭(2026-12-18、段 45「アプリまわりの管理画面の統合」)。
-- `edit-conflict.php` — 同時の編集を断ったときに、今の中身を見せる箱(2026-12-19、段 53)。
+- `edit-conflict.php`
 - `event-import.php`
 - `footer.php`
 - `head.php` — 直接叩かれた場合は存在しないことにする。
@@ -562,7 +562,7 @@
 
 - `bench.js` — ベンチマーク(2026-11-06。タスクマネージャーの「ベンチマーク」タブ。口は ../api/bench.php、中身は lib/bench.php)。
 - `i18n.js` — KosenMap Admin — 言語切り替え (日本語 / English) AdminLTE には一切手を入れず、adminlte.js の ColorMode と同じ流儀で実装する。
-- `km-layout.js` — 管理画面の長いページと狭い画面の手当て(2026-12-19、段 53)。
+- `km-layout.js` — 管理画面の長いページと狭い画面の手当て(2026-12-19、段 53。調査の F012・F030・「説明の箱」)。
 - `km-notice.js` — 管理画面のお知らせを ✗ で閉じる(2026-10-05、利用者の指示)。
 - `map-areas.js` — 地図の色分け(admin/map-areas.php。2026-10-30)。
 - `map-auto-paths.js` — 通路の網(admin/map-auto-paths.php。2026-11-27、段 25-1)。
@@ -698,7 +698,7 @@
 - `device-mark.php` — 端末(ブラウザ)の印。
 - `display-defaults.php` — アプリの表示調整の既定を配る(2026-10-23、利用者の指示「Android で設定した表示調整の既定も配れるように」)。
 - `distributables.php` — 配布物(Android アプリ)の差し替え。
-- `edit-guard.php` — 2 人が同じものを同時に直したとき、先の人の直しを黙って消さない(2026-12-19、段 53)。
+- `edit-guard.php` — 2 人が同じものを同時に直したとき、先の人の直しを黙って消さない(2026-12-19、段 53。調査の F031)。
 - `editor-projects.php` — Web Code Editor のプロジェクトをサーバーに預かる(段 10-B。2026-11-08、利用者の指示「サインインしてサーバーにも」)。
 - `editor-snippets.default.json`
 - `editor-snippets.php` — エディタの雛形(/editor/ と /code/ の候補に出る「a — リンク」「for」など)を JSON で取り込む(段 14-4。2026-11-13)。
@@ -832,6 +832,7 @@
 - `nearby.js` — 近くの場所(段 43。2026-12-17)。
 - `panel.js` — 「ダウンロード・設定」パネルの開閉と、教職員氏名の解除フォームだけを担当する。
 - `panorama-viewer.js` — ストリートビュー(360°)の写真を見る(2026-11-07、段 6。利用者の答え「見せ方は B: WebGL」「撮りそろうまで管理者だけ」)。
+- `panorama.css` — ストリートビュー(360°)の写真を見る画面の見た目(Main/panorama-viewer.js)。
 - `poster-stats.js` — ポスター・広告の数を送る(2026-10-21、利用者の指示「広告の表示回数とリンクを踏んだ人数を保存」)。
 - `posters-page.js` — ポスターの一覧のページ(/posters.php)で、画像を押したら**大きく見る幕**を開く(2026-10-22、利用者の指示 「押して飛ばすより、押して拡大してから飛ぶほうがいい」)。
 - `relay-start.css` — Web 中継の入口(relay.php。段 17。2026-11-19)

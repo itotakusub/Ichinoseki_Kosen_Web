@@ -106,6 +106,8 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     // ストリートビューの写真(2026-10-06、lib/panorama.php)
     'map.panorama_add' => 'が地点にストリートビューの写真を足しました',
     'map.panorama_delete' => 'が地点のストリートビューの写真を外しました',
+    // 写真の向きを直す(2026-12-23、段 59 の B。admin/street-view.php の「向きを保存」)
+    'map.panorama_heading' => 'がストリートビューの写真の向きを直しました',
     // ストリートビューの点(2026-11-28、段 28-1。admin/street-view.php)
     'map.street_view_add' => 'がストリートビューの点を置きました',
     'map.street_view_update' => 'がストリートビューの点を直しました',

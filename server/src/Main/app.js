@@ -970,7 +970,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 keyboard: true,
                 riseOnHover: true,
             });
-            marker.on('click', () => window.KmPanorama.open({ title: label, photos: point.panoramas }));
+            // 歩く矢印(段 59 の A)。同じ階の近くの点へ進める。進んだら地図もその点へ寄せる
+            marker.on('click', () => window.KmPanorama.open({
+                title: label,
+                photos: point.panoramas,
+                walk: {
+                    here: point,
+                    points: streetViewState.points,
+                    label: streetViewLabel,
+                    onMove: (next) => window.map.panTo([Number(next.y), Number(next.x)]),
+                },
+            }));
             layer.addLayer(marker);
         });
         streetViewState.layer = layer.addTo(window.map);

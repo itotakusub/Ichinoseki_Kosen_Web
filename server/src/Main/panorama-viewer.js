@@ -8,6 +8,8 @@
  * - 写真の向き(heading)があれば「地図の上」の向きを針で出す。heading は写真の真ん中が地図のどの向きか(地図の上 = 0°・時計回り)
  * - 文は日本語で書き、英語は Main/i18n.js の辞書が置き換える
  * - 計算(KmPanoramaMath)は DOM に触らない純粋な関数。node で試す(scripts/js/panorama.test.js)
+ * - 2026-12-23(段 59。ストリートビュー全体計画書の段A・段B): ストリートビューの点から開いたときの**歩く矢印**(walk)と、
+ *   管理画面「ストリートビューの点」で写真の向きを決める**道具**(headingTool)。見た目は Main/panorama.css
  */
 (function (root) {
     'use strict';
@@ -19,6 +21,14 @@
     /** 写真を GPU に載せる大きさの上限(横)。端末の上限(MAX_TEXTURE_SIZE)と小さい方 */
     const TEXTURE_MAX = 8192;
     const KEY_STEP = 5;
+    /*
+     * 歩く矢印(2026-12-23、段 59 の A。ストリートビュー全体計画書の段A)。同じ階で 30m 以内の写真付きの点へ。
+     * 見取り図の 1m は 10 単位(Main/app.js の KM_ROUTE_PX_PER_M・Main/nearby.js と同じ)
+     */
+    const UNITS_PER_METER = 10;
+    const WALK_MAX_UNITS = 30 * UNITS_PER_METER;
+    const WALK_MERGE_DEG = 25;
+    const WALK_LIMIT = 6;
 
     const math = {
         clampPitch(pitch) {
@@ -67,6 +77,70 @@
             if (w <= limit && h <= limit) return { width: w, height: h, scaled: false };
             const scale = Math.min(limit / w, limit / h);
             return { width: Math.max(1, Math.floor(w * scale)), height: Math.max(1, Math.floor(h * scale)), scaled: true };
+        },
+        /**
+         * 2 点の方角(地図の上 = 0°・時計回り)。座標は Web の形(y は上へ増える)。同じ位置・数でなければ null
+         */
+        bearing(from, to) {
+            const dx = Number(to && to.x) - Number(from && from.x);
+            const dy = Number(to && to.y) - Number(from && from.y);
+            if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return null;
+            return math.wrapYaw(Math.atan2(dx, dy) * 180 / Math.PI);
+        },
+        /** 2 つの方角の差(0〜180) */
+        angleGap(a, b) {
+            const diff = Math.abs(math.wrapYaw(a) - math.wrapYaw(b));
+            return diff > 180 ? 360 - diff : diff;
+        },
+        /**
+         * 歩いて行ける点(段 59 の A)。同じ階・写真あり・自分以外・30m 以内。方角が 25° 以内で重なれば近い方だけ。
+         * 近い順に 6 本まで。返すのは [{point, bearing, meters}]
+         */
+        walkLinks(here, points, opts) {
+            const o = opts || {};
+            const maxUnits = Number(o.maxUnits) || WALK_MAX_UNITS;
+            const mergeDeg = Number(o.mergeDeg) || WALK_MERGE_DEG;
+            const limit = Number(o.limit) || WALK_LIMIT;
+            if (!here || !Array.isArray(points)) return [];
+            const found = [];
+            points.forEach((point) => {
+                if (!point || point === here || (here.id !== undefined && point.id === here.id)) return;
+                if (String(point.floor) !== String(here.floor)) return;
+                if (!Array.isArray(point.panoramas) || !point.panoramas.some((photo) => math.photoUrl(photo && photo.sha256))) return;
+                const distance = Math.hypot(Number(point.x) - Number(here.x), Number(point.y) - Number(here.y));
+                if (!Number.isFinite(distance) || distance <= 0 || distance > maxUnits) return;
+                found.push({ point: point, bearing: math.bearing(here, point), distance: distance });
+            });
+            found.sort((a, b) => a.distance - b.distance);
+            const links = [];
+            found.forEach((item) => {
+                if (links.length >= limit || links.some((link) => math.angleGap(link.bearing, item.bearing) <= mergeDeg)) return;
+                links.push({
+                    point: item.point,
+                    bearing: Math.round(item.bearing * 10) / 10,
+                    meters: Math.max(1, Math.round(item.distance / UNITS_PER_METER)),
+                });
+            });
+            return links;
+        },
+        /** 矢印を回す角度(いま向いている方角から見た、その点の方角)。向きが分からなければ null */
+        linkRotation(bearing, facing) {
+            if (facing === null || facing === undefined || bearing === null || bearing === undefined) return null;
+            return math.wrapYaw(Number(bearing) - Number(facing));
+        },
+        /** 進んだ先の写真で、向いている方角をそのまま保つ yaw。どちらかの写真に向きが無ければ 0(写真の真ん中) */
+        carryYaw(facing, nextHeading) {
+            if (facing === null || facing === undefined || nextHeading === null || nextHeading === undefined
+                || !Number.isFinite(Number(nextHeading))) return 0;
+            return math.wrapYaw(Number(facing) - Number(nextHeading));
+        },
+        /**
+         * 向きを決める道具(段 59 の B)。目印を真ん中の線に合わせたとき、目印の方角 − 回した角度 = 写真の向き。
+         * 小数 1 桁(管理画面の入力欄と同じ)
+         */
+        headingFor(landmarkBearing, yaw) {
+            const value = Math.round(math.wrapYaw(Number(landmarkBearing) - Number(yaw || 0)) * 10) / 10;
+            return value >= 360 ? 0 : value;
         },
         /** 写真の取り先。ハッシュは 64 字の 16 進だけ通す(ほかは null) */
         photoUrl(hash) {
@@ -258,12 +332,16 @@ void main() {
 
     let current = null;
 
+    const validPhotos = (list) => (Array.isArray(list) ? list : []).filter((p) => math.photoUrl(p && p.sha256));
+
     /**
      * 開く。photos は [{sha256, heading}](地図のデータの node.panoramas)。
-     * onClose は閉じたあとに呼ぶ(地図編集で地点の窓を開き直す)
+     * onClose は閉じたあとに呼ぶ(地図編集で地点の窓を開き直す)。
+     * walk(段 59 の A)= { here, points, label(point), onMove(point) }。ストリートビューの点から開いたとき、近くの点への矢印を出す。
+     * headingTool(段 59 の B)= { onPick(yaw), onMapTop(yaw) }。管理画面で写真の向きを決めるとき。真ん中に線を出し、決め方を選ぶと閉じて yaw を渡す
      */
     function open(options) {
-        const photos = (options && Array.isArray(options.photos) ? options.photos : []).filter((p) => math.photoUrl(p && p.sha256));
+        let photos = validPhotos(options && options.photos);
         if (photos.length === 0) return false;
         if (current) current.close();
 
@@ -296,6 +374,43 @@ void main() {
         const status = el('p', 'km-pano-status');
         status.setAttribute('role', 'status');
         dialog.append(canvas, bar, compass, hint, status);
+
+        // 歩く矢印(段 59 の A)。矢印はボタン(Tab で選べる)。位置と回転は CSSOM で入れる(style 属性は CSP で使わない)
+        const walkOpt = options && options.walk && options.walk.here ? options.walk : null;
+        const walk = walkOpt ? { here: walkOpt.here, points: Array.isArray(walkOpt.points) ? walkOpt.points : [] } : null;
+        const nameOf = (point) => String((walkOpt && typeof walkOpt.label === 'function' ? walkOpt.label(point) : point && point.label) || '') || 'ストリートビュー';
+        const ring = el('div', 'km-pano-walk');
+        ring.setAttribute('role', 'group');
+        ring.setAttribute('aria-label', '近くのストリートビュー');
+        ring.hidden = true;
+        let links = [];
+        let linkButtons = [];
+        if (walk) dialog.append(ring);
+
+        // 向きを決める道具(段 59 の B)。真ん中の黄色の線に目印を合わせてから決め方を選ぶ
+        const toolOpt = options && options.headingTool ? options.headingTool : null;
+        const toolButtons = [];
+        if (toolOpt) {
+            const aim = el('div', 'km-pano-aim');
+            aim.setAttribute('aria-hidden', 'true');
+            const tool = el('div', 'km-pano-tool');
+            const pickButton = el('button', 'km-pano-tool-btn', '正面の目印を見取り図で選ぶ');
+            pickButton.type = 'button';
+            const topButton = el('button', 'km-pano-tool-btn', '正面を地図の上にする');
+            topButton.type = 'button';
+            const decide = (callback) => {
+                const yaw = view.yaw;
+                api.close();
+                if (typeof callback === 'function') callback(yaw);
+            };
+            pickButton.addEventListener('click', () => decide(toolOpt.onPick));
+            topButton.addEventListener('click', () => decide(toolOpt.onMapTop));
+            tool.append(pickButton, topButton);
+            toolButtons.push(pickButton, topButton);
+            dialog.append(aim, tool);
+            dialog.classList.add('km-pano-has-tool');
+            hint.textContent = '目印(扉・階段・廊下の奥など)を黄色の線に合わせてから、決め方を選ぶ';
+        }
         document.body.appendChild(dialog);
         document.body.classList.add('km-pano-open');
 
@@ -316,10 +431,36 @@ void main() {
             compass.hidden = rotation === null;
             if (rotation !== null) needle.style.transform = 'rotate(' + rotation.toFixed(1) + 'deg)';
         };
+        /**
+         * 矢印の輪を回す。向いている方角が分かれば、輪(下に寝かせた楕円)の上の、その点の方角の位置へ置いて矢印を回す。
+         * 写真に向きが無ければ方角が分からないので、回さずに「名前 約 n m」の札を並べる
+         */
+        const paintRing = () => {
+            if (!walk) return;
+            const facing = math.facing(photos[index].heading, view.yaw);
+            ring.classList.toggle('is-plain', facing === null);
+            links.forEach((link, i) => {
+                const button = linkButtons[i];
+                const rotation = math.linkRotation(link.bearing, facing);
+                const label = button.querySelector('.km-pano-link-label');
+                if (rotation === null) {
+                    button.style.left = '';
+                    button.style.top = '';
+                    label.textContent = nameOf(link.point) + ' 約 ' + link.meters + ' m';
+                    return;
+                }
+                const rad = rotation * Math.PI / 180;
+                button.style.left = (50 + Math.sin(rad) * 42).toFixed(1) + '%';
+                button.style.top = (50 - Math.cos(rad) * 36).toFixed(1) + '%';
+                button.querySelector('.km-pano-link-arrow').style.transform = 'rotate(' + rotation.toFixed(1) + 'deg)';
+                label.textContent = '約 ' + link.meters + ' m';
+            });
+        };
         const draw = () => {
             frame = 0;
             renderer.draw(view);
             paintCompass();
+            paintRing();
         };
         const requestDraw = () => {
             if (!frame) frame = window.requestAnimationFrame(draw);
@@ -335,12 +476,13 @@ void main() {
             requestDraw();
         };
 
-        const show = async (at) => {
+        /** startYaw は歩いて進んだときだけ(向いている方角を保つ。段 59 の A)。前・次の写真は今までどおり真ん中から */
+        const show = async (at, startYaw) => {
             index = (at + photos.length) % photos.length;
             count.textContent = photos.length > 1 ? (index + 1) + ' / ' + photos.length : '';
             prev.hidden = photos.length < 2;
             next.hidden = photos.length < 2;
-            view.yaw = 0;
+            view.yaw = math.wrapYaw(startYaw || 0);
             view.pitch = 0;
             view.fov = FOV_START;
             renderer.clear();
@@ -403,7 +545,40 @@ void main() {
             zoomTo(math.wheelFov(view.fov, event.deltaY));
         }, { passive: false });
 
-        const focusables = () => [canvas, prev, next, close].filter((node) => !node.hidden);
+        /** 歩く矢印を作り直す(開いたとき・進んだとき) */
+        const buildRing = () => {
+            if (!walk) return;
+            links = math.walkLinks(walk.here, walk.points);
+            linkButtons = links.map((link) => {
+                const button = el('button', 'km-pano-link');
+                button.type = 'button';
+                button.setAttribute('aria-label', nameOf(link.point) + ' へ進む(約 ' + link.meters + ' m)');
+                button.title = nameOf(link.point);
+                const arrow = el('span', 'km-pano-link-arrow', '↑');
+                arrow.setAttribute('aria-hidden', 'true');
+                button.append(arrow, el('span', 'km-pano-link-label'));
+                button.addEventListener('click', () => walkTo(link));
+                return button;
+            });
+            ring.replaceChildren(...linkButtons);
+            ring.hidden = links.length === 0;
+            paintRing();
+        };
+        /** 矢印の点へ進む。写真に替え、向いている方角はそのまま(両方の写真に向きがあるとき)。地図もその点へ寄せる(onMove) */
+        const walkTo = (link) => {
+            const nextPhotos = validPhotos(link.point.panoramas);
+            if (nextPhotos.length === 0) return;
+            const facing = math.facing(photos[index].heading, view.yaw);
+            photos = nextPhotos;
+            walk.here = link.point;
+            title.textContent = nameOf(link.point);
+            show(0, math.carryYaw(facing, photos[0].heading));
+            buildRing();
+            if (walkOpt && typeof walkOpt.onMove === 'function') walkOpt.onMove(link.point);
+            canvas.focus();
+        };
+
+        const focusables = () => [canvas].concat(linkButtons, toolButtons, [prev, next, close]).filter((node) => !node.hidden);
         const onKey = (event) => {
             if (event.key === 'Escape') {
                 event.preventDefault();
@@ -460,6 +635,7 @@ void main() {
         current = api;
         resize();
         show(index);
+        buildRing();
         canvas.focus();
         return true;
     }

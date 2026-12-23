@@ -1,0 +1,219 @@
+/*
+ * ストリートビュー(360°)の写真を見る画面の見た目(Main/panorama-viewer.js)。
+ *
+ * 2026-12-23(段 59)に Main/styles.css から移した。管理画面「ストリートビューの点」(admin/street-view.php)は
+ * 全画面前提の styles.css を読めないので、見る画面の分だけをこのファイルにした。読むのは index.php・admin/map-editor.php・
+ * admin/street-view.php。styles.css の変数(--km-touch・--primary)は管理画面に無いので、既定値を付けて使う。
+ * 位置や回転は panorama-viewer.js が CSSOM(element.style)で入れる(HTML の style 属性は CSP で使わない)
+ */
+/*
+ * ======== ストリートビュー(360°)の写真(2026-11-07、段 6。Main/panorama-viewer.js)========
+ * 画面いっぱいの黒地に写真。上に名前と前・次・閉じる、左下に「地図の上」の針、下に操作の一言。
+ * 地図編集(Bootstrap の窓は z-index 1055)の上にも出るように 3000
+ */
+body.km-pano-open { overflow: hidden; }
+.km-pano {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    background: #000000;
+    color: #ffffff;
+}
+.km-pano-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+    outline: none;
+}
+.km-pano-canvas.is-dragging { cursor: grabbing; }
+.km-pano-canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--primary, #2563EB); }
+.km-pano-bar {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    left: 8px;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 6px 6px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+}
+.km-pano-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+}
+.km-pano-count { flex: 0 0 auto; font-size: 0.85rem; opacity: 0.85; }
+.km-pano-count:empty { display: none; }
+.km-pano-btn {
+    flex: 0 0 auto;
+    min-width: var(--km-touch, 40px);
+    min-height: var(--km-touch, 40px);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.km-pano-btn:hover,
+.km-pano-btn:focus-visible { background: rgba(255, 255, 255, 0.28); }
+.km-pano-btn[hidden] { display: none; }
+.km-pano-compass {
+    position: absolute;
+    left: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.72);
+    font-size: 0.72rem;
+}
+.km-pano-compass[hidden] { display: none; }
+.km-pano-needle { display: inline-block; font-size: 1.4rem; line-height: 1; color: #fbbf24; }
+.km-pano-hint {
+    position: absolute;
+    left: 50%;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    max-width: calc(100% - 180px);
+    margin: 0;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.6);
+    font-size: 0.8rem;
+    text-align: center;
+    pointer-events: none;
+}
+.km-pano-status {
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    right: 16px;
+    transform: translateY(-50%);
+    width: fit-content;
+    max-width: 32rem;
+    margin: 0 auto;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.8);
+    text-align: center;
+    pointer-events: none;
+}
+.km-pano-status:empty { display: none; }
+@media (max-width: 480px) {
+    .km-pano-hint { left: auto; right: 12px; transform: none; max-width: calc(100% - 110px); text-align: right; }
+}
+
+/*
+ * ======== 歩く矢印(2026-12-23、段 59 の A)========
+ * 下に寝かせた輪。向きが分かるときは、輪の上の「その点の方角」の位置に矢印を置いて回す(位置と回転は panorama-viewer.js が入れる)。
+ * 写真に向きが無いとき(.is-plain)は方角が分からないので、回さずに「名前 約 n m」の札を横に並べる
+ */
+.km-pano-walk {
+    position: absolute;
+    left: 50%;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 40px);
+    width: min(320px, calc(100% - 24px));
+    height: 150px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.35), rgba(15, 23, 42, 0) 70%);
+    pointer-events: none;
+}
+.km-pano-walk[hidden] { display: none; }
+.km-pano-link {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: var(--km-touch, 40px);
+    min-height: var(--km-touch, 40px);
+    padding: 4px 6px;
+    transform: translate(-50%, -50%);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.72rem;
+    line-height: 1.1;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.km-pano-link:hover,
+.km-pano-link:focus-visible { background: rgba(37, 99, 235, 0.85); outline: 2px solid #ffffff; outline-offset: 1px; }
+.km-pano-link-arrow { display: inline-block; font-size: 1.3rem; line-height: 1; color: #fbbf24; }
+.km-pano-link-label { white-space: nowrap; }
+.km-pano-walk.is-plain {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: flex-end;
+    gap: 6px;
+    height: auto;
+    border-radius: 0;
+    background: none;
+}
+.km-pano-walk.is-plain[hidden] { display: none; }
+.km-pano-walk.is-plain .km-pano-link {
+    position: static;
+    flex-direction: row;
+    padding: 6px 12px;
+    transform: none;
+    border-radius: 999px;
+    font-size: 0.8rem;
+}
+.km-pano-walk.is-plain .km-pano-link-arrow { display: none; }
+
+/*
+ * ======== 向きを決める道具(2026-12-23、段 59 の B。管理画面「ストリートビューの点」)========
+ * 真ん中の黄色の縦の線に目印を合わせ、下の 2 つのボタンで決め方を選ぶ
+ */
+.km-pano-aim {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 0;
+    border-left: 2px solid #facc15;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+    transform: translateX(-1px);
+    pointer-events: none;
+}
+.km-pano-tool {
+    position: absolute;
+    left: 50%;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
+}
+.km-pano-tool-btn {
+    min-height: var(--km-touch, 40px);
+    padding: 6px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.8);
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+.km-pano-tool-btn:hover,
+.km-pano-tool-btn:focus-visible { background: rgba(161, 98, 7, 0.92); }

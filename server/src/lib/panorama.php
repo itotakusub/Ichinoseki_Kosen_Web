@@ -300,6 +300,27 @@ function km_panorama_find_file(PDO $pdo, string $sha256): ?array
     return ['path' => $path, 'ext' => (string) $row['ext'], 'bytes' => $size !== false ? (int) $size : (int) $row['bytes']];
 }
 
+/**
+ * 写真の向き(heading)を直す(2026-12-23、段 59 の B。管理画面「ストリートビューの点」の「向きを保存」)。
+ * null で向きを外す。範囲は km_panorama_add と同じ(0 以上 360 未満)。写真が無ければ false
+ */
+function km_panorama_set_heading(PDO $pdo, int $id, ?float $heading): bool
+{
+    // 範囲は DB に触る前に確かめる(check.php が DB なしで確かめる)
+    if ($heading !== null && (!is_finite($heading) || $heading < 0 || $heading >= 360)) {
+        throw new InvalidArgumentException('向きは 0 以上 360 未満で指定してください。');
+    }
+    km_panorama_ensure_table($pdo);
+    $found = $pdo->prepare('SELECT COUNT(*) FROM km_node_panoramas WHERE id = ?');
+    $found->execute([$id]);
+    if ((int) $found->fetchColumn() === 0) {
+        return false;
+    }
+    $pdo->prepare('UPDATE km_node_panoramas SET heading = ? WHERE id = ?')
+        ->execute([$heading === null ? null : round($heading, 1), $id]);
+    return true;
+}
+
 /** 1 枚外す。ほかの地点が同じ写真を使っていなければ、ファイルも消す。 */
 function km_panorama_delete(PDO $pdo, int $id): ?array
 {

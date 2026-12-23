@@ -94,6 +94,8 @@ require __DIR__ . '/_inc/partials/head.php';
     <link rel="stylesheet" href="/vendor-web/leaflet/leaflet.css" />
     <?php // 版(更新時刻)を付ける。付けないと、配備しても 30 日は古いものがブラウザに残る(段 53) ?>
     <link rel="stylesheet" href="<?= km_e('/' . km_public_asset('Main/styles.css')) ?>" />
+    <?php // ストリートビューの見る画面(段 59 で styles.css から分けた) ?>
+    <link rel="stylesheet" href="<?= km_e('/' . km_public_asset('Main/panorama.css')) ?>" />
     <style<?= km_csp_nonce_attr() ?>>
       /* 管理画面のレイアウトの中に地図を収める。Main/styles.css は全画面前提なので、
          ここでカードの中に閉じ込める分だけ上書きする(Main/styles.css 自体は触らない)。 */
