@@ -124,6 +124,48 @@ check('部屋は今までどおり目的地にできる', true, isGoalableNode(n
 startSandbox.betaOn = false;
 check('目的地の Beta だけでは、通路の点を出発地にしない', false, isStartableNode(node({ type: 'road', name: '' })));
 
+/*
+ * Beta で出す網の点(段 58。2026-12-23)。段 28 で道ノードを消したので、通路の網の本体の点を出す。
+ * autoPickPoints も app.js から同じ本文で取り出す
+ */
+heading('Beta の通路の点: 網の本体の点だけ');
+const pickMatch = appJs.match(/function autoPickPoints\(graph, floor\) \{[\s\S]*?\n    \}/);
+if (!pickMatch) {
+    console.log('  autoPickPoints を app.js から取り出せませんでした。');
+    process.exit(1);
+}
+const pickSandbox = {};
+vm.createContext(pickSandbox);
+const autoPickPoints = vm.runInContext(pickMatch[0] + '\n;autoPickPoints;', pickSandbox, { filename: 'app.js (autoPickPoints)' });
+const autoNode = (floor, over) => Object.assign({ type: 'road', floor, x: 10, y: 20, name: '', autoPath: true }, over);
+const graph = {
+    floors: ['1', 'outside'],
+    fallbackFloors: ['2'],
+    autoNodes: {
+        'auto:1:0': autoNode('1'),
+        'auto:1:1': autoNode('1'),
+        'auto:1:f:abc': autoNode('1'),
+        'auto:1:d:abc:0': autoNode('1', { door: true }),
+        'auto:1:c:abc:0:0': autoNode('1', { anteroom: true }),
+        'auto:1:x:door1': autoNode('1', { door: true }),
+        'auto:outside:0': autoNode('outside'),
+        'auto:2:0': autoNode('2'),
+    },
+};
+const ids = (list) => list.map(([id]) => id).join(',');
+check('1F は本体の点だけ(扉・足・前室は出さない)', 'auto:1:0,auto:1:1', ids(autoPickPoints(graph, '1')));
+check('外も同じ', 'auto:outside:0', ids(autoPickPoints(graph, 'outside')));
+check('階が数値でも同じに扱う', 'auto:1:0,auto:1:1', ids(autoPickPoints(graph, 1)));
+check('通行止めで網を外した階は出さない', '', ids(autoPickPoints(graph, '2')));
+check('網の無い階は出さない', '', ids(autoPickPoints(graph, '3')));
+check('網がまだ無ければ出さない', '', ids(autoPickPoints(null, '1')));
+check('点は網の点そのもの(種類は通路)', 'road', autoPickPoints(graph, '1')[0][1].type);
+startSandbox.betaOn = true;
+check('網の点は Beta が ON なら出発地にできる', true, isStartableNode(graph.autoNodes['auto:1:0']));
+goalSandbox.on = { betaRoadGoal: true };
+check('網の点は Beta が ON なら目的地にできる', true, isGoalableNode(graph.autoNodes['auto:1:0']));
+check('網の点は行き先の一覧には入らない', false, isRoutableNode(graph.autoNodes['auto:1:0']));
+
 console.log('');
 if (failures === 0) {
     console.log(`すべて通過 (${count} 件)`);

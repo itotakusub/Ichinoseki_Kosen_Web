@@ -1439,6 +1439,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     window.kmIsGoalableNode = isGoalableNode;
 
+    /**
+     * Beta「通路の点を…」で出す網の点(段 58。2026-12-23)。段 28 で道ノードを消したので、網の本体の点
+     * (`auto:<階>:<番号>`)を出す。扉・足を下ろした点・前室の点は出さない。
+     * [graph] は autoRouteGraph。網を使っている階(graph.floors)の [floor] の点だけ ——
+     * 通行止めで網を外した階(fallbackFloors)は、押しても経路が引けないので出さない。
+     * @returns {Array<[string, Object]>} [点の id, 点]
+     */
+    function autoPickPoints(graph, floor) {
+        if (!graph || !graph.autoNodes || !Array.isArray(graph.floors)) return [];
+        const f = String(floor);
+        if (!graph.floors.map(String).includes(f)) return [];
+        return Object.keys(graph.autoNodes)
+            .filter((id) => /^auto:[^:]+:\d+$/.test(id) && String(graph.autoNodes[id].floor) === f)
+            .map((id) => [id, graph.autoNodes[id]]);
+    }
+    window.kmAutoPickPoints = autoPickPoints;
+
     /** 通路の点の呼び名(段 20)。「通路(1F)」 */
     function roadStartLabel(node) {
         const label = `通路(${plainFloorLabel(node.floor)})`;
@@ -4764,9 +4781,11 @@ document.addEventListener('DOMContentLoaded', async () => {
          * (roadStartHtml)。地図編集の画面では出さない(kmBeta)
          */
         if (kmBeta('betaRoadStart') || kmBeta('betaRoadGoal')) {
-            Object.keys(graphData.nodes).forEach((id) => {
-                const node = graphData.nodes[id];
-                if (!node || node.type !== 'road' || node.hidden || String(node.floor) !== String(window.currentFloor)) return;
+            // 道ノード(残っている地図だけ)と、通路の網の本体の点(段 58。道ノードは段 28 で消した)
+            const roadPoints = Object.keys(graphData.nodes).map((id) => [id, graphData.nodes[id]])
+                .filter(([, node]) => node && node.type === 'road' && !node.hidden && String(node.floor) === String(window.currentFloor))
+                .concat(autoPickPoints(autoRouteGraph, window.currentFloor));
+            roadPoints.forEach(([id, node]) => {
                 const dot = L.circleMarker([node.y, node.x], {
                     radius: 5, color: '#334155', weight: 2, fillColor: '#ffffff', fillOpacity: 1, className: 'km-road-start',
                 }).addTo(window.map);

@@ -12428,7 +12428,11 @@ function km_check_layout(): void
     check_bool('段 20-B: 通路の点は Beta のときだけ描いて出発地・目的地にできる(経由地は isRoutableNode のまま)・呼び名は「通路(1F)」',
         str_contains($appJs20b, "return Boolean(node) && !node.hidden && node.type === 'road' && kmBeta('betaRoadStart');")
         && str_contains($appJs20b, "!(type === 'start' ? isStartableNode(node) : type === 'via' ? isRoutableNode(node) : isGoalableNode(node))")
-        && str_contains($appJs20b, "if (kmBeta('betaRoadStart') || kmBeta('betaRoadGoal')) {\n            Object.keys(graphData.nodes).forEach((id) => {")
+        // 段 58(12-23): 道ノードに加えて、通路の網の本体の点も出す(道ノードは段 28 で消した)
+        && str_contains($appJs20b, "if (kmBeta('betaRoadStart') || kmBeta('betaRoadGoal')) {\n            // 道ノード(残っている地図だけ)と、通路の網の本体の点")
+        && str_contains($appJs20b, ".concat(autoPickPoints(autoRouteGraph, window.currentFloor));")
+        && str_contains($appJs20b, "if (!graph.floors.map(String).includes(f)) return [];")
+        && str_contains($appJs20b, ".filter((id) => /^auto:[^:]+:\\d+$/.test(id) && String(graph.autoNodes[id].floor) === f)")
         && str_contains($appJs20b, 'const label = `通路(${plainFloorLabel(node.floor)})`;')
         && str_contains($i18n20b, "[/^通路\\((.+)\\)$/, (m, t) => 'Path (' + t(m[1]) + ')'],"));
     // 2026-11-25、利用者の指示「Beta の項目に、通路の点を出して、目的地にできるようにする、を追加」
