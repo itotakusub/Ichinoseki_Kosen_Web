@@ -149,6 +149,19 @@ with tempfile.TemporaryDirectory() as tmp:
     check("コマの真ん中の向き = front の向き", np.allclose(frames[0].forward, expected_fwd, atol=1e-6))
     check("コマは名前の数の順", [f.name for f in frames[:3]] == frame_names[:3])
 
+    # 面ごとのフォルダ(front/frame_0001.jpg。auto3dgs・pycolmap.panorama の形)と、使わない上の面
+    folder_shots = []
+    for s in read:
+        frame, face = s.name[:-4].rsplit("_", 1)
+        folder_shots.append(sv.Shot(name=face + "/" + frame + ".jpg", center=s.center, forward=s.forward, down=s.down))
+        if face == "front":
+            folder_shots.append(sv.Shot(name="up/" + frame + ".jpg", center=s.center, forward=-s.down, down=s.forward))
+    folder_frames = sv.group_frames(folder_shots, sv.DEFAULT_FACE_PATTERN, sv.parse_face_yaw(sv.DEFAULT_FACE_YAW))
+    check("面のフォルダの形も 1 コマにまとめる(上の面は使わない)", len(folder_frames) == len(frame_names), str(len(folder_frames)))
+    check("面のフォルダの形でも、真ん中の向き = front の向き",
+          np.allclose(folder_frames[0].forward, expected_fwd, atol=1e-6) and folder_frames[0].name == frame_names[0])
+    check("面のフォルダの形でも、位置は同じ", np.allclose(folder_frames[5].center, frames[5].center, atol=1e-9))
+
 print("\n== street_view_3d: 床・天井・壁 ==")
 structure = sv.find_structure(world_points, frames)
 true_up = WORLD_ROT @ np.array([0.0, 0.0, 1.0])

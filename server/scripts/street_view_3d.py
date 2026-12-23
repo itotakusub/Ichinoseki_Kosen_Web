@@ -17,7 +17,9 @@
                       正距円筒の写真の真ん中の向き)。点群は --ply で渡す
   --ply <path>        点群の PLY(3DGS の .ply も読める。x・y・z だけ使う)。--model のときは points3D.txt を使う
   --face-pattern      キューブマップの面の名前の決まり(正規表現。frame と face の組)。既定は
-                      "(?P<frame>.+?)[_-](?P<face>front|right|back|left|up|down)$"。合わなければ 1 枚 = 1 コマ
+                      "(?P<frame>.+?)[_-](?P<face>front|right|back|left|up|down)$"。合わなければ 1 枚 = 1 コマ。
+                      面ごとのフォルダ(front/frame_00001.jpg。auto3dgs・pycolmap.panorama の形)は、
+                      この決まりより先に、フォルダの名前を面として読む(up・down は使わない)
   --face-yaw          面の向き(写真の真ん中から右回りの度)。既定 "front=0,right=90,back=180,left=270"。
                       **3DGS の自動化ツールの面の向きの決まりに合わせて確かめること**
   --landmarks <json>  見取り図との合わせ方の目印。[{"frame": "frame_0001", "x": 812.5, "y": 433.0}, …](2 つ以上)。
@@ -67,6 +69,7 @@ FORMAT_VERSION = 1
 DEFAULT_FACE_PATTERN = r"(?P<frame>.+?)[_-](?P<face>front|right|back|left|up|down)$"
 DEFAULT_FACE_YAW = "front=0,right=90,back=180,left=270"
 SIDE_FACES = ("front", "right", "back", "left")
+FOLDER_FACES_SKIPPED = ("up", "down")
 PHOTO_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
 
@@ -215,6 +218,15 @@ def group_frames(shots: list[Shot], pattern: str, face_yaw: dict[str, float]) ->
     singles: list[Frame] = []
     for shot in shots:
         stem = os.path.splitext(os.path.basename(shot.name))[0]
+        # 面ごとのフォルダ(front/frame_00001.jpg)。COLMAP の組(rig)の image_prefix の決まりで、
+        # auto3dgs(2026-12-23)と pycolmap.panorama がこの形で書く
+        parts = shot.name.replace("\\", "/").split("/")
+        folder = parts[-2] if len(parts) >= 2 else ""
+        if folder in face_yaw:
+            groups.setdefault(stem, []).append((folder, shot))
+            continue
+        if folder in FOLDER_FACES_SKIPPED:
+            continue  # 上・下の面は向きに使わない
         match = regex.search(stem) if regex else None
         if match and match.group("face") in face_yaw:
             groups.setdefault(match.group("frame"), []).append((match.group("face"), shot))
