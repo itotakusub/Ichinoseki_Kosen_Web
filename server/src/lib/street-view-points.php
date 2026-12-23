@@ -306,6 +306,64 @@ function km_street_view_road_photo_count(PDO $pdo): int
 }
 
 /**
+ * まとめて取り込むとき(2026-12-23、段階 2)に、同じ階で maxDistance(Web の座標。1 m = 10)以内の一番近い点を返す。
+ * **純粋関数**。同じ所を撮り直して取り込み直したとき、点を増やさずにその点へ写真を足すために使う。無ければ null
+ *
+ * @param list<array{uuid:string, floor:string, x:float, y:float}> $points km_street_view_list
+ * @return array{uuid:string, floor:string, x:float, y:float}|null
+ */
+function km_street_view_nearest(array $points, string $floorId, float $x, float $y, float $maxDistance): ?array
+{
+    if (!($maxDistance > 0)) {
+        return null;
+    }
+    $best = null;
+    $bestDistance = $maxDistance;
+    foreach ($points as $point) {
+        if ((string) ($point['floor'] ?? '') !== $floorId) {
+            continue;
+        }
+        $distance = hypot((float) $point['x'] - $x, (float) $point['y'] - $y);
+        if ($distance <= $bestDistance) {
+            $best = $point;
+            $bestDistance = $distance;
+        }
+    }
+    return $best;
+}
+
+/**
+ * まとめて取り込む 1 件(2026-12-23、段階 2。admin/api/street-view-import.php から 1 件ずつ呼ぶ)。
+ * 近くに点があればその点へ、無ければ新しい点を置いてから、写真を向き付きで足す。同じ写真が既に付いていれば足さない
+ * (km_panorama_add がハッシュで見る)。新しく置いた点に写真を付けられなかったときは、その点を消して戻す(写真の無い点を残さない)
+ *
+ * @return array{uuid:string, created:bool, photoId:int, duplicate:bool}
+ */
+function km_street_view_import_one(PDO $pdo, string $floorId, mixed $x, mixed $y, string $label, ?float $heading, string $bytes, float $mergeMeters, string $actor): array
+{
+    km_street_view_ensure_table($pdo);
+    km_panorama_ensure_table($pdo);
+    $position = km_street_view_check_position($floorId, $x, $y, km_street_view_floor_bounds($pdo));
+    $near = km_street_view_nearest(km_street_view_list($pdo), $position['floor'], $position['x'], $position['y'], max(0.0, min(5.0, $mergeMeters)) * 10.0);
+    $created = $near === null;
+    $uuid = $created ? km_street_view_create($pdo, $position['floor'], $position['x'], $position['y'], $label, $actor) : (string) $near['uuid'];
+    try {
+        $before = $pdo->prepare('SELECT COUNT(*) FROM km_node_panoramas WHERE node_uuid = ?');
+        $before->execute([$uuid]);
+        $countBefore = (int) $before->fetchColumn();
+        $photo = km_panorama_add($pdo, $uuid, $bytes, $heading, $actor);
+        $before->execute([$uuid]);
+        $duplicate = (int) $before->fetchColumn() === $countBefore;
+    } catch (Throwable $exception) {
+        if ($created) {
+            km_street_view_delete($pdo, $uuid);
+        }
+        throw $exception;
+    }
+    return ['uuid' => $uuid, 'created' => $created, 'photoId' => (int) $photo['id'], 'duplicate' => $duplicate];
+}
+
+/**
  * Web の地図に出す形。**純粋関数**。写真のある点だけ・出している階の点だけ。
  *
  * @param list<array> $points km_street_view_list

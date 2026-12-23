@@ -188,6 +188,10 @@ details.km-fold > summary .card-title { float: none; display: inline; }
 .km-sv-pick-note[hidden] { display: none; }
 .km-sv-heading-input { width: 7rem; }
 .km-sv-heading-filled { border-color: #6f42c1; box-shadow: 0 0 0 0.2rem rgba(111, 66, 193, 0.25); }
+/* まとめて取り込む(2026-12-23、段 61。admin/assets/js/street-view-import.js)の下見の点。送れたら緑、失敗は赤 */
+.km-sv-dot.km-sv-dot-import { background: #f59e0b; pointer-events: none; }
+.km-sv-dot.km-sv-dot-import.is-done { background: #16a34a; }
+.km-sv-dot.km-sv-dot-import.is-failed { background: #dc2626; }
 
 /* コマンドの例(設定の Logto Console の開き方など。以前はテーブル管理の外部接続の例に使っていた) */
 .km-api-example { white-space: pre-wrap; word-break: break-all; font-size: 0.8rem; background: var(--bs-tertiary-bg); padding: 0.5rem 0.75rem; border-radius: 0.375rem; }

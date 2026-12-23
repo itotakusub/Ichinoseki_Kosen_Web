@@ -20,6 +20,8 @@ require_once dirname(__DIR__) . '/lib/assets.php';
  * - 道ノードに付いた写真をまとめて点へ移す(段 28-4 で道ノードを消す前に)
  * - 写真の向きを決める(2026-12-23、段 59 の B)。「向きを決める」で 360° を開き、目印を真ん中の線に合わせて
  *   見取り図で目印を選ぶか、正面を地図の上にする → 入力欄に入る。「向きを保存」を押すまで保存しない(assets/js/street-view.js)
+ * - まとめて取り込む(2026-12-23、段 61・計画書の段階 2): この PC の scripts/street_view_3d.py が 3D から作った manifest.json と写真を選び、
+ *   下見してから 1 点ずつ admin/api/street-view-import.php へ送る(assets/js/street-view-import.js)
  *
  * 公開の地図とアプリには、写真のある点だけが出る(管理画面「地図の公開設定」の「ストリートビューを来場者にも出す」に従う)。
  */
@@ -237,7 +239,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="card mb-4">
                     <div class="card-header"><h3 class="card-title"><?= km_e($current['label']) ?> の見取り図(押すと、その位置に点を置く用意をします)</h3></div>
                     <div class="card-body">
-                      <div class="km-sv-map" data-km-sv-map
+                      <div class="km-sv-map" data-km-sv-map data-floor-id="<?= km_e($floorId) ?>"
                            data-coord-width="<?= (int) $current['coordWidth'] ?>" data-coord-height="<?= (int) $current['coordHeight'] ?>">
                         <?php if (!$current['imageMissing']): ?>
                           <img class="km-sv-map-img" src="<?= km_e($imageUrl($current)) ?>" alt="<?= km_e($current['label']) ?> の見取り図" draggable="false">
@@ -279,6 +281,32 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <input class="form-control mb-2" id="km-sv-label" name="label" maxlength="<?= KM_STREET_VIEW_LABEL_MAX ?>">
                         <button type="submit" class="btn btn-primary btn-sm">この位置に置く</button>
                       </form>
+                    </div>
+                  </div>
+
+                  <?php // まとめて取り込む(2026-12-23、段 61・計画書の段階 2)。下見までは何も送らない。送るのは「取り込む」を押してから 1 点ずつ ?>
+                  <div class="card mb-4">
+                    <div class="card-header"><h3 class="card-title">まとめて取り込む(360° 動画の 3D から作った点)</h3></div>
+                    <div class="card-body" data-km-sv-import>
+                      <p class="fs-7 text-body-secondary mb-2">
+                        この PC で <code>scripts/street_view_3d.py</code> が作った <code>manifest.json</code> と、<code>photos</code> の写真をまとめて選びます。
+                        <?= km_e($current['label']) ?> の分だけ取り込めます。
+                      </p>
+                      <label class="form-label fs-7 mb-0" for="km-sv-import-manifest">manifest.json</label>
+                      <input class="form-control form-control-sm mb-2" id="km-sv-import-manifest" type="file" accept=".json,application/json" data-km-sv-import-manifest>
+                      <label class="form-label fs-7 mb-0" for="km-sv-import-photos">写真(photos の中を全部。JPEG / WebP・1 枚 <?= KM_PANORAMA_MAX_LABEL ?> まで)</label>
+                      <input class="form-control form-control-sm mb-2" id="km-sv-import-photos" type="file" accept="image/jpeg,image/webp" multiple data-km-sv-import-photos>
+                      <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="km-sv-import-merge" checked data-km-sv-import-merge>
+                        <label class="form-check-label fs-7" for="km-sv-import-merge">1 m 以内に点があれば、新しく置かずにその点へ写真を足す(撮り直して取り込み直しても点が増えない)</label>
+                      </div>
+                      <p class="fs-7 mb-2" role="status" data-km-sv-import-summary>manifest.json と写真を選ぶと、ここに下見が出ます。</p>
+                      <ul class="fs-7 text-danger mb-2" data-km-sv-import-skipped hidden></ul>
+                      <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-primary" data-km-sv-import-start disabled>取り込む</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-km-sv-import-reload hidden>ページを読み直す</button>
+                        <span class="fs-7" role="status" data-km-sv-import-progress></span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -397,4 +425,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <?php // 360° の見る画面(段 59 の B。公開の地図と同じ Main/panorama-viewer.js。管理用のホストも /Main/ を通す) ?>
         <script src="<?= km_e('/' . km_public_asset('Main/panorama-viewer.js')) ?>"></script>
         <script src="<?= km_e(km_asset('./assets/js/street-view.js')) ?>"></script>
+        <?php // まとめて取り込む(段 61) ?>
+        <script src="<?= km_e(km_asset('./assets/js/street-view-import.js')) ?>"></script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

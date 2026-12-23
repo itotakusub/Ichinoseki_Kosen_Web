@@ -9045,6 +9045,32 @@ function km_check_hardening(): void
     }
     check_bool('段 59-B: 向きは 0 以上 360 未満(360 は断る)', $headingRejected);
 
+    // まとめて取り込む(2026-12-23、段 61・ストリートビュー全体計画書の段階 2。別の環境で作った一式から移した)。
+    // 近い点を選ぶ純粋関数・口は guard の内側で CSRF の後・1 回に写真 1 枚・記録の文言・JS は innerHTML を使わない
+    km_check_heading('ストリートビュー: まとめて取り込む(段 61)');
+    $svNear = [['uuid' => 'a', 'floor' => '3', 'x' => 100.0, 'y' => 100.0], ['uuid' => 'b', 'floor' => '3', 'x' => 106.0, 'y' => 100.0], ['uuid' => 'c', 'floor' => '2', 'x' => 101.0, 'y' => 100.0]];
+    check('段 61: 同じ階の 1 m(10)以内で一番近い点・無ければ null・0 m なら見ない', ['b', null, null, 'a'], [
+        km_street_view_nearest($svNear, '3', 104.0, 100.0, 10.0)['uuid'] ?? null,
+        km_street_view_nearest($svNear, '3', 120.0, 100.0, 10.0),
+        km_street_view_nearest($svNear, '3', 100.0, 100.0, 0.0),
+        km_street_view_nearest($svNear, '3', 99.0, 100.0, 10.0)['uuid'] ?? null,
+    ]);
+    $svImportApi = $file('src/admin/api/street-view-import.php');
+    $svImportJs = $file('src/admin/assets/js/street-view-import.js');
+    check_bool('段 61: 口は guard の内側・CSRF の後に書く・写真 1 枚 5MB まで・記録の文言・新しい点に写真が付かなければ消す・下見までは送らない',
+        str_contains($svImportApi, "require dirname(__DIR__) . '/_inc/guard.php';")
+        && strpos($svImportApi, '!km_csrf_verify()') < strpos($svImportApi, 'km_street_view_import_one(')
+        && str_contains($svImportApi, "(int) \$upload['size'] > KM_PANORAMA_MAX_BYTES")
+        && str_contains($file('src/lib/admin-log.php'), "'map.street_view_import' =>")
+        && str_contains($file('src/lib/street-view-points.php'), "if (\$created) {\n            km_street_view_delete(\$pdo, \$uuid);")
+        && str_contains($svAdmin, 'data-km-sv-import-start disabled')
+        && strpos($svAdmin, "km_asset('./assets/js/street-view.js')") < strpos($svAdmin, "km_asset('./assets/js/street-view-import.js')")
+        && str_contains($svImportJs, "startBtn.addEventListener('click', run);")
+        && !str_contains($svImportJs, 'innerHTML') && !str_contains($svImportJs, "setAttribute('style'"));
+    check_bool('段 61: 手元で動かす Python(street_view_3d.py)に -Help・試験がある',
+        str_contains($file('scripts/street_view_3d.py'), 'parser.add_argument("-Help", "-h", "--help", action="help"')
+        && is_file($repoRoot . '/scripts/street_view_3d_test.py'));
+
     // 取り込みの下見の内訳(2026-11-28、段 28-3)。道ノードを消す取り込みで、消えるのが道だけかを適用の前に見る
     km_check_heading('app-map-sync: 下見の内訳(段 28-3)');
     require_once __DIR__ . '/../lib/app-map-convert.php';

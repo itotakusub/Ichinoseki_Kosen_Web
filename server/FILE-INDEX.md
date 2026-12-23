@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-23 21:51)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-23 22:04)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 768(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 773(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -401,6 +401,8 @@
 - `ssh-kick.sh` — SSH の接続を切る・接続元を BAN する(2026-09-25、利用者の指示)。
 - `ssh-login-notify-setup.sh` — SSH ログインの知らせと、切る・BAN する道具をホストへ仕込む(2026-09-25)。
 - `ssh-login-notify.sh` — SSH でログインがあったら、管理者(MAIL_ADMIN_TO)へメールで知らせる(2026-09-25、利用者の指示)。
+- `street_view_3d_test.py` — street_view_3d.py の試験(2026-12-23、段階 2)。
+- `street_view_3d.py` — 360 度動画から作った 3D(カメラの姿勢と点群)から、床と壁を見つけて見取り図に重ね、 ストリートビューの点(位置・向き・写真)を自動で作る(2026-12-23、段階 2・段 H。利用者「正面を撮影したら、 自動で床と壁などを認識して無編集ですぐ取り込めるようにしてほしい…
 - `testhost-bootstrap.sh` — 利用者が入れた Ubuntu Server 24.04(検証機の VM)を、本番と同じ形の土台にする。
 - `testhost-sync.ps1` — 検証機(既定 <IP>)を本番と同じにする: 手元のコードを配備(up)→ nginx を起こし直す(restart)→ 本番の控えからデータを移す。
 - `testhost-windows.ps1` — 検証機の入れ物(<IP> の Windows)で、要らない機能・サービスを止める。
@@ -543,6 +545,7 @@
 - `poster-image.php` — ポスターの画像(管理画面の一覧とプレビュー。2026-10-21)。
 - `poster-import.php` — ポスター(広告)をまとめて取り込む口(admin/posters.php の「まとめて取り込む」。2026-10-21、lib/poster-import.php)。
 - `poster-preview.php` — 「URL から」の画像のプレビュー(admin/posters.php。2026-10-21)。
+- `street-view-import.php` — ストリートビューの点をまとめて取り込む(2026-12-23、段階 2。利用者「無編集ですぐ取り込めるように」)。
 - `task-move.php` — kanban.php でカードをドラッグしたときに、レーン(status)と並び順を保存する。
 - `taskmgr-data.php` — タスクマネージャーの数値(2026-10-05、利用者の指示)。
 - `visit-log.php` — 訪問者の記録(2026-10-06。lib/visit-log.php)。
@@ -576,6 +579,7 @@
 - `poster-import.js` — ポスター・広告(admin/posters.php)の「まとめて取り込む」(2026-10-21。lib/poster-import.php)。
 - `posters.js` — ポスター・広告(admin/posters.php。2026-10-21)の画面の動き。
 - `services.js` — KosenMap Admin — 監視対象サービスの定義とカード生成 エンドポイントはここ 1 箇所にまとめてある。
+- `street-view-import.js` — ストリートビューの点をまとめて取り込む(2026-12-23、段階 2。admin/street-view.php の「まとめて取り込む」)。
 - `street-view.js` — ストリートビューの点(2026-11-28、段 28-1。admin/street-view.php)。
 - `taskmgr.js` — タスクマネージャー(2026-10-05、利用者の指示)。
 - `visitors-attacks.js` — 訪問者の画面の「攻撃文の入った要求」(2026-12-05、利用者「${jndi: などを入れる UA の記録を Website で抽出できるように」)。
@@ -928,6 +932,7 @@
 - `schedule-grid.test.js` — 予定の「会場 × 時間」の表の並べ方(Main/schedule-grid.js。2026-10-30、振り返りのフェーズ 5 の 1)。
 - `search-rank.test.js` — 場所の検索の一致率(Main/search-rank.js。2026-10-23、利用者の指示「一致率順に」)。
 - `stalls.test.js` — 屋台のメニューと混み具合の見せ方(Main/stalls.js。2026-10-30、振り返りのフェーズ 5 の 2)。
+- `street-view-import.test.js` — `admin/assets/js/street-view-import.js` の parseManifest の検査(2026-12-23、段階 2)。
 - `visitors-attacks.test.js` — `admin/assets/js/visitors-attacks.js` の検査(2026-12-05)。
 - `weather.test.js` — 一関の天気と「雨の日」の自動(Main/weather.js。2026-11-05)。
 
