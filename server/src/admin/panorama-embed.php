@@ -42,11 +42,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="col-12 col-xl-8">
                 <div class="card mb-4" id="km-pe">
                   <div class="card-header">
-                    <h3 class="card-title" data-i18n="page.panoramaEmbed.card">カメラの景色で今いる場所(Beta)に使う特徴</h3>
+                    <h3 class="card-title" data-i18n="page.panoramaEmbed.card">カメラの景色で今いる場所に使う特徴</h3>
                   </div>
                   <div class="card-body">
                     <p class="mb-2" data-i18n-html="page.panoramaEmbed.lead">
-                      来場者の Beta「カメラの景色で今いる場所を探す」は、カメラの 1 コマと、ストリートビューの写真を 8 方向に切った画像の
+                      来場者の地図の「カメラの景色で今いる場所を探す」は、カメラの 1 コマと、ストリートビューの写真を 8 方向に切った画像の
                       <strong>特徴</strong>を比べます。特徴はこのページを開いたブラウザが作ります(写真 1 枚に数秒。初めてのときは約 19MB を読みます)。
                     </p>
                     <p class="mb-3 text-body-secondary fs-7" data-i18n="page.panoramaEmbed.hint">

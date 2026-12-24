@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   特徴を作るのは MediaPipe の Image Embedder(vendor-web/mediapipe-1.2.2。中身と確かめは NOTICE.md)
  * - **CSP はこのページだけ 'camera'**('wasm-unsafe-eval' を足す。'unsafe-eval' は足さない。送り先は 'self' だけ)。
  *   地図本体(/)は 'public' のまま。カメラは nginx の Permissions-Policy で / と /index.php とこのページだけ
- * - 地図の入口は Beta(地図の表示調整・アプリの設定)を ON にした人だけに出す。このページ自体は誰でも開ける(試験中と書く)
+ * - 地図の入口は「便利な機能」(地図の表示調整・アプリの設定)で ON にした人だけに出す。このページ自体は誰でも開ける
  * - `?app=1` はアプリ(WebView)から開いたとき。「地図へ戻る」を出さない。選んだときの `/?here=` はアプリが受け取る
  * - 一覧は api/map-data.php?embeddings=1(この人に出している地点の写真の分だけ)
  */
@@ -57,7 +57,6 @@ function km_camera_e(?string $value): string
     </header>
 
     <main class="km-doc-main km-camera">
-        <p class="km-camera-badge">Beta(試験中の機能)</p>
         <p class="km-camera-lead">まわりの景色をカメラに映して「この景色で探す」を押すと、ストリートビューの写真と比べて、近い場所を 3 つまで出します。選ぶと、そこを今いる場所にした地図を開きます。</p>
         <p class="km-camera-note">映像はこの端末の中だけで比べます。どこにも送らず、残しません。</p>
 

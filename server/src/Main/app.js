@@ -344,11 +344,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 fewerFloors: saved.fewerFloors === true,
                 rain: saved.rain === true,
                 rainManualDay: typeof saved.rainManualDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(saved.rainManualDay) ? saved.rainManualDay : null,
-                // 経由地を使う(段 9-3。Beta)。true と覚えたときだけ ON(既定は OFF)
-                via: saved.via === true,
+                // 経由地を使う(段 9-3)。段 67 で正式にして既定は ON。前はほかの設定を変えただけで OFF も覚えていたので、自分で切り替えた印があるときだけ使う
+                via: saved.viaChosen === true ? saved.via === true : true,
+                viaChosen: saved.viaChosen === true,
             };
         } catch (e) {
-            return { fewerFloors: false, rain: false, rainManualDay: null, via: false };
+            return { fewerFloors: false, rain: false, rainManualDay: null, via: true, viaChosen: false };
         }
     }
 
@@ -893,9 +894,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     mapStyle.applyLabelScale(tuning);
 
     /*
-     * ======== Beta(試験中の機能)========(2026-11-24、段 20。利用者の指示。どれも既定は OFF)
+     * ======== 便利な機能 ========(2026-11-24、段 20 で Beta として足し、2026-12-24、段 67 で正式に。鍵の名前は beta のまま)
      *
-     * 切り替えは表示調整の「Beta」の欄(Main/map-tuning.js)。値は表示調整と一緒に端末に覚える(map-style.js の DEFAULTS)。
+     * 切り替えは表示調整の「便利な機能」の欄(Main/map-tuning.js)。値は表示調整と一緒に端末に覚える(map-style.js の DEFAULTS)。
      * 地図編集の画面(window.isAdmin)では使わない。ほかのファイル(room-memo.js・scene-locate.js)は window.kmBeta で読む。
      * 切り替えたら km:beta-change を出す(detail に変わった鍵の一覧)
      */
@@ -3296,9 +3297,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     /*
-     * ======== 経由地(Beta)========(2026-11-24、段 9-3。利用者「経由地もルート設定でできるようにしましょう(Beta にして既定で OFF)」)
+     * ======== 経由地 ========(2026-11-24、段 9-3。利用者「経由地もルート設定でできるようにしましょう(Beta にして既定で OFF)」。段 67 で正式にして既定は ON)
      *
-     * 「経路の設定」の「経由地を使う(Beta)」が ON のときだけ、場所の詳しい情報に「経由地にする」を出す(段 41 までは経路の欄にも経由地の欄)。
+     * 「経路の設定」の「経由地を使う」が ON のときだけ、場所の詳しい情報に「経由地にする」を出す(段 41 までは経路の欄にも経由地の欄)。
      * 経路は「出発地 → 経由地」と「経由地 → 目的地」を findRoute で引いてつなぐ(routeThrough。段 23-2 で経由地をいくつでも)。帯の案内・曲がる所・使う階は、
      * つないだ経路で数える。帯の区間は増やさない(同じ階で経由地に着いても、区間を進める手立てが無いため)。
      * 経由地がいまの区間の中にあれば、帯に「経由: …」を添える。共有のリンクには via= を足す(OFF の人が開いても経由地つきで引く)。
@@ -3538,7 +3539,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (viaBox) {
         viaBox.checked = savedRouteOptions.via === true;
         viaBox.addEventListener('change', () => {
-            savedRouteOptions = Object.assign({}, savedRouteOptions, { via: viaBox.checked });
+            savedRouteOptions = Object.assign({}, savedRouteOptions, { via: viaBox.checked, viaChosen: true });
             saveRouteOptions();
             // 自分で切り替えたら、共有のリンクで出していた欄もその選択に従う
             routeViaFromShare = false;
@@ -3634,7 +3635,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (verticalPreference === 'stairs') parts.push('階段優先');
         if (routeOptions.fewerFloors) parts.push('階の移動を減らす');
         if (routeOptions.rain) parts.push('雨の日');
-        if (savedRouteOptions.via) parts.push('経由地');
         routeOptionsState.textContent = parts.join('・');
     }
     updateRouteOptionsState();
@@ -7690,6 +7690,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 routeViaId = via.id;
                 routeViaPoi = via.poi;
                 routeViaLabel = via.label;
+                // 「経由地を無制限に」が ON(段 67 から既定)なら一覧へ移す。移さないと、経由地を通るのに経路の節に出ず、× で外せない
+                if (kmBeta('betaMultiVia')) moveViaInputToList();
+                renderViaList();
             } else if (via === false) {
                 noticeMissing('共有された経由地は、今は案内していません。経由地なしで経路を出します。');
             }

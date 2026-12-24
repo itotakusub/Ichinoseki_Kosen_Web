@@ -59,6 +59,22 @@ const tuning = style.load();
 check('既定に倒れる', 100, tuning.nodeSize);
 check('種類の設定は空', {}, tuning.types);
 
+heading('map-style: 正式にした機能の既定(段 67)');
+{
+    // 前の版は、表示調整を 1 つ変えただけで全部の値(Beta の OFF も)を覚えていた
+    const box = {};
+    sandbox.window.localStorage = { getItem: (k) => (k in box ? box[k] : null), setItem: (k, v) => { box[k] = v; } };
+    const picks = (t) => [t.betaMemo, t.betaMultiVia, t.betaArrows, t.nodeSize];
+    check('初めての人は、メモと経由地を無制限にが ON', [true, true, false, 100], picks(style.load()));
+    style.save(style.load());
+    const key = Object.keys(box)[0];
+    box[key] = JSON.stringify({ betaMemo: false, betaMultiVia: false, betaArrows: true, nodeSize: 120 });
+    check('前に覚えた OFF は使わない(ほかの値は残る)', [true, true, true, 120], picks(style.load()));
+    style.save(Object.assign(style.load(), { betaMemo: false }));
+    check('そのあと自分で OFF にした値は残る', [false, true, true, 120], picks(style.load()));
+    sandbox.window.localStorage = { getItem() { throw new Error('使えない環境'); }, setItem() { throw new Error('使えない環境'); } };
+}
+
 heading('map-style: 倍率の読み替え');
 // アプリの scale と Leaflet の zoom を繋ぐ。ここがずれると全部ずれる
 check('zoom 0 は等倍', 1, style.scaleForZoom(0));

@@ -122,8 +122,7 @@
         'ここから出発': 'Start here',
         // 段 9-3(2026-11-24): 経由地(Beta)
         '経由地にする': 'Add as a stop',
-        '経由地を使う(Beta)': 'Use a stop on the way (Beta)',
-        '経由地(Beta・空なら通らない)': 'Stop on the way (Beta, optional)',
+        '経由地を使う': 'Use stops on the way',
         '経由地': 'Stop',
         '経由地の候補': 'Stop suggestions',
         '経由': 'Via',
@@ -132,7 +131,6 @@
         '共有された経由地は、今は案内していません。経由地なしで経路を出します。': 'The shared stop is not available now. Showing the route without it.',
         // 段 23-2(2026-11-26): 経由地を無制限に(Beta)
         '経由地を無制限に(経由地を使うときに、いくつでも足せる)': 'Unlimited stops (add as many stops as you like)',
-        '経由地を足す(Beta)': 'Add a stop (Beta)',
         // 段 26-2b(2026-11-27): 地図を動かしても札を動かさない(Beta)
         '地図を上下左右に動かしても札を動かさない(拡大・縮小のときだけ並べ直す)': 'Keep labels in place while panning the map (rearrange only when zooming)',
         '建物は名前だけ出す(図形と白い札を出さない)': 'Show buildings as names only (no shape or white label box)',
@@ -475,13 +473,12 @@
         '拡大したときの建物名(外)': 'Building names when zoomed (outside)',
         'Wi-Fi ルーターの位置': 'Wi-Fi routers',
         'くわしい設定(通路・Wi-Fi・種類ごとの図形)': 'Advanced (paths, Wi-Fi, shapes by type)',
-        // ---- Beta(段 20) ----
-        'Beta(試験中の機能)': 'Beta (experimental)',
-        '試験中の機能です。動きが変わったり、なくなったりすることがあります。': 'These features are experimental. They may change or be removed.',
+        // ---- 便利な機能(段 20 の Beta。段 67 で正式に) ----
+        '便利な機能': 'More features',
         '矢印だけで経路を出す(出発・到着の印を出さない)': 'Show the route as arrows only (no start/arrival pins)',
         '通路の点を出して、出発地にできるようにする': 'Show path points and allow them as a start',
         '通路の点を出して、目的地にできるようにする': 'Show path points and allow them as a destination',
-        '通路の点を出して、経由地にできるようにする(「経由地を使う」も ON になります)': 'Show path points and allow them as a stop (also turns on "Use a stop on the way")',
+        '通路の点を出して、経由地にできるようにする(「経由地を使う」も ON になります)': 'Show path points and allow them as a stop (also turns on "Use stops on the way")',
         '場所に自分のメモを書く(この端末の中だけ)': 'Write your own notes on places (kept on this device only)',
         'ストリートビューの写真を出す': 'Show street view photos',
         'カメラの景色で今いる場所を探す': 'Find where you are from the camera view',
@@ -490,7 +487,7 @@
         'カメラで今いる場所': 'Find where you are with the camera',
         // タブの題名(document.title は丸ごと引く。本番で日本語のままだった)
         'カメラで今いる場所 | 高専マップ案内': 'Find where you are with the camera | Kosen Campus Map',
-        '景色で今いる場所を探す(Beta)': 'Find where you are from the view (Beta)',
+        '景色で今いる場所を探す': 'Find where you are from the view',
         '地図へ戻る': 'Back to the map',
         'まわりの景色をカメラに映して「この景色で探す」を押すと、ストリートビューの写真と比べて、近い場所を 3 つまで出します。選ぶと、そこを今いる場所にした地図を開きます。': 'Point the camera at your surroundings and press "Search with this view". It compares the view with street view photos and shows up to 3 nearby places. Choose one to open the map with that place as where you are.',
         '映像はこの端末の中だけで比べます。どこにも送らず、残しません。': 'The camera view is compared only on this device. It is never sent or kept.',

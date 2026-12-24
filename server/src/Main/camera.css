@@ -10,17 +10,6 @@
     padding: 1rem;
 }
 
-.km-camera-badge {
-    display: inline-block;
-    margin: 0 0 0.75rem;
-    padding: 0.15rem 0.6rem;
-    border-radius: 999px;
-    border: 1px solid var(--primary);
-    color: var(--primary);
-    font-size: 0.85rem;
-    font-weight: 700;
-}
-
 .km-camera-lead {
     line-height: 1.7;
     margin: 0 0 0.5rem;

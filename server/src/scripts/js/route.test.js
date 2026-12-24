@@ -167,6 +167,18 @@ const scatteredOrder = viaBox.orderViasShortest(10, scatteredCost);
 check('並べ直し: 10 個でも全部の経由地を 1 回ずつ通る', Array.from({ length: 10 }, (_, i) => i), scatteredOrder.slice().sort((a, b) => a - b));
 check('並べ直し: 10 個は今の順より短い(一直線なら最短の 11)', true, lengthOf(scatteredOrder) <= lengthOf(Array.from({ length: 10 }, (_, i) => i)) && lengthOf(scatteredOrder) === 11);
 
+console.log('\n== route: 「経由地を使う」の既定(段 67) ==');
+{
+    const saved = { value: null };
+    const box = { KM_ROUTE_OPTIONS_KEY: 'k', window: { localStorage: { getItem: () => { if (saved.value === 'こわれた') throw new Error('x'); return saved.value; } } } };
+    vm.createContext(box);
+    vm.runInContext(extract('loadRouteOptions') + '\n;0;', box);
+    const viaOf = (value) => { saved.value = value === null || value === 'こわれた' ? value : JSON.stringify(value); return box.loadRouteOptions().via; };
+    check('初めて・読めないときは ON', [true, true], [viaOf(null), viaOf('こわれた')]);
+    check('ほかの設定と一緒に覚えた OFF は使わない', true, viaOf({ rain: true, via: false }));
+    check('自分で切り替えた値は残る', [false, true], [viaOf({ via: false, viaChosen: true }), viaOf({ via: true, viaChosen: true })]);
+}
+
 console.log('\n== route: 通路の点を経由地に(段 66。Beta) ==');
 check('共有: 通路の点 1 つは via= にそのまま', 'via=r2~937~1044', viaBox.viaShareParam([{ id: 'r2~937~1044', poi: null }]));
 check('共有: 2 つ以上なら通路の点には n を付けない', 'vias=nV,r2~937~1044,p7', viaBox.viaShareParam([{ id: 'V', poi: null }, { id: 'r2~937~1044', poi: null }, { id: 'X', poi: 7 }]));
@@ -293,11 +305,11 @@ check('引けないわけ: 読めなかった・読み込み中・網はある',
 
 // 共有を開いて場所が見つからないとき。通路の点が入っていて網を読めなかったなら、そう言う(「今は案内していない」とは言わない)
 const openBox = { said: [], ran: 0, problem: '', document: { querySelector: (q) => { const v = openBox.meta[q.slice(11, -2)]; return v === undefined ? null : { getAttribute: () => v }; } } };
-Object.assign(openBox, { autoPathsProblem: () => openBox.problem, showRoomNotice: (text) => openBox.said.push(text), syncViaField: () => {}, runRoute: () => { openBox.ran++; }, graphData: { nodes: {} } });
+Object.assign(openBox, { autoPathsProblem: () => openBox.problem, showRoomNotice: (text) => openBox.said.push(text), syncViaField: () => {}, renderViaList: () => {}, kmBeta: () => openBox.multi === true, routeVias: [], runRoute: () => { openBox.ran++; }, graphData: { nodes: {} } });
 openBox.sharedPlace = (shared, poi) => (shared ? (shared === 'gone' || (/^r/.test(shared) && openBox.problem) ? false : { id: shared, label: shared, poi: null }) : poi ? false : null);
 openBox.sharedStops = (text) => { const list = text.split(',').map((s) => ({ id: s })).filter((s) => !(/^r/.test(s.id) && openBox.problem) && s.id !== 'ngone'); return { list, missing: text.split(',').length - list.length }; };
 vm.createContext(openBox);
-vm.runInContext(extract('openSharedFocus') + '\n;0;', openBox, { filename: 'app.js (open)' });
+vm.runInContext(extract('moveViaInputToList') + '\n' + extract('openSharedFocus') + '\n;0;', openBox, { filename: 'app.js (open)' });
 const opened = (problem, from, to, via, vias) => {
     Object.assign(openBox, { problem, said: [], ran: 0, routeVias: [], routeViaId: null });
     openBox.meta = Object.fromEntries(Object.entries({ from, to, via, vias }).filter(([, v]) => v).map(([k, v]) => ['km-focus-' + k, v]));
@@ -311,6 +323,9 @@ check('共有を開く: 無くなった場所は「今は案内していませ�
 check('共有を開く: 通路の点が網を読めないせいで見つからないなら、そう言う(端・経由地・いくつもの経由地)', [[lateText.slice(0, 12), 0], [lateText.slice(0, 12), 1], [lateText.slice(0, 12), 1]],
     [opened(lateText, 'r1', 'b'), opened(lateText, 'a', 'b', 'r2'), opened(lateText, 'a', 'b', '', 'na,r2')]);
 
+// 経由地が 1 つの共有(段 67)。一覧の形(既定)なら一覧へ移す。1 つの形のままだと、経由地を通るのに経路の節に出ず、× で外せない
+const viaPlaces = (multi) => { openBox.multi = multi; opened('', 'a', 'b', 'v'); openBox.multi = false; return [openBox.routeVias.map((s) => s.id), openBox.routeViaId]; };
+check('共有を開く: 経由地 1 つも、「経由地を無制限に」が ON なら一覧へ・OFF なら 1 つの形のまま', [[['v'], null], [[], 'v']], [viaPlaces(true), viaPlaces(false)]);
 // 区間は経路の中の位置を持つ(引き返すと同じ地点が 2 度出るので、id から探さない)
 const indexed = sandbox.buildRouteSteps(['a', 'r1', 's1', 's2', 's3', 'r3', 'goal']);
 check('区間は経路の中の位置を持つ', [2, 6], indexed.map((s) => s.index));

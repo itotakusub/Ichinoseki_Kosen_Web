@@ -715,7 +715,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
             <?php /* 一関の天気で自動に付け外しする(2026-11-05。Main/weather.js・app.js)。自分で切り替えたら、その日だけ手動 */ ?>
             <p class="km-route-weather" id="route-rain-weather" aria-live="polite" hidden><span id="route-rain-weather-text"></span> <button type="button" class="km-route-weather-reset" id="route-rain-auto" hidden>自動に戻す</button></p>
             <?php /* 経由地(2026-11-24、段 9-3。利用者「経由地もルート設定でできるように(Beta にして既定で OFF)」)。端末に覚える */ ?>
-            <label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う(Beta)</label>
+            <label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う</label>
         </div>
         </details>
         </div>

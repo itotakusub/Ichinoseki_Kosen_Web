@@ -808,7 +808,7 @@
   putAllButton.addEventListener('click', async () => {
     if (busy) return;
     const ready = floors.filter((f) => f.built);
-    if (!ready.length || !window.confirm(`作った ${ready.length} 階の網を置きますか？(Beta の経路が使います。色分けと部屋の真ん中も一緒に作り直します)`)) return;
+    if (!ready.length || !window.confirm(`作った ${ready.length} 階の網を置きますか？(公開の経路が使います。色分けと部屋の真ん中も一緒に作り直します)`)) return;
     busy = true;
     putAllButton.disabled = true;
     for (let i = 0; i < ready.length; i++) {

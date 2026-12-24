@@ -392,6 +392,7 @@
 - `open-backup.ps1` — 暗号化されたバックアップを、この PC で開く。
 - `perf-probe.js` — 地図の動きの重さを測る(2026-10-29、高専祭の振り返りのフェーズ 0 の 6「直す前の値を残す」)。
 - `proj-passkey-sync.ps1` — 手元の鍵 KM_PROJ_PASSKEY(server/docs/.env)を、本番の /opt/kosenmap/.env へ写す(2026-11-07)。
+- `move-to-kosenproject.ps1` — Website・Test・3DGS を `F:\KosenProject` へ写し、元の場所に入口(ジャンクション)を残す(2026-12-24。`-Step Copy` → `-Step Switch`。流すのは利用者)
 - `proj-tasks.ps1` — プロジェクト状況(管理画面の「プロジェクト状況」・かんばん)を手元から読み書きする(2026-11-07)。
 - `push-github-all.ps1` — GitHub の控え 3 つ(Android・Website・非公開の完全コピー)へ、手元の原本を写してから検査して push する。
 - `register-backup-task.ps1` — backup-data.ps1 を、この PC のタスクスケジューラへ週1で登録する。

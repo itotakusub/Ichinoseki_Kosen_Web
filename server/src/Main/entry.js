@@ -126,7 +126,7 @@
          */
         if (typeof window.kmBeta === 'function' && window.kmBeta('betaCamera')) {
             const camera = el('div', 'km-entry-actions');
-            camera.appendChild(button('km-entry-action', 'landscape', '景色で今いる場所を探す(Beta)', function () {
+            camera.appendChild(button('km-entry-action', 'landscape', '景色で今いる場所を探す', function () {
                 window.location.href = '/camera.php';
             }));
             body.appendChild(camera);

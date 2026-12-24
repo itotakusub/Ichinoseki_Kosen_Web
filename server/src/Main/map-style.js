@@ -234,7 +234,9 @@
          */
         liteMode: 'auto',
         /*
-         * Beta(試験中の機能。2026-11-24、段 20。利用者の指示。**どれも既定は OFF**)。表示調整の「Beta」の欄で切り替える(map-tuning.js)。
+         * 便利な機能(2026-11-24、段 20 で Beta として足し、2026-12-24、段 67 で正式に)。表示調整の「便利な機能」の欄で切り替える(map-tuning.js)。
+         * **鍵の名前は beta のまま**(変えると、使っている人の設定が消える)。既定は、ボタンや欄が増えるだけの物(メモ・経由地を無制限に)が ON、
+         * 見た目が変わる物・カメラ・写真が OFF(アプリの MapPreferences.kt の BetaFeatures と同じ)
          * 配る既定(lib/display-defaults.php)には載せない —— 試すかどうかは閲覧者が自分で決める
          *   betaArrows       … 出発・到着の印を出さず、矢印だけで経路を出す(app.js の drawPath)
          *   betaRoadStart    … 通路の点を地図に出し、出発地にできる
@@ -256,11 +258,11 @@
         betaRoadStart: false,
         betaRoadGoal: false,
         betaRoadVia: false,
-        betaMemo: false,
+        betaMemo: true,
         betaStreetView: false,
         betaCamera: false,
         betaHighContrast: false,
-        betaMultiVia: false,
+        betaMultiVia: true,
         betaFixedLabels: false,
         betaFacilityText: false,
         betaRouteSteps: false,
@@ -293,6 +295,12 @@
         }
     })();
 
+    /*
+     * 正式にして既定が ON になった物(段 67)。表示調整は 1 つ変えると全部の値を覚えるので、前からの人には「OFF」が残っている。
+     * 印(released67)の無い保存では、その値を使わない。次に覚えるときに印が付き、そのあと自分で OFF にした値は残る
+     */
+    const RELEASED_ON = ['betaMemo', 'betaMultiVia'];
+
     /** 種類ごとの既定(配ったもの)の写し。読み出しと「既定に戻す」で使う */
     function defaultTypes() {
         const types = {};
@@ -316,6 +324,7 @@
             if (!stored || typeof stored !== 'object') return tuning;
             Object.keys(DEFAULTS).forEach(function (key) {
                 if (key === 'types') return;
+                if (stored.released67 !== true && RELEASED_ON.indexOf(key) >= 0) return;
                 if (typeof stored[key] === typeof DEFAULTS[key]) tuning[key] = stored[key];
             });
             if (stored.types && typeof stored.types === 'object') {
@@ -333,7 +342,7 @@
 
     function save(tuning) {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tuning));
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.assign({}, tuning, { released67: true })));
         } catch (e) {
             // 保存できなくても今の表示は変えない(プライベートウィンドウなど)
         }

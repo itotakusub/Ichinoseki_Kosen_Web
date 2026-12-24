@@ -11803,18 +11803,19 @@ function km_check_layout(): void
         && str_contains($i18nJs92, "'「目的地にする」を押すと、ここまでの道順を調べられます。': 'Tap \"Set as destination\" to get a route here.',"));
     /*
      * 段 9-3(2026-11-24、利用者「経由地もルート設定でできるようにしましょう(Beta にして既定で OFF)」)。
-     * 「経路の設定」の「経由地を使う(Beta)」(端末に覚える・既定 OFF)が ON のときだけ、経由地の欄と詳しい情報の「経由地にする」を出す。
+     * 「経路の設定」の「経由地を使う」(端末に覚える・段 67 から既定 ON)が ON のときだけ、経由地の欄と詳しい情報の「経由地にする」を出す。
      * 経路は 2 本を findRoute で引いてつなぐ。共有のリンクの via= は OFF の人でも経由地つきで引く。試験は src/scripts/js/route.test.js
      */
     // 経由地の欄(#via-input)と「経由」の札は段 41 で経路の欄ごと外した。経由地は詳細の「経由地にする」で足し、経路の節に並べる
-    check_bool('段 9-3: 「経由地を使う(Beta)」がある・経由地の欄は残っていない(段 41)', !str_contains($index, 'id="via-input"')
-        && str_contains($index, '<label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う(Beta)</label>') && !str_contains($css, '.km-route-via-tag {'));
+    check_bool('段 9-3: 「経由地を使う」がある・経由地の欄は残っていない(段 41)', !str_contains($index, 'id="via-input"')
+        && str_contains($index, '<label class="km-route-check"><input type="checkbox" id="route-via"> 経由地を使う</label>') && !str_contains($css, '.km-route-via-tag {'));
     // 🧭(上の検索の窓の「経路」)は段 41 で窓ごと外した
     check_bool('段 9-3 の確かめで直した: 英語の「次:」「経由:」は曲がり角の規則より前',
         strpos($i18nJs92, "[/^次: (\\S+) (.+)$/") !== false && strpos($i18nJs92, "[/^次: (\\S+) (.+)$/") < strpos($i18nJs92, "[/^(.+)を目印に(右へ|左へ|右斜め前へ|左斜め前へ)$/")
         && strpos($i18nJs92, "[/^経由: (.+)$/") < strpos($i18nJs92, "[/^(.+)を目印に(右へ|左へ|右斜め前へ|左斜め前へ)$/"));
-    check_bool('段 9-3: 既定は OFF(true と覚えたときだけ ON)・OFF にしたら経由地を外す・欄は設定か共有のときだけ',
-        str_contains($appJs, 'via: saved.via === true,') && str_contains($appJs, "return { fewerFloors: false, rain: false, rainManualDay: null, via: false };")
+    check_bool('段 9-3・67: 既定は ON(自分で切り替えた印があるときだけ覚えた値)・OFF にしたら経由地を外す・欄は設定か共有のときだけ',
+        str_contains($appJs, 'via: saved.viaChosen === true ? saved.via === true : true,') && str_contains($appJs, "return { fewerFloors: false, rain: false, rainManualDay: null, via: true, viaChosen: false };")
+        && str_contains($appJs, '{ via: viaBox.checked, viaChosen: true }')
         && str_contains($appJs, "return savedRouteOptions.via === true || routeViaFromShare;") && str_contains($appJs, "if (!viaActive()) clearVia();")
         && str_contains($appJs, "if (hadVia && !viaBox.checked && currentRoutePath) runRoute();"));
     // 段 23-2(2026-11-26)で、2 本をつなぐ routeWithVia を、区間ごとにつなぐ routeThrough にした(経由地をいくつでも)
@@ -11834,7 +11835,7 @@ function km_check_layout(): void
     check_bool('段 9-3: 地図に「経由」の印(緑の縁)・リセットと案内AIの新しい経路で経由地を外す・英語',
         str_contains($appJs, "html: `<div class=\"pin-bubble\">\${routeViaIndexes.length > 1 ? '経由 ' + (viaNo + 1) : '経由'}</div><div class=\"pin-arrow\"></div>`,") && str_contains($css, '.pin-via .pin-bubble {')
         && substr_count($appJs, 'clearVia();') >= 3 && str_contains($i18nJs92, "[/^経由: (.+)$/, (m, t) => 'Via ' + t(m[1])],")
-        && str_contains($i18nJs92, "'経由地にする': 'Add as a stop',") && str_contains($i18nJs92, "'経由地を使う(Beta)': 'Use a stop on the way (Beta)',"));
+        && str_contains($i18nJs92, "'経由地にする': 'Add as a stop',") && str_contains($i18nJs92, "'経由地を使う': 'Use stops on the way',"));
     /*
      * 段 23-2(2026-11-26、利用者「Beta で、経由地を無制限にするを追加」)。Beta「経由地を無制限に」が ON なら経由地を一覧で持つ。
      * 利用者の決め: 回る順は両方(足した順で ↑ ↓ × と「近い順に並べ直す」)・共有のリンクにすべて(vias=)・上限 20 を超えたら共有のリンクを作らない。
@@ -11863,6 +11864,8 @@ function km_check_layout(): void
         && str_contains($appJs, "if (routeViaIndexes.length > KM_VIA_SHARE_MAX) {\n            showRoomNotice(") && str_contains($appJs, 'shareBlocked: routeViaIndexes.length > KM_VIA_SHARE_MAX ?')
         && str_contains($index, "\$viaOk = count(\$viaTokens) >= 2 && count(\$viaTokens) <= 20;") && str_contains($index, "preg_match('/^(?:n[0-9A-Fa-f-]{32,36}|p[1-9]\\d{0,9}|' . KM_SHARE_ROAD_POINT . ')\$/D', \$viaToken) !== 1")
         && str_contains($index, '<meta name="km-focus-vias" content="<?= km_home_e($kmFocusVias) ?>">'));
+    check_bool('段 67: 経由地が 1 つの共有も、一覧の形なら経路の節に出す(× で外せる)',
+        str_contains($appJs, "if (kmBeta('betaMultiVia')) moveViaInputToList();\n                renderViaList();\n            } else if (via === false) {"));
     check_bool('段 23-2: vias= で開くと開いた人の Beta が OFF でも全部を通る・経由地にできない地点は外して知らせる・英語(帯の番号は段 41 で帯ごと外した)',
         // 読み取り(sharedStops)の試験は route.test.js
         str_contains($appJs, "const { list, missing } = sharedStops(viasText);\n                routeViaFromShare = true;") && str_contains($appJs, "if (missing > 0) noticeMissing(`共有された経由地のうち")
@@ -11887,8 +11890,11 @@ function km_check_layout(): void
     // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。利用者の文書の案 7+1)
     // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。利用者「正式にする」)
     $betaKeys20 = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
-    check_bool('段 20-A: Beta の値 12 個はどれも既定 OFF・app.js の一覧と同じ・地図編集では効かない',
-        array_reduce($betaKeys20, static fn ($ok, $key) => $ok && str_contains($mapStyle20, $key . ': false,'), true)
+    // 段 67(2026-12-24、利用者「Betaの機能を本実装してください」): 正式にして、ボタンや欄が増えるだけのメモと経由地は既定 ON(アプリと同じ)
+    $releasedOn67 = ['betaMemo', 'betaMultiVia'];
+    check_bool('段 20-A・67: 便利な機能の値 12 個の既定(メモ・経由地を無制限に だけ ON)・app.js の一覧と同じ・地図編集では効かない・前に覚えた OFF は 1 度だけ外す',
+        array_reduce($betaKeys20, static fn ($ok, $key) => $ok && str_contains($mapStyle20, $key . (in_array($key, $releasedOn67, true) ? ': true,' : ': false,')), true)
+        && str_contains($mapStyle20, "const RELEASED_ON = ['" . implode("', '", $releasedOn67) . "'];")
         && str_contains($appJs, "const KM_BETA_KEYS = ['" . implode("', '", $betaKeys20) . "'];")
         && str_contains($appJs, "return !window.isAdmin && tuning[key] === true;"));
     // カメラ(betaCamera)は段 20-C(11-24 に利用者「カメラはセキュリティ次第」→ CSP をカメラのページだけに足して作った)で切り替えを出した
@@ -11905,10 +11911,10 @@ function km_check_layout(): void
     check_bool('段 27-1: 「見取り図から経路を作る」は Beta から外した(既定値・切り替え・英語・帯の「試し」が残っていない)',
         !str_contains($mapStyle20, 'betaAutoPaths: false,') && !str_contains($mapTuning20, "'betaAutoPaths'") && !str_contains($appJs, "kmBeta('betaAutoPaths')")
         && !str_contains($i18nJs92, "'見取り図から経路を作る(1〜5 階。通路の点を使わずに案内する)'") && !str_contains($appJs, '見取り図から作った通路(試し)'));
-    check_bool('段 20-A: 表示調整の「Beta(試験中の機能)」は公開の地図(引き出しがあるとき)だけ・12 個の切り替え・英語',
-        str_contains($mapTuning20, "if (sheet) {\n            const beta = document.createElement('section');") && str_contains($mapTuning20, "heading('Beta(試験中の機能)', 'h3');")
+    check_bool('段 20-A・67: 表示調整の「便利な機能」は公開の地図(引き出しがあるとき)だけ・12 個の切り替え・英語',
+        str_contains($mapTuning20, "if (sheet) {\n            const beta = document.createElement('section');") && str_contains($mapTuning20, "heading('便利な機能', 'h3');")
         && array_reduce($betaKeys20, static fn ($ok, $key) => $ok && preg_match("/toggle\\('[^']+', '" . $key . "'\\);/", $mapTuning20) === 1, true)
-        && str_contains($i18nJs92, "'Beta(試験中の機能)': 'Beta (experimental)',") && str_contains($i18nJs92, "'ハイコントラスト': 'High contrast',"));
+        && str_contains($i18nJs92, "'便利な機能': 'More features',") && !str_contains($i18nJs92 . $index . $mapTuning20, '試験中の機能') && str_contains($i18nJs92, "'ハイコントラスト': 'High contrast',"));
     check_bool('段 20-A: ハイコントラストは data-km-contrast を付け外し・明るい配色と暗い配色の両方・経路の線は濃く太く',
         str_contains($mapTuning20, "root.setAttribute('data-km-contrast', 'high')") && str_contains($css, ':root[data-km-contrast="high"] {')
         && str_contains($css, ':root[data-km-contrast="high"][data-km-theme="dark"] {')
@@ -12662,7 +12668,7 @@ function km_check_layout(): void
         'n3' => ['name' => '武道場', 'floor' => 'b1'],
     ], ['n1', 'n2', 'n3', 'n4']));
     check_bool('段 20-C: 英語(カメラのページの文言・候補の近さ)', str_contains($i18n20b, "'この景色で探す': 'Search with this view',")
-        && str_contains($i18n20b, "[/^近さ (\\d+)%\$/, (m) => 'Similarity ' + m[1] + '%'],") && str_contains($i18n20b, "'景色で今いる場所を探す(Beta)': 'Find where you are from the view (Beta)',")
+        && str_contains($i18n20b, "[/^近さ (\\d+)%\$/, (m) => 'Similarity ' + m[1] + '%'],") && str_contains($i18n20b, "'景色で今いる場所を探す': 'Find where you are from the view',")
         && str_contains($cameraPage20c, '<title>カメラで今いる場所 | 高専マップ案内</title>') && str_contains($i18n20b, "'カメラで今いる場所 | 高専マップ案内': 'Find where you are with the camera | Kosen Campus Map',"));
     check_bool('段 20-C: 管理用のホストでも写真(/api/panorama.php)を返す(地図編集の 360° 写真と特徴づくりが読む)', str_contains($nginx20c, '|api/(map-data|floor-image|download|release|panorama|session-state)\.php$|'));
     check_bool('段 20-B: メモは Beta のときだけ・端末の中だけ(room-memo.js は fetch も sendBeacon も XMLHttpRequest も使わない)・app.js より前に読む',

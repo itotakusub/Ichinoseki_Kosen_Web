@@ -268,18 +268,14 @@
         host = panel;
 
         /*
-         * Beta(試験中の機能。2026-11-24、段 20。利用者の指示「Beta に追加」。どれも既定は OFF)。
+         * 便利な機能(2026-11-24、段 20 で Beta として足し、2026-12-24、段 67 で正式に。アプリの設定の「便利な機能」と同じ)。
          * 公開の地図(引き出しがあるとき)だけに出す。地図編集の画面には要らない
          */
         if (sheet) {
             const beta = document.createElement('section');
             beta.className = 'km-tuning-beta';
             host = beta;
-            heading('Beta(試験中の機能)', 'h3');
-            const note = document.createElement('p');
-            note.className = 'km-tuning-note';
-            note.textContent = '試験中の機能です。動きが変わったり、なくなったりすることがあります。';
-            beta.appendChild(note);
+            heading('便利な機能', 'h3');
             toggle('矢印だけで経路を出す(出発・到着の印を出さない)', 'betaArrows');
             toggle('通路の点を出して、出発地にできるようにする', 'betaRoadStart');
             // 2026-11-25、利用者の指示「Beta の項目に、通路の点を出して、目的地にできるようにする、を追加」

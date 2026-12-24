@@ -286,7 +286,7 @@
       await floors[i].runCenters();
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    statusEl.textContent = 'すべての階の部屋の真ん中を作りました(塗りはそのまま)。公開の地図を開き直すと Beta で使えます。';
+    statusEl.textContent = 'すべての階の部屋の真ん中を作りました(塗りはそのまま)。公開の地図を開き直すと使えます。';
     centersButton.disabled = false;
     allButton.disabled = false;
     busy = false;
