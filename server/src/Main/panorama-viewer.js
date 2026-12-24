@@ -102,11 +102,14 @@
             const mergeDeg = Number(o.mergeDeg) || WALK_MERGE_DEG;
             const limit = Number(o.limit) || WALK_LIMIT;
             if (!here || !Array.isArray(points)) return [];
+            // 見通せる点の一覧(to)を持つ点からは、その点へだけ(段 68。矢印が壁を突き抜けないように)
+            const sight = Array.isArray(here.to) ? here.to : null;
             const found = [];
             points.forEach((point) => {
                 if (!point || point === here || (here.id !== undefined && point.id === here.id)) return;
                 if (String(point.floor) !== String(here.floor)) return;
-                if (!Array.isArray(point.panoramas) || !point.panoramas.some((photo) => math.photoUrl(photo && photo.sha256))) return;
+                if (sight && sight.indexOf(point.id) < 0) return;
+                if (!Array.isArray(point.panoramas) || !point.panoramas.some((photo) => math.photoSrc(photo))) return;
                 const distance = Math.hypot(Number(point.x) - Number(here.x), Number(point.y) - Number(here.y));
                 if (!Number.isFinite(distance) || distance <= 0 || distance > maxUnits) return;
                 found.push({ point: point, bearing: math.bearing(here, point), distance: distance });
@@ -118,7 +121,8 @@
                 links.push({
                     point: item.point,
                     bearing: Math.round(item.bearing * 10) / 10,
-                    meters: Math.max(1, Math.round(item.distance / UNITS_PER_METER)),
+                    // 試しの点(to を持つ)は、模式図の長さが本当の距離ではないので出さない(段 68)
+                    meters: sight ? null : Math.max(1, Math.round(item.distance / UNITS_PER_METER)),
                 });
             });
             return links;
@@ -145,6 +149,17 @@
         /** 写真の取り先。ハッシュは 64 字の 16 進だけ通す(ほかは null) */
         photoUrl(hash) {
             return /^[0-9a-f]{64}$/.test(String(hash || '')) ? '/api/panorama.php?h=' + hash : null;
+        },
+        /**
+         * 1 枚の写真の取り先。ふつうは sha256。Beta「ストリートビューの試し」(段 68。Main/map-layers.js)の写真とダミーは still(名前)で、
+         * 見取り図と同じ口(api/floor-image.php)から取る
+         */
+        photoSrc(photo) {
+            if (!photo) return null;
+            if (/^(?:[1-5]-[0-9]{2}|dummy)$/.test(String(photo.still || ''))) {
+                return '/api/floor-image.php?layer=still&piece=' + photo.still + '&v=' + encodeURIComponent(String(photo.ver || ''));
+            }
+            return math.photoUrl(photo.sha256);
         },
     };
 
@@ -332,7 +347,7 @@ void main() {
 
     let current = null;
 
-    const validPhotos = (list) => (Array.isArray(list) ? list : []).filter((p) => math.photoUrl(p && p.sha256));
+    const validPhotos = (list) => (Array.isArray(list) ? list : []).filter((p) => math.photoSrc(p));
 
     /**
      * 開く。photos は [{sha256, heading}](地図のデータの node.panoramas)。
@@ -446,14 +461,14 @@ void main() {
                 if (rotation === null) {
                     button.style.left = '';
                     button.style.top = '';
-                    label.textContent = nameOf(link.point) + ' 約 ' + link.meters + ' m';
+                    label.textContent = nameOf(link.point) + (link.meters === null ? '' : ' 約 ' + link.meters + ' m');
                     return;
                 }
                 const rad = rotation * Math.PI / 180;
                 button.style.left = (50 + Math.sin(rad) * 42).toFixed(1) + '%';
                 button.style.top = (50 - Math.cos(rad) * 36).toFixed(1) + '%';
                 button.querySelector('.km-pano-link-arrow').style.transform = 'rotate(' + rotation.toFixed(1) + 'deg)';
-                label.textContent = '約 ' + link.meters + ' m';
+                label.textContent = link.meters !== null ? '約 ' + link.meters + ' m' : (link.point.dummy ? '写真なし' : '進む');
             });
         };
         const draw = () => {
@@ -490,7 +505,7 @@ void main() {
             status.textContent = '写真を読み込んでいます…';
             const token = ++loadToken;
             try {
-                const image = await loadImage(math.photoUrl(photos[index].sha256));
+                const image = await loadImage(math.photoSrc(photos[index]));
                 if (token !== loadToken || !current) return;
                 renderer.setImage(fitImage(image, renderer.maxSize));
                 status.textContent = '';
@@ -552,7 +567,7 @@ void main() {
             linkButtons = links.map((link) => {
                 const button = el('button', 'km-pano-link');
                 button.type = 'button';
-                button.setAttribute('aria-label', nameOf(link.point) + ' へ進む(約 ' + link.meters + ' m)');
+                button.setAttribute('aria-label', nameOf(link.point) + ' へ進む' + (link.meters === null ? '' : '(約 ' + link.meters + ' m)'));
                 button.title = nameOf(link.point);
                 const arrow = el('span', 'km-pano-link-arrow', '↑');
                 arrow.setAttribute('aria-hidden', 'true');

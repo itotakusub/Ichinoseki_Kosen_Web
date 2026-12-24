@@ -48,6 +48,8 @@ $excludeDirs = @(
     # /code/(VS Code 型のエディタ)の組み立ての出力(2026-11-14)。67MB・633 ファイルで、code-src から npm run build で作り直せる。
     # 圧縮した部品の中に password: "…" の形があり秘密の検査に当たって、11-08 から push が止まっていた。殻の index.php・preview.php は写す
     'src\code\assets', 'src\code\.vite',
+    # 学内を撮った写真から作った絵とストリートビューの試しの写真(2026-12-24、段 68)。公開の控えには載せない
+    'src\Main\Picture\layers',
     # 人狼ゲーム(段 16。2026-11-16)。利用者の指示「server/jinro に入れるが GitHub には出さない」
     'jinro'
 ) | ForEach-Object { Join-Path $Source $_ }

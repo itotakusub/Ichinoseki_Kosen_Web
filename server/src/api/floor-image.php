@@ -109,6 +109,21 @@ if (!$viewUnlocked) {
 }
 
 /*
+ * 地図のレイヤー(航空写真・詳細図)とストリートビューの試し(2026-12-24、段 68。lib/map-layers.php)。同じ錠の内側から配る。
+ *   ?layers=1 … 一覧(JSON)/ ?layer=photo|detail|still&piece=<名前> … 絵
+ */
+if (($_GET['layers'] ?? '') === '1') {
+    require_once __DIR__ . '/../lib/map-layers.php';
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: private, no-cache');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode(km_map_layers_index(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+$layerKind = is_string($_GET['layer'] ?? null) ? $_GET['layer'] : '';
+$layerFile = null;
+
+/*
  * 建物平面図(屋外図の上に重ねる小さな見取り図)もここから配る。
  *
  * **`Main/Picture/*` は nginx が塞いである**(この口を通させるため)ので、
@@ -119,7 +134,15 @@ if (!$viewUnlocked) {
  * 名前は `[a-z0-9_]` だけに絞り、置き場も1つに固定する。
  */
 $buildingKey = (string) ($_GET['building'] ?? '');
-if ($buildingKey !== '') {
+if ($layerKind !== '') {
+    require_once __DIR__ . '/../lib/map-layers.php';
+    $layerFile = km_map_layer_file($layerKind, is_string($_GET['piece'] ?? null) ? $_GET['piece'] : '');
+    if ($layerFile === null) {
+        http_response_code(404);
+        exit;
+    }
+    $svgPath = 'layer:' . basename($layerFile);
+} elseif ($buildingKey !== '') {
     if (!preg_match('/^[a-z0-9_]+$/', $buildingKey)) {
         http_response_code(400);
         exit;
@@ -191,8 +214,8 @@ if ($buildingKey !== '') {
  * 組み込みは `Main/` の下。どちらも外へ出るものは null(lib/map-floors.php の km_map_floor_image_file)。
  */
 require_once __DIR__ . '/../lib/map-floors.php';
-$path = str_starts_with((string) $svgPath, 'area:') ? ($areaFile ?? null)
-    : (str_starts_with((string) $svgPath, 'paint:') ? ($paintFile ?? null) : km_map_floor_image_file((string) $svgPath));
+$path = $layerFile !== null ? $layerFile : (str_starts_with((string) $svgPath, 'area:') ? ($areaFile ?? null)
+    : (str_starts_with((string) $svgPath, 'paint:') ? ($paintFile ?? null) : km_map_floor_image_file((string) $svgPath)));
 if ($path === null) {
     error_log("api/floor-image.php: 画像が見つからないか、不正なパスが登録されています: {$svgPath}");
     http_response_code(404);

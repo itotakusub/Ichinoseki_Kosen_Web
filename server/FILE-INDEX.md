@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-24 01:11)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-24 13:05)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 773(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 785(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -388,11 +388,11 @@
 - `map-source-build.js` — 色分けの画像(地図の正本)から、見せる見取り図(線画)と区画の種類の画像を作って置く(2026-12-07、段 34-1)。
 - `map-source-build.ps1` — 色分けの画像(地図の正本)から、見せる見取り図(線画)と区画の種類の画像を作り、Website とアプリへ置く(2026-12-07、段 34-1)。
 - `map-source-lib.js` — 色分けの画像(地図の正本)から、見せる見取り図(線画)と区画の種類の画像を作る純粋関数(2026-12-07、段 34-1)。
+- `move-to-kosenproject.ps1` — Website・Test・3DGS を F:\KosenProject へ写し、元の場所に入口(ジャンクション)を残す。
 - `new-map-qr.ps1` — 来場者アプリ用のアクセスコードQRを作る。
 - `open-backup.ps1` — 暗号化されたバックアップを、この PC で開く。
 - `perf-probe.js` — 地図の動きの重さを測る(2026-10-29、高専祭の振り返りのフェーズ 0 の 6「直す前の値を残す」)。
 - `proj-passkey-sync.ps1` — 手元の鍵 KM_PROJ_PASSKEY(server/docs/.env)を、本番の /opt/kosenmap/.env へ写す(2026-11-07)。
-- `move-to-kosenproject.ps1` — Website・Test・3DGS を `F:\KosenProject` へ写し、元の場所に入口(ジャンクション)を残す(2026-12-24。`-Step Copy` → `-Step Switch` → `-Step Delete`(移動前を消す)。流すのは利用者)
 - `proj-tasks.ps1` — プロジェクト状況(管理画面の「プロジェクト状況」・かんばん)を手元から読み書きする(2026-11-07)。
 - `push-github-all.ps1` — GitHub の控え 3 つ(Android・Website・非公開の完全コピー)へ、手元の原本を写してから検査して push する。
 - `register-backup-task.ps1` — backup-data.ps1 を、この PC のタスクスケジューラへ週1で登録する。
@@ -747,6 +747,7 @@
 - `map-events.php` — イベントモード —— 地図への一時的な重ね合わせ。
 - `map-floors.php` — 階と平面図の管理(2026-10-21、利用者の指示「地図画像の差し替え、階や内部の地図の差し替え・追加・削除」)。
 - `map-guest.php` — お試しの閲覧リンク(2026-09-30、利用者の指示)。
+- `map-layers.php` — 地図のレイヤー(航空写真・詳細図)と、ストリートビューの試し(2026-12-24、段 68。Beta)。
 - `map-node-area.php` — 区画の色分けを手で決める(2026-10-23、利用者の指示「部屋の色分けは手動でもできるように」)。
 - `map-node-display.php` — 地点ごとの表示の設定(2026-11-23、地図の検証の続き・段 7。利用者の指示)。
 - `map-node-projects.php` — 企画の番号(2026-10-23、利用者の指示「Android 側で番号を振り分け、その番号でポスターなどを決める。 Android 側で番号のみ設定、Website 側で番号を元にポスターの位置を決定。1 つのノードに複数入る」)。
@@ -831,6 +832,7 @@
 - `icons.svg` — 公開の地図・公開ページのアイコン(段 42。2026-12-17)。
 - `km-sheet.js` — 左から出る引き出し(2026-10-23、利用者の指示「Google マップのように、場所の詳細は左から」)。
 - `label-layout.js` — 地図の名前の札をどこに置くか。
+- `map-layers.js` — 地図のレイヤー(航空写真・詳細図・模式図)と、ストリートビューの試し(2026-12-24、段 68。Beta)。
 - `map-menu.js` — 地図のメニュー(段 43。2026-12-17)。
 - `map-style.js` — 地図の見た目。
 - `map-tuning.js` — 表示調整。
@@ -861,6 +863,17 @@
 - `user-history.js` — 地図の履歴とブックマーク(2026-10-23、利用者の指示「両方に履歴とブックマーク」「端末の中だけで、ログインしているなら同期」 「アプリ、または Website でルート履歴が残っている場合には確認画面を出す」)。
 - `weather.js` — 一関の天気(2026-11-05、利用者の指示「一関の天気を取得して、天候に関係する項目に自動でチェックを付ける」)。
 - `welcome.js` — 「はじめに」(index.php の #km-welcome)の開け閉て。
+
+## src/Main/Picture/layers/
+
+- `2-center.detail.svg`
+- `2-hall1.detail.svg`
+- `2-hall3.detail.svg`
+- `3-center.detail.svg`
+- `3-hall1.detail.svg`
+- `3-hall4.detail.svg`
+- `layers.json`
+- `street.json`
 
 ## src/scripts/
 
@@ -917,6 +930,7 @@
 - `icons.test.js` — アイコン(Main/icons.js・Main/icons.svg。段 42、2026-12-17)。
 - `label-layout.test.js` — 札の置き方(`Main/label-layout.js`)の検査。
 - `map-file-unlock.test.js` — `admin/assets/js/map-file-unlock.js` の検査(2026-11-23、段 7-4)。
+- `map-layers.test.js` — 地図のレイヤー(航空写真・詳細図)とストリートビューの試しの計算(2026-12-24、段 68。Main/map-layers.js の KmMapLayers)。
 - `map-source.test.js` — `scripts/map-source-lib.js` の検査(2026-12-07、段 34-1)。
 - `map-style.test.js` — `map-style.js` の検査。
 - `md-publish.test.js` — code/ から Markdown の記事を書く(段 22-2。2026-11-25)の純粋な部分。

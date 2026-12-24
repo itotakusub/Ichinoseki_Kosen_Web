@@ -300,6 +300,15 @@
             // 段 37-4(2026-12-11、利用者の文書「Website UI 改善案」の案 7+1)。地図の札を短く・帯の上に前へ・次へ(Main/app.js)
             toggle('経路を 1 手ずつ(札を短く、前へ・次へで進む)', 'betaRouteSteps');
             panel.appendChild(beta);
+
+            // 段 68(2026-12-24)。撮影した所だけの試し。中身は Main/map-layers.js
+            const trial = document.createElement('section');
+            trial.className = 'km-tuning-beta';
+            host = trial;
+            heading('Beta(試し)', 'h3');
+            toggle('航空写真・詳細図に切り替える(2 階・3 階の撮影した廊下だけ)', 'betaLayers');
+            toggle('ストリートビューを試す(2 階・3 階。写真の無い所はダミー)', 'betaStreetTrial');
+            panel.appendChild(trial);
             host = panel;
         }
 

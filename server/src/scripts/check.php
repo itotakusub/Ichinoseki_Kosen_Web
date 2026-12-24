@@ -9013,7 +9013,8 @@ function km_check_hardening(): void
         && str_contains($walkViewer, 'show(0, math.carryYaw(facing, photos[0].heading));')
         && !str_contains($walkViewer, 'innerHTML') && !str_contains($walkViewer, "setAttribute('style'"));
     check_bool('段 59-A: 公開の地図はストリートビューの点から開くときに点の一覧を渡し、進んだら地図を寄せる・英語の型がある',
-        str_contains($svApp, "                walk: {\n                    here: point,\n                    points: streetViewState.points,")
+        str_contains($svApp, "                walk: {\n                    here: point,\n                    points: everyPoint,")
+        && str_contains($svApp, 'const everyPoint = streetViewState.points.concat(streetViewState.trial);')
         && str_contains($svApp, 'onMove: (next) => window.map.panTo([Number(next.y), Number(next.x)]),')
         && str_contains($file('src/Main/i18n.js'), "[/^(.+) へ進む\\(約 (\\d+) m\\)$/, (m, t) => 'Go to ' + t(m[1]) + ' (about ' + m[2] + ' m)'],"));
     $panoCss = $file('src/Main/panorama.css');
@@ -11889,10 +11890,11 @@ function km_check_layout(): void
     // betaFacilityText(建物は名前だけ)は 2026-12-10 に足した(段 36-2。利用者の指示)
     // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。利用者の文書の案 7+1)
     // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。利用者「正式にする」)
-    $betaKeys20 = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
+    $betaKeys20 = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps', 'betaLayers', 'betaStreetTrial'];
+    // betaLayers・betaStreetTrial は 2026-12-24 に足した(段 68。表示調整の「Beta(試し)」の欄。中身は Main/map-layers.js)
     // 段 67(2026-12-24、利用者「Betaの機能を本実装してください」): 正式にして、ボタンや欄が増えるだけのメモと経由地は既定 ON(アプリと同じ)
     $releasedOn67 = ['betaMemo', 'betaMultiVia'];
-    check_bool('段 20-A・67: 便利な機能の値 12 個の既定(メモ・経由地を無制限に だけ ON)・app.js の一覧と同じ・地図編集では効かない・前に覚えた OFF は 1 度だけ外す',
+    check_bool('段 20-A・67・68: 便利な機能 12 個と Beta 2 個の値の既定(メモ・経由地を無制限に だけ ON)・app.js の一覧と同じ・地図編集では効かない・前に覚えた OFF は 1 度だけ外す',
         array_reduce($betaKeys20, static fn ($ok, $key) => $ok && str_contains($mapStyle20, $key . (in_array($key, $releasedOn67, true) ? ': true,' : ': false,')), true)
         && str_contains($mapStyle20, "const RELEASED_ON = ['" . implode("', '", $releasedOn67) . "'];")
         && str_contains($appJs, "const KM_BETA_KEYS = ['" . implode("', '", $betaKeys20) . "'];")
@@ -11911,10 +11913,33 @@ function km_check_layout(): void
     check_bool('段 27-1: 「見取り図から経路を作る」は Beta から外した(既定値・切り替え・英語・帯の「試し」が残っていない)',
         !str_contains($mapStyle20, 'betaAutoPaths: false,') && !str_contains($mapTuning20, "'betaAutoPaths'") && !str_contains($appJs, "kmBeta('betaAutoPaths')")
         && !str_contains($i18nJs92, "'見取り図から経路を作る(1〜5 階。通路の点を使わずに案内する)'") && !str_contains($appJs, '見取り図から作った通路(試し)'));
-    check_bool('段 20-A・67: 表示調整の「便利な機能」は公開の地図(引き出しがあるとき)だけ・12 個の切り替え・英語',
+    check_bool('段 20-A・67: 表示調整の「便利な機能」は公開の地図(引き出しがあるとき)だけ・12 個と Beta 2 個の切り替え・英語',
         str_contains($mapTuning20, "if (sheet) {\n            const beta = document.createElement('section');") && str_contains($mapTuning20, "heading('便利な機能', 'h3');")
         && array_reduce($betaKeys20, static fn ($ok, $key) => $ok && preg_match("/toggle\\('[^']+', '" . $key . "'\\);/", $mapTuning20) === 1, true)
         && str_contains($i18nJs92, "'便利な機能': 'More features',") && !str_contains($i18nJs92 . $index . $mapTuning20, '試験中の機能') && str_contains($i18nJs92, "'ハイコントラスト': 'High contrast',"));
+    // 段 68(2026-12-24、利用者「2F と 3F の分かっているところだけ、航空写真、詳細図、模式図を Beta で」「ストリートビューも。画像がない場所はダミーを」)
+    require_once __DIR__ . '/../lib/map-layers.php';
+    $layersJs68 = (string) file_get_contents(__DIR__ . '/../Main/map-layers.js');
+    $floorApi68 = (string) file_get_contents(__DIR__ . '/../api/floor-image.php');
+    check_bool('段 68: 絵の名前は決まった形だけ(外へ出る名前・知らない種類・改行つきは開かない)',
+        array_reduce([['photo', '../2-hall1'], ['photo', '2-hall1/../x'], ['photo', ''], ['photo', "2-hall1\n"], ['still', '2-hall1'], ['still', '2-4'], ['json', 'layers'], ['', '2-hall1']],
+            static fn ($ok, $pair) => $ok && km_map_layer_file($pair[0], $pair[1]) === null, true));
+    check_bool('段 68: 絵の置き場が無くても一覧は空で返る(地図は止まらない)',
+        json_encode(array_slice(km_map_layers_index(__DIR__ . '/no-such-dir'), 1)) === '{"floors":{},"points":[]}');
+    if (is_file(KM_MAP_LAYER_DIR . '/layers.json')) {
+        $index68 = km_map_layers_index();
+        check_bool('段 68: 一覧の廊下と点の絵がすべて開ける',
+            $index68['points'] !== [] && array_reduce($index68['points'], static fn ($ok, $point) => $ok && km_map_layer_file('still', (string) $point['still']) !== null, true)
+            && array_reduce(array_merge(...array_values((array) $index68['floors'])), static fn ($ok, $piece) => $ok && km_map_layer_file('photo', $piece['id']) !== null && km_map_layer_file('detail', $piece['id']) !== null, true));
+    }
+    check_bool('段 68: 一覧も絵も地図の錠を見たあとに配る(錠の判定より前に出さない)',
+        strpos($floorApi68, 'if (!$viewUnlocked) {') !== false && strpos($floorApi68, 'if (!$viewUnlocked) {') < strpos($floorApi68, "(\$_GET['layers'] ?? '') === '1'")
+        && strpos($floorApi68, 'if (!$viewUnlocked) {') < strpos($floorApi68, 'km_map_layer_file('));
+    check_bool('段 68: ON にするまで取らない・地図編集では動かない・地図の準備の合図を待つ・英語',
+        str_contains($layersJs68, "if (!isOn('betaLayers') && !wantStreet) {") && str_contains($layersJs68, 'if (root.isAdmin) return;')
+        && str_contains($layersJs68, "root.addEventListener('km:beta-ready', sync);") && str_contains($appJs, "window.dispatchEvent(new CustomEvent('km:beta-ready'));")
+        && !str_contains($layersJs68, 'innerHTML') && strpos($index, "km_public_asset('Main/map-layers.js')") > strpos($index, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js')) ?>\"></script>")
+        && str_contains($mapTuning20, "heading('Beta(試し)', 'h3');") && str_contains($i18nJs92, "'Beta(試し)': 'Beta (trial)',") && str_contains($i18nJs92, "'詳細図': 'Detailed plan',"));
     check_bool('段 20-A: ハイコントラストは data-km-contrast を付け外し・明るい配色と暗い配色の両方・経路の線は濃く太く',
         str_contains($mapTuning20, "root.setAttribute('data-km-contrast', 'high')") && str_contains($css, ':root[data-km-contrast="high"] {')
         && str_contains($css, ':root[data-km-contrast="high"][data-km-theme="dark"] {')
@@ -13432,7 +13457,7 @@ function km_check_layout(): void
     ]);
     $floorImageApi = (string) file_get_contents(__DIR__ . '/../api/floor-image.php');
     // 2026-10-30: 色分けした床(?area=1)も同じ口から。塗りのファイルは km_area_paint_file(名前の形を確かめる)で引く
-    check_bool('見取り図の口: 差し替えた画像も組み込みも km_map_floor_image_file で引く(錠の確かめの後)', str_contains($floorImageApi, "\$path = str_starts_with((string) \$svgPath, 'area:') ? (\$areaFile ?? null)\n    : (str_starts_with((string) \$svgPath, 'paint:') ? (\$paintFile ?? null) : km_map_floor_image_file((string) \$svgPath));")
+    check_bool('見取り図の口: 差し替えた画像も組み込みも km_map_floor_image_file で引く(錠の確かめの後)', str_contains($floorImageApi, "\$path = \$layerFile !== null ? \$layerFile : (str_starts_with((string) \$svgPath, 'area:') ? (\$areaFile ?? null)\n    : (str_starts_with((string) \$svgPath, 'paint:') ? (\$paintFile ?? null) : km_map_floor_image_file((string) \$svgPath)));")
         && strpos($floorImageApi, 'km_map_floor_image_file((string) $svgPath)') > strpos($floorImageApi, 'if (!$viewUnlocked) {')
         && strpos($floorImageApi, "if ((\$_GET['area'] ?? '') === '1') {") > strpos($floorImageApi, 'if (!$viewUnlocked) {'));
     // 段 34(2026-12-07): 区画の種類の画像(?paint=1)は管理者だけ・組み込みの床だけ(km_area_paint_kind_file)。錠の確かめの後
@@ -15631,6 +15656,8 @@ function km_check_layout(): void
         if (str_starts_with($key, 'beta') && str_contains($readers, "kmBeta('" . $key . "')")) continue;
         // カメラ(段 20-C)は最初の画面(Main/entry.js)が読む(入口を出すだけ。カメラは /camera.php)
         if ($key === 'betaCamera' && str_contains((string) file_get_contents(__DIR__ . '/../Main/entry.js'), "window.kmBeta('betaCamera')")) continue;
+        // Beta の航空写真・詳細図とストリートビューの試し(段 68)は Main/map-layers.js が isOn('…')(中身は kmBeta)で読む
+        if (in_array($key, ['betaLayers', 'betaStreetTrial'], true) && str_contains((string) file_get_contents(__DIR__ . '/../Main/map-layers.js'), "isOn('" . $key . "')")) continue;
         if (!str_contains($readers, 'tuning.' . $key)) $unread[] = $key;
     }
     check('読まれていないつまみは無い', [], $unread);

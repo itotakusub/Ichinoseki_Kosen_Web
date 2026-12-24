@@ -907,7 +907,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // betaRouteSteps(経路を 1 手ずつ)は 2026-12-11 に足した(段 37-4。renderTurnPins。前へ・次へは段 41 からカードと経路の節)
     // betaAppUi(アプリと同じ画面)は 2026-12-10 に足し(段 36-3)、2026-12-13 に正式にして外した(段 38-5。appUiOn は地図編集のほかいつも true)
     // betaRoadVia(通路の点を経由地に)は 2026-12-23 に足した(段 66。利用者「道ノードも経由地として設定できるように」)
-    const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps'];
+    // betaLayers(航空写真・詳細図)と betaStreetTrial(ストリートビューの試し)は 2026-12-24 に足した(段 68。Main/map-layers.js)
+    const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps', 'betaLayers', 'betaStreetTrial'];
     function kmBeta(key) {
         return !window.isAdmin && tuning[key] === true;
     }
@@ -946,6 +947,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         fromData: Array.isArray(graphData.streetViewPoints) && graphData.streetViewPoints.length > 0,
         points: Array.isArray(graphData.streetViewPoints) ? graphData.streetViewPoints : [],
         layer: null,
+        // Beta「ストリートビューの試し」(段 68)の点。写真のまだ無い所のダミーを含む(Main/map-layers.js が入れる)
+        trial: [],
     };
     function streetViewLabel(point) {
         const label = String(point.label || '');
@@ -959,15 +962,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             streetViewState.layer = null;
         }
         if (!window.KmPanorama) return;
-        const onFloor = streetViewState.points.filter((point) => point && String(point.floor) === String(window.currentFloor)
-            && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y)) && Array.isArray(point.panoramas) && point.panoramas.length > 0);
+        const isHere = (point) => point && String(point.floor) === String(window.currentFloor)
+            && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y)) && Array.isArray(point.panoramas) && point.panoramas.length > 0;
+        const onFloor = streetViewState.points.filter(isHere);
+        // 試しの点は数が多いので、いまの倍率で重ならない分だけ出す(寄ると増える。矢印では全部へ進める)
+        const trial = streetViewState.trial.filter(isHere);
+        if (trial.length > 0) onFloor.push(...window.KmMapLayers.thin(trial, window.map.options.crs.scale(window.map.getZoom()), 60, onFloor));
         if (onFloor.length === 0) return;
+        const everyPoint = streetViewState.points.concat(streetViewState.trial);
         const layer = L.layerGroup();
         onFloor.forEach((point) => {
             const label = streetViewLabel(point);
             const marker = L.marker([Number(point.y), Number(point.x)], {
-                icon: L.divIcon({ className: 'km-sv-point', html: '<span class="km-sv-point-icon">' + window.kmIconHtml('360') + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] }),
-                title: label + '(360° 写真)',
+                icon: L.divIcon({ className: 'km-sv-point' + (point.dummy ? ' is-dummy' : ''), html: '<span class="km-sv-point-icon">' + window.kmIconHtml('360') + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] }),
+                title: point.dummy ? label : label + '(360° 写真)',
                 alt: label,
                 keyboard: true,
                 riseOnHover: true,
@@ -978,7 +986,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 photos: point.panoramas,
                 walk: {
                     here: point,
-                    points: streetViewState.points,
+                    points: everyPoint,
                     label: streetViewLabel,
                     onMove: (next) => window.map.panTo([Number(next.y), Number(next.x)]),
                 },
@@ -988,6 +996,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         streetViewState.layer = layer.addTo(window.map);
     }
     renderStreetViewPoints();
+    window.kmSetTrialStreetPoints = function (points) {
+        if (streetViewState.trial.length === 0 && points.length === 0) return;
+        streetViewState.trial = points;
+        renderStreetViewPoints();
+    };
+    if (window.map) window.map.on('zoomend', () => { if (streetViewState.trial.length > 0) renderStreetViewPoints(); });
     function kmSyncBetaPanoramas() {
         if (!graphData || !graphData.nodes) return;
         if (!kmBeta('betaStreetView')) {
@@ -1024,6 +1038,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (event.detail && Array.isArray(event.detail.keys) && event.detail.keys.includes('betaStreetView')) kmSyncBetaPanoramas();
     });
     kmSyncBetaPanoramas();
+    // Main/map-layers.js(段 68)へ: kmBeta と点の入れ口が使えるようになった(地図は DOMContentLoaded の後に作るので、台本の順番だけでは待てない)
+    window.dispatchEvent(new CustomEvent('km:beta-ready'));
 
     /*
      * 見取り図から作った通路の網(段 25-2 で Beta・段 27-1 で Release)。網を一度だけ読む(/api/map-data.php?autoPaths=1。この人に出している地点の分だけ)。

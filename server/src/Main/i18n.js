@@ -481,6 +481,16 @@
         '通路の点を出して、経由地にできるようにする(「経由地を使う」も ON になります)': 'Show path points and allow them as a stop (also turns on "Use stops on the way")',
         '場所に自分のメモを書く(この端末の中だけ)': 'Write your own notes on places (kept on this device only)',
         'ストリートビューの写真を出す': 'Show street view photos',
+        // Beta(段 68。Main/map-layers.js)
+        'Beta(試し)': 'Beta (trial)',
+        '航空写真・詳細図に切り替える(2 階・3 階の撮影した廊下だけ)': 'Switch to aerial photo / detailed plan (filmed hallways on floors 2 and 3 only)',
+        'ストリートビューを試す(2 階・3 階。写真の無い所はダミー)': 'Try street view (floors 2 and 3; placeholders where there is no photo)',
+        '地図のレイヤー': 'Map layers',
+        '航空写真': 'Aerial photo',
+        '詳細図': 'Detailed plan',
+        '模式図': 'Schematic',
+        '写真なし': 'No photo',
+        '進む': 'Go',
         'カメラの景色で今いる場所を探す': 'Find where you are from the camera view',
         'ハイコントラスト': 'High contrast',
         // カメラの景色で今いる場所(段 20-C。/camera.php・最初の画面の入口)
@@ -622,6 +632,7 @@
         [/^通路\((.+?)・(.+) の近く\)$/, (m, t) => 'Path (' + t(m[1]) + ', near ' + t(m[2]) + ')'],
         [/^通路\((.+)\)$/, (m, t) => 'Path (' + t(m[1]) + ')'],
         // ストリートビューの歩く矢印(段 59 の A。Main/panorama-viewer.js)
+        [/^(.+) へ進む$/, (m, t) => 'Go to ' + t(m[1])],
         [/^(.+) へ進む\(約 (\d+) m\)$/, (m, t) => 'Go to ' + t(m[1]) + ' (about ' + m[2] + ' m)'],
         [/^約 (\d+) m$/, (m) => 'about ' + m[1] + ' m'],
         [/^(.+) 約 (\d+) m$/, (m, t) => t(m[1]) + ' (about ' + m[2] + ' m)'],

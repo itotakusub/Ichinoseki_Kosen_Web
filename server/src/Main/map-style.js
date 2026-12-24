@@ -266,6 +266,13 @@
         betaFixedLabels: false,
         betaFacilityText: false,
         betaRouteSteps: false,
+        /*
+         * Beta(2026-12-24、段 68。Main/map-layers.js)。撮影した 2・3 階の一部だけの試し。表示調整の「Beta(試し)」の欄
+         *   betaLayers      … 地図の上に「航空写真・詳細図・模式図」の切り替えを出す
+         *   betaStreetTrial … ストリートビューの点を出す(写真の無い廊下はダミー)
+         */
+        betaLayers: false,
+        betaStreetTrial: false,
         types: {},          // { room: { shape, visible, label, showScale } }
     };
 

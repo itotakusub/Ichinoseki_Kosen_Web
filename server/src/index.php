@@ -1260,6 +1260,8 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <?php // 塗った区画を押して地点を選ぶ判定(2026-12-10、段 36-2。app.js の pickAreaAt が使う。app.js より前) ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/area-pick.js')) ?>"></script>
     <script defer src="<?= km_home_e(km_public_asset('Main/app.js')) ?>"></script>
+    <?php // Beta: 航空写真・詳細図の切り替えとストリートビューの試し(2026-12-24、段 68)。app.js の kmBeta と地図を使うのでその後ろ ?>
+    <script defer src="<?= km_home_e(km_public_asset('Main/map-layers.js')) ?>"></script>
     <?php // 「アプリと同じ画面」(2026-12-10 に Beta で足し(段 36-3)、段 38-5 で正式に)。app.js の kmEntryApi・kmAppUiApi を使うので app.js の後 ?>
     <script defer src="<?= km_home_e(km_public_asset('Main/app-ui.js')) ?>"></script>
     <?php

@@ -4411,6 +4411,59 @@ body.km-route-active .leaflet-tooltip-pane .km-label:not(.km-on-route) {
 }
 .km-sv-point-icon { font-size: 16px; line-height: 1; color: #1d4ed8; }
 .leaflet-marker-icon.km-sv-point:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+/* Beta「ストリートビューの試し」(段 68)の、写真がまだ無い所 */
+.leaflet-marker-icon.km-sv-point.is-dummy { background: #f1f5f9; border: 2px dashed #64748b; box-shadow: none; }
+.km-sv-point.is-dummy .km-sv-point-icon { color: #475569; }
+/* Beta「航空写真・詳細図」の切り替え(2026-12-24、段 68。Main/map-layers.js)。左下の帯の上 */
+.km-layers {
+    position: fixed;
+    left: var(--km-edge);
+    bottom: calc(var(--km-bottom) + 68px);
+    z-index: 900;
+    max-width: min(320px, calc(100vw - 2 * var(--km-edge) - 72px));
+}
+.km-layers[hidden] { display: none; }
+.km-layers-row {
+    display: inline-flex;
+    overflow: hidden;
+    border: 2px solid #4B4036;
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+}
+.km-layers-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    background: none;
+    color: #0F172A;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.km-layers-btn + .km-layers-btn { border-left: 1px solid #CBD5E1; }
+.km-layers-btn:hover { background: #F1F5F9; }
+.km-layers-btn.is-active { background: #1D4ED8; color: #FFFFFF; }
+.km-layers-btn:focus-visible { outline: 3px solid #F59E0B; outline-offset: -3px; }
+.km-layers-note {
+    width: fit-content;
+    margin: 6px 0 0;
+    padding: 4px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.95);
+    color: #334155;
+    font-size: 12px;
+    line-height: 1.5;
+}
+/* 写真や詳細図を重ねている間は、下の模式図を薄くする(Leaflet が opacity を要素に直に書くので !important) */
+:root[data-km-layer-on] .leaflet-overlay-pane img.leaflet-image-layer:not(.km-layer-img) { opacity: 0.4 !important; }
+/* その間は 360° の印を小さくする(床の写真や数字を隠さない。大きさは Leaflet が要素に直に書くので !important) */
+:root[data-km-layer-on] .leaflet-marker-icon.km-sv-point { width: 20px !important; height: 20px !important; margin: -10px 0 0 -10px !important; }
+:root[data-km-layer-on] .km-sv-point-icon { font-size: 11px; }
+/* 引き出しを開いている間は隠す(スマホは下から、PC は左から出て重なる) */
+body.km-sheet-open .km-layers { display: none; }
 /* 今いる場所(現在地の QR。2026-10-30。Main/app.js の renderHereMarker・Main/entry.js) */
 .km-here-pin .km-pin-chip {
     transform: translate(-50%, calc(-100% - 14px));
