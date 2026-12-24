@@ -443,6 +443,7 @@
 - `qr.php` — QR のリンク集(誰でも見られる公開ページ。2026-10-24、利用者の指示)。
 - `relay.php` — Web 中継の入口(段 17。2026-11-19。docs/22-web-relay.ipynb・lib/relay.php)。
 - `share.php` — ファイル管理の共有リンクの受け口(lib/file-share.php。2026-10-05、利用者の指示)。
+- `street.php` — ストリートビューを 1 地点だけ見せるページ(2026-12-24、段 70。lib/street-one.php)。
 - `sign-in.php`
 - `sign-out.php` — 「押せば出られる」画面。
 - `terms.php` — 利用規約(誰でも見られる公開ページ)。
@@ -580,6 +581,7 @@
 - `poster-import.js` — ポスター・広告(admin/posters.php)の「まとめて取り込む」(2026-10-21。lib/poster-import.php)。
 - `posters.js` — ポスター・広告(admin/posters.php。2026-10-21)の画面の動き。
 - `services.js` — KosenMap Admin — 監視対象サービスの定義とカード生成 エンドポイントはここ 1 箇所にまとめてある。
+- `street-one.js` — 1 地点だけ見せるリンクの、下見・確かめ・コピー(2026-12-24、段 70。admin/street-view.php)。
 - `street-view-import.js` — ストリートビューの点をまとめて取り込む(2026-12-23、段階 2。admin/street-view.php の「まとめて取り込む」)。
 - `street-view.js` — ストリートビューの点(2026-11-28、段 28-1。admin/street-view.php)。
 - `taskmgr.js` — タスクマネージャー(2026-10-05、利用者の指示)。
@@ -790,6 +792,7 @@
 - `staff-nodes.php` — 教職員による地点の編集(docs/15 段 G。2026-09-18)。
 - `staff-org.php` — 教職員の権限(Logto の組織と組織ロール)。
 - `stalls.php` — 屋台がつなぐ API(メニュー・混み具合。2026-10-30、高専祭の振り返りのフェーズ 5 の 2)。
+- `street-one.php` — ストリートビューを 1 地点だけ、パスワードなしで見せるリンク(2026-12-24、段 70)。
 - `street-view-points.php` — ストリートビューの点(2026-11-28、段 28-1)。
 - `table-manage.php` — 汎用テーブル管理機能(admin/tables.php, admin/table-data.php)向けのライブラリ。
 - `tasks.php` — projects.php(進捗表)と kanban.php(ボード)が共有するタスク。
@@ -854,6 +857,7 @@
 - `schedule-grid.js` — 予定の「会場 × 時間」の表の並べ方(2026-10-30、高専祭の振り返りのフェーズ 5 の 1。配布資料と同じ形)。
 - `search-rank.js` — 場所の検索の一致率(2026-10-23、利用者の指示「場所を検索したときに一致率順に項目を上げて。Google マップのような動き」)。
 - `stalls.js` — 屋台のメニューと混み具合(2026-10-30、高専祭の振り返りのフェーズ 5 の 2。lib/stalls.php)。
+- `street-one.js` — ストリートビューを 1 地点だけ見せるページ(street.php)の動き(2026-12-24、段 70)。
 - `styles.css` — 配色・角丸・文字の尺度 ======== **アプリと同じ値を使う**(2026-09-03、利用者の指示)。
 - `test-mode.js` — 操作の記録(lib/test-mode.php)。
 - `top-bar.js` — 全画面と横画面の上の帯(2026-10-30、振り返りのフェーズ 2 の 4。アプリの TopBarController.kt と同じ動き)。

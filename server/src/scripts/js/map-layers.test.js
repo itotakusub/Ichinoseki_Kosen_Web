@@ -45,6 +45,8 @@ check('位置の無い点は除く・ID に印を付ける', ['trial-2-04', 'tri
 check('ダミーは名前で分かる', ['2 階の廊下', '2 階の廊下(まだ写真がありません)'], points.slice(0, 2).map((p) => p.label));
 check('写真は名前で取る・ふつうの写真は今までどおり', ['/api/floor-image.php?layer=still&piece=2-04&v=v1', '/api/floor-image.php?layer=still&piece=dummy&v=v1', '/api/panorama.php?h=' + 'a'.repeat(64)],
     [pano.photoSrc(points[0].panoramas[0]), pano.photoSrc(points[1].panoramas[0]), pano.photoSrc({ sha256: 'a'.repeat(64) })]);
+check('1 地点だけ見せるページの写真は、トークンの形が合うときだけ street.php から(段 70)', ['/street.php?t=' + '0a'.repeat(24) + '&photo=1', null],
+    [pano.photoSrc({ oneToken: '0a'.repeat(24) }), pano.photoSrc({ oneToken: '../x' })]);
 check('形の違う名前の写真は取らない', [null, null, null], [pano.photoSrc({ still: '../2-04' }), pano.photoSrc({ still: '2-4' }), pano.photoSrc(null)]);
 const links = pano.walkLinks(points[0], points);
 check('矢印は見通せる点へだけ(2-05 は近くても壁の向こう)・模式図の長さは出さない', [['trial-2-d01', 90, null]], links.map((l) => [l.point.id, l.bearing, l.meters]));

@@ -115,6 +115,9 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'map.street_view_adopt' => 'が道ノードのストリートビューの写真を点へ移しました',
     // まとめて取り込む(2026-12-23、段 61。admin/api/street-view-import.php)
     'map.street_view_import' => 'がストリートビューの点をまとめて取り込みました',
+    // 1 地点だけ見せるリンク(2026-12-24、段 70。lib/street-one.php)
+    'map.street_one_make' => 'がストリートビューを 1 地点だけ見せるリンクを作りました',
+    'map.street_one_clear' => 'がストリートビューを 1 地点だけ見せるリンクを止めました',
     // 段 20-C(2026-11-24)。admin/panorama-embed.php(カメラの景色で今いる場所に使う写真の特徴)
     'map.panorama_embed' => 'がストリートビューの写真の特徴を作りました',
     // 公開の地図にも出すか(2026-11-07、段 6。admin/map-settings.php)

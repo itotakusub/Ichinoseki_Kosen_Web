@@ -7,6 +7,7 @@ require __DIR__ . '/_inc/guard.php';
 require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/map-floors.php';
 require_once dirname(__DIR__) . '/lib/street-view-points.php';
+require_once dirname(__DIR__) . '/lib/street-one.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
 require_once dirname(__DIR__) . '/lib/assets.php';
 
@@ -22,6 +23,7 @@ require_once dirname(__DIR__) . '/lib/assets.php';
  *   見取り図で目印を選ぶか、正面を地図の上にする → 入力欄に入る。「向きを保存」を押すまで保存しない(assets/js/street-view.js)
  * - まとめて取り込む(2026-12-23、段 61・計画書の段階 2): この PC の scripts/street_view_3d.py が 3D から作った manifest.json と写真を選び、
  *   下見してから 1 点ずつ admin/api/street-view-import.php へ送る(assets/js/street-view-import.js)
+ * - 1 地点だけ見せるリンク(2026-12-24、段 70。lib/street-one.php): パスワードなしで開ける /street.php のリンクを作る・止める
  *
  * 公開の地図とアプリには、写真のある点だけが出る(管理画面「地図の公開設定」の「ストリートビューを来場者にも出す」に従う)。
  */
@@ -33,6 +35,8 @@ $floors = [];
 $points = [];
 $photosByPoint = [];
 $roadPhotos = 0;
+$oneChoices = [];
+$oneLink = null;
 $floorId = isset($_GET['floor']) && is_string($_GET['floor']) && km_map_floor_id_valid($_GET['floor']) ? $_GET['floor'] : '1';
 $actorName = (string) ($GLOBALS['KM_USER']['name'] ?? '');
 
@@ -122,6 +126,21 @@ try {
                 header('Location: ' . $back . '&saved=photo_heading#sv-' . rawurlencode($uuid), true, 303);
                 exit;
             }
+            if ($formAction === 'one_make') {
+                $still = is_string($_POST['one_point'] ?? null) ? $_POST['one_point'] : '';
+                $days = (int) ($_POST['one_days'] ?? 0);
+                km_street_one_make($pdo, $still, $days);
+                // リンクの中身(トークン)は記録に書かない
+                km_admin_log_record('content', 'map.street_one_make', $still . '(' . $days . ' 日)');
+                header('Location: ' . $back . '&saved=one_made#km-street-one', true, 303);
+                exit;
+            }
+            if ($formAction === 'one_clear') {
+                km_street_one_clear($pdo);
+                km_admin_log_record('content', 'map.street_one_clear', '');
+                header('Location: ' . $back . '&saved=one_cleared#km-street-one', true, 303);
+                exit;
+            }
             if ($formAction === 'adopt_roads') {
                 $made = km_street_view_adopt_road_photos($pdo, $actorName);
                 km_admin_log_record('content', 'map.street_view_adopt', '道ノードの写真を点へ: ' . $made . ' か所');
@@ -141,6 +160,8 @@ try {
         'photo_added' => '写真を足しました。アプリには次に地図を取得・更新したときに届きます。',
         'photo_deleted' => '写真を外しました。',
         'photo_heading' => '写真の向きを保存しました。',
+        'one_made' => '1 地点だけ見せるリンクを作りました。下の欄からコピーして渡してください。',
+        'one_cleared' => '1 地点だけ見せるリンクを止めました。',
         'adopted' => '道ノードの写真を ' . (int) ($_GET['count'] ?? 0) . ' か所の点へ移しました。',
     ][$saved] ?? null;
 
@@ -150,6 +171,8 @@ try {
         $photosByPoint[$uuid] = $rows;
     }
     $roadPhotos = km_street_view_road_photo_count($pdo);
+    $oneChoices = km_street_one_choices();
+    $oneLink = km_street_one_current($pdo);
 } catch (Throwable $exception) {
     error_log('street-view.php: ' . $exception->getMessage());
     $dbError = km_admin_error_message($exception, '詳しくはサーバーのログを照合してください。');
@@ -220,6 +243,59 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
                   <button type="submit" class="btn btn-sm btn-warning">道ノードの写真を点へ移す</button>
                 </form>
+              </div>
+            <?php endif; ?>
+
+            <?php // 1 地点だけ見せるリンク(段 70)。写真の置き場が無い環境では出さない ?>
+            <?php if ($oneChoices !== []): ?>
+              <div class="card mb-4" id="km-street-one" data-km-street-one data-ver="<?= km_e(km_map_layers_index()['ver']) ?>">
+                <div class="card-header"><h3 class="card-title">1 地点だけ見せるリンク(パスワードなし)</h3></div>
+                <div class="card-body">
+                  <p class="fs-7 text-body-secondary">
+                    リンクを知っている人は、ログインもアクセスコードも無しで、選んだ 1 枚だけを見られます。地図やほかの写真は見られません。
+                    リンクは 1 本だけで、作り直すと前のリンクは使えなくなります。
+                  </p>
+                  <?php if ($oneLink !== null): ?>
+                    <label class="form-label" for="km-street-one-url">いまのリンク(<?= km_e($oneLink['floor']) ?> 階・<?= km_e($oneLink['still']) ?>・<?= km_e(date('Y/m/d H:i', $oneLink['expiresAt'])) ?> まで)</label>
+                    <div class="input-group mb-2">
+                      <input class="form-control" id="km-street-one-url" type="text" readonly value="<?= km_e(km_site_url(null, '/street.php?t=' . $oneLink['token'])) ?>" data-km-street-one-url>
+                      <button type="button" class="btn btn-outline-secondary" data-km-street-one-copy>コピー</button>
+                    </div>
+                    <form method="post" class="mb-4" data-km-confirm="このリンクを止めます。渡した相手は見られなくなります。よろしいですか?">
+                      <?= km_csrf_field() ?>
+                      <input type="hidden" name="form_action" value="one_clear">
+                      <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">リンクを止める</button>
+                    </form>
+                  <?php endif; ?>
+                  <div class="row g-3">
+                    <div class="col-12 col-lg-5">
+                      <form method="post">
+                        <?= km_csrf_field() ?>
+                        <input type="hidden" name="form_action" value="one_make">
+                        <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
+                        <label class="form-label" for="km-street-one-point">見せる地点</label>
+                        <?php $onePicked = $oneLink['still'] ?? (isset($oneChoices[KM_STREET_ONE_DEFAULT]) ? KM_STREET_ONE_DEFAULT : array_key_first($oneChoices)); ?>
+                        <select class="form-select mb-2" id="km-street-one-point" name="one_point" data-km-street-one-point>
+                          <?php foreach ($oneChoices as $still => $oneFloor): ?>
+                            <option value="<?= km_e($still) ?>" <?= $still === $onePicked ? 'selected' : '' ?>><?= km_e($oneFloor) ?> 階・<?= km_e($still) ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                        <label class="form-label" for="km-street-one-days">期限</label>
+                        <select class="form-select mb-3" id="km-street-one-days" name="one_days">
+                          <?php foreach (KM_STREET_ONE_DAYS as $days): ?>
+                            <option value="<?= $days ?>" <?= $days === 7 ? 'selected' : '' ?>><?= $days ?> 日</option>
+                          <?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="btn btn-primary btn-sm"><?= $oneLink === null ? 'リンクを作る' : 'リンクを作り直す' ?></button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-km-street-one-look>360° で確かめる</button>
+                      </form>
+                    </div>
+                    <div class="col-12 col-lg-7">
+                      <img class="img-fluid rounded" alt="選んだ地点の写真" data-km-street-one-preview>
+                    </div>
+                  </div>
+                </div>
               </div>
             <?php endif; ?>
 
@@ -425,6 +501,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <?php // 360° の見る画面(段 59 の B。公開の地図と同じ Main/panorama-viewer.js。管理用のホストも /Main/ を通す) ?>
         <script src="<?= km_e('/' . km_public_asset('Main/panorama-viewer.js')) ?>"></script>
         <script src="<?= km_e(km_asset('./assets/js/street-view.js')) ?>"></script>
+        <script src="<?= km_e(km_asset('./assets/js/street-one.js')) ?>"></script>
         <?php // まとめて取り込む(段 61) ?>
         <script src="<?= km_e(km_asset('./assets/js/street-view-import.js')) ?>"></script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

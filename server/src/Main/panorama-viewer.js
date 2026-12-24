@@ -156,6 +156,8 @@
          */
         photoSrc(photo) {
             if (!photo) return null;
+            // 1 地点だけ見せるページ(段 70。street.php)。どの写真かはサーバーがトークンから決める
+            if (/^[0-9a-f]{48}$/.test(String(photo.oneToken || ''))) return '/street.php?t=' + photo.oneToken + '&photo=1';
             if (/^(?:[1-5]-[0-9]{2}|dummy)$/.test(String(photo.still || ''))) {
                 return '/api/floor-image.php?layer=still&piece=' + photo.still + '&v=' + encodeURIComponent(String(photo.ver || ''));
             }

@@ -11940,6 +11940,27 @@ function km_check_layout(): void
         && str_contains($layersJs68, "root.addEventListener('km:beta-ready', sync);") && str_contains($appJs, "window.dispatchEvent(new CustomEvent('km:beta-ready'));")
         && !str_contains($layersJs68, 'innerHTML') && strpos($index, "km_public_asset('Main/map-layers.js')") > strpos($index, "<script defer src=\"<?= km_home_e(km_public_asset('Main/app.js')) ?>\"></script>")
         && str_contains($mapTuning20, "heading('Beta(試し)', 'h3');") && str_contains($i18nJs92, "'Beta(試し)': 'Beta (trial)',") && str_contains($i18nJs92, "'詳細図': 'Detailed plan',"));
+    // 段 70(2026-12-24、利用者「見せたい人がいるのでパスワードなしで。1 地点だけ見せます」)
+    require_once __DIR__ . '/../lib/street-one.php';
+    $token70 = str_repeat('0a', 24);
+    $row70 = static fn (array $over = []): string => (string) json_encode(array_merge(['t' => $token70, 'p' => '3-12', 'e' => 2000], $over));
+    check('段 70: 1 地点のリンクは期限の前だけ開く', ['token' => $token70, 'still' => '3-12', 'floor' => '3', 'expiresAt' => 2000], km_street_one_parse($row70(), 1999, ['3-12' => '3']));
+    check_bool('段 70: 期限切れ・無い写真・形の違うトークン・空・壊れた値は開かない',
+        array_reduce([[$row70(), 2000], [$row70(['p' => '3-13']), 1], [$row70(['p' => '../x']), 1], [$row70(['t' => 'abc']), 1], [$row70(['t' => $token70 . "\n"]), 1], [$row70(['e' => '9999']), 1], ['', 1], ['[]', 1], ['{', 1]],
+            static fn ($ok, $case) => $ok && km_street_one_parse($case[0], $case[1], ['3-12' => '3']) === null, true));
+    if (is_file(KM_MAP_LAYER_DIR . '/street.json')) {
+        check_bool('段 70: 選べるのは写真のある点だけ(ダミーは出さない)・最初の点がある',
+            isset(km_street_one_choices()[KM_STREET_ONE_DEFAULT]) && !isset(km_street_one_choices()['dummy'])
+            && array_reduce(array_keys(km_street_one_choices()), static fn ($ok, $still) => $ok && preg_match('/^[1-5]-[0-9]{2}$/D', (string) $still) === 1, true));
+    }
+    $street70 = (string) file_get_contents(__DIR__ . '/../street.php');
+    check_bool('段 70: どの写真かは URL で受け取らない・写真はトークンを確かめたあと・控えを残さない・地図への入口を置かない',
+        preg_match_all("/\\\$_GET\\['([a-z]+)'\\]/", $street70, $names70) > 0 && array_diff($names70[1], ['t', 'photo']) === [] && !str_contains($street70, '$_REQUEST')
+        && strpos($street70, 'km_street_one_open(km_db(), $token)') < strpos($street70, 'readfile($path)')
+        && str_contains($street70, "header('Cache-Control: no-store');") && str_contains($street70, "header('Referrer-Policy: no-referrer');") && str_contains($street70, 'noindex')
+        && !str_contains($street70, 'floor-image') && !str_contains($street70, 'href="/"') && !str_contains($street70, 'map-access'));
+    check_bool('段 70: nginx はリンクの中身をログに残さない',
+        str_contains(km_check_repo_file('nginx/default.conf.template'), "location = /street.php {\n        access_log /var/log/nginx/access.log km_no_query;\n        limit_req zone=km_api"));
     check_bool('段 20-A: ハイコントラストは data-km-contrast を付け外し・明るい配色と暗い配色の両方・経路の線は濃く太く',
         str_contains($mapTuning20, "root.setAttribute('data-km-contrast', 'high')") && str_contains($css, ':root[data-km-contrast="high"] {')
         && str_contains($css, ':root[data-km-contrast="high"][data-km-theme="dark"] {')

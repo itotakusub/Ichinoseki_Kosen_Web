@@ -754,6 +754,23 @@ server {
         proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
     }
 
+    # ストリートビューを 1 地点だけ見せるリンク(2026-12-24、段 70。lib/street-one.php)。share.php と同じく
+    # **URL にリンクの中身が乗るのでログには残さず**、参照元も渡さない。回数は km_api(IP ごと。1 人が開くと 2 回)で数える
+    location = /street.php {
+        access_log /var/log/nginx/access.log km_no_query;
+        limit_req zone=km_api burst=60 nodelay;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy no-referrer always;
+        add_header Permissions-Policy $km_permissions_policy always;
+        add_header Content-Security-Policy $km_csp_fallback always;
+        include /etc/nginx/km/hsts-*.conf;
+
+        include /etc/nginx/km/proxy-web.conf;
+        proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
+    }
+
     # タスクマネージャー(2026-10-05、利用者の指示)。**管理者のサインインの上に IP の制限を重ねる。**
     # 許可する送り元は taskmgr-allow*.local.conf(**ホスト側が正本。リポジトリに IP を書かない**。
     # 見本は nginx/km/taskmgr-allow.local.conf.example)。**ファイルが無ければ誰も入れない**(deny all だけが残る)。
