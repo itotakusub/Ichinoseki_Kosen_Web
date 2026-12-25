@@ -230,7 +230,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
             <div class="alert alert-info fs-7" role="note">
               地点(部屋・道)とは別の「360° 写真を見られる点」です。経路や現在地の測位には使いません。
-              <strong>写真のある点だけ</strong>が公開の地図とアプリに出ます(来場者に出すかは <a href="./map-settings.php">地図の公開設定</a> の「ストリートビューを来場者にも出す」)。
+              ふだんは<strong>管理者だけ</strong>が見られます。写真のある点を来場者にも出すかは <a href="./map-settings.php">地図の公開設定</a> の「ストリートビューを来場者にも出す」で決めます。
               写真を足したら <a href="./panorama-embed.php">ストリートビューの特徴</a> で「まだの分を作る」を押すと、カメラの位置当てにも使えます。
             </div>
 

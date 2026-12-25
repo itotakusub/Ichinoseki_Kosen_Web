@@ -106,7 +106,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div data-i18n="page.staffRequests.notice">
-                承認すると、その人は地図の教職員氏名と閲覧不可の地点を見られるようになります。本人か確かめてから承認してください。
+                承認すると、その人は一般には出さない地点を見られるようになります。本人か確かめてから承認してください。
                 取り消しても、発行済みの権限は最長 1 時間残ります。
               </div>
             </div>
@@ -149,7 +149,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <td class="text-nowrap small"><?= km_e(date('Y-m-d H:i', $row['createdAtEpoch'])) ?></td>
                           <td class="text-end text-nowrap">
                             <?php if ($row['status'] === 'pending' && $enabled): ?>
-                              <form method="post" class="d-inline" data-km-confirm="この人を教職員として承認しますか?教職員氏名と閲覧不可の地点が見えるようになります。" data-km-confirm-i18n="page.staffRequests.confirmApprove">
+                              <form method="post" class="d-inline" data-km-confirm="この人を教職員として承認しますか?一般には出さない地点が見えるようになります。" data-km-confirm-i18n="page.staffRequests.confirmApprove">
                                 <?= km_csrf_field() ?>
                                 <input type="hidden" name="action" value="approve">
                                 <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">

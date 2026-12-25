@@ -276,6 +276,8 @@ const KM_ADMIN_LOG_ACTION_LABELS = [
     'map.nodes_align' => 'が地図の地点を整列しました',
     // 氏名は専用の操作でだけ書く(名前や種類と一緒に送れる形にしない)
     'map.node_occupant' => 'が地図の地点の教職員氏名を変えました',
+    // 2026-12-25(段 72)に本番の 67 件を 1 度だけ消した記録。以後は氏名を預からない(lib/occupant-policy.php)
+    'map.occupant_erase' => 'がサーバーから教職員氏名をすべて消しました',
     // 元に戻す / やり直す(段 44。lib/map-edit-history.php)
     'map.history_undo' => 'が地図編集を 1 手元に戻しました',
     'map.history_redo' => 'が地図編集を 1 手やり直しました',

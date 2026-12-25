@@ -3407,7 +3407,8 @@ function km_check_app_map_convert(): void
     // **置く前に読む。** 壊れたファイルを置くと「取り込み待ちがある」と誤解される
     $storeAt = strpos($syncLib, 'function km_app_map_import_store(');
     $decodeAt = strpos($syncLib, 'km_app_map_decode_snapshot($raw)');
-    $writeAt = strpos($syncLib, 'file_put_contents($path, $raw)');
+    // 段 72(2026-12-25)から、氏名を抜いてから置く
+    $writeAt = strpos($syncLib, 'file_put_contents($path, km_occupant_strip_json($raw))');
     check_bool(
         '置く前に中身を確かめる',
         $storeAt !== false && $decodeAt !== false && $writeAt !== false
@@ -6622,10 +6623,10 @@ function km_check_staff_nodes(): void
     check('空は断る', null, km_staff_node_normalize_id('  '));
 
     km_check_heading('staff-nodes: 変えた項目だけを提案にする');
-    $current = ['title' => '研究室', 'subtitle' => '管-104', 'occupantName' => '高専 太郎', 'note' => ''];
+    $current = ['title' => '研究室', 'subtitle' => '管-104', 'note' => ''];
     check('同じ値なら提案にしない', [], km_staff_node_diff($current, $current));
-    check('変えた項目だけを from / to の組で持つ', ['occupantName' => ['from' => '高専 太郎', 'to' => '高専 花子']],
-        km_staff_node_diff($current, ['title' => '研究室', 'occupantName' => '高専 花子']));
+    check('変えた項目だけを from / to の組で持つ', ['subtitle' => ['from' => '管-104', 'to' => '管-105']],
+        km_staff_node_diff($current, ['title' => '研究室', 'subtitle' => '管-105']));
     check('送っていない項目は触らない(空で上書きしない)', [], km_staff_node_diff($current, ['title' => '研究室']));
     check('知らない項目(位置・種類)は捨てる', [], km_staff_node_diff($current, ['x' => '1', 'type' => 'wall', 'floor' => '2F']));
     check('前後の空白は落とす', [], km_staff_node_diff($current, ['subtitle' => ' 管-104 ']));
@@ -6641,7 +6642,7 @@ function km_check_staff_nodes(): void
     };
     check_bool('名前は空にできない', $threw(static fn () => km_staff_node_diff($current, ['title' => '  '])));
     check_bool('長すぎる値は断る', $threw(static fn () => km_staff_node_diff($current, ['subtitle' => str_repeat('あ', 65)])));
-    check_bool('氏名は空にしてよい(地点から外す)', km_staff_node_diff($current, ['occupantName' => ''])['occupantName']['to'] === '');
+    check('段 72: 氏名は受け取らない(送られても、今の値にあっても、提案に入らない)', [], km_staff_node_diff($current + ['occupantName' => ''], ['occupantName' => '高専 花子']));
 
     km_check_heading('staff-nodes: 経路の守り');
     $src = static fn (string $rel): string => (string) file_get_contents(__DIR__ . '/../' . $rel);
@@ -6660,7 +6661,7 @@ function km_check_staff_nodes(): void
     check_bool('承認は前の状態を条件にして 1 回だけ通す', str_contains($lib, "WHERE id = ? AND status = 'pending'"));
     // 取引の中で CREATE TABLE を流すと MariaDB は暗黙に確定する
     check_bool('承認の取引より前に表を用意する', preg_match('/function km_staff_node_edit_decide.*?km_staff_requests_ensure_table\(\$pdo\);.*?beginTransaction/s', $lib) === 1);
-    check_bool('地図に書くのは lib/map-edit.php の関数(氏名は専用の操作)', str_contains($lib, 'km_map_node_set_occupant($pdo, $nodeId,') && str_contains($lib, 'km_map_node_update('));
+    check_bool('地図に書くのは lib/map-edit.php の関数・氏名は書かない(段 72)', !str_contains($lib, 'km_map_node_set_occupant(') && str_contains($lib, 'km_map_node_update(') && !str_contains($account, "'occupantName'"));
     check_bool('種類は今の値のまま(教職員は変えられない)', str_contains($lib, "(string) \$node['type']"));
     check_bool('割り当ては承認済みの教職員にだけ', preg_match('/function km_staff_node_assign.*?km_staff_request_latest/s', $lib) === 1);
     check_bool('割り当てを外すと確認待ちも取り下げる', preg_match("/function km_staff_node_unassign.*?status = 'withdrawn'/s", $lib) === 1);
@@ -7761,8 +7762,8 @@ function km_check_hardening(): void
     check('段 53: 4 つの編集の画面は、開いたときの印を送り、断ったら今の中身を見せる', [], $noBase53);
     $mapEdit53 = (string) $file('src/admin/api/map-edit.php');
     $mapJs53 = (string) $file('src/admin/assets/js/map-editor.js');
-    check_bool('段 53: 地点は、直した組だけを開いたときの値と一緒に送る(名前・氏名・見せ方・移動)・違えば 409・断ったあとは今の中身と比べる',
-        str_contains($mapEdit53, '} catch (KmEditConflict $conflict) {') && str_contains($mapEdit53, '], 409);') && substr_count($mapJs53, 'base: ') >= 4
+    check_bool('段 53: 地点は、直した組だけを開いたときの値と一緒に送る(名前・見せ方・移動。氏名の欄は段 72 で外した)・違えば 409・断ったあとは今の中身と比べる',
+        str_contains($mapEdit53, '} catch (KmEditConflict $conflict) {') && str_contains($mapEdit53, '], 409);') && substr_count($mapJs53, 'base: ') >= 3 && !str_contains($mapJs53, 'node.occupant')
         && str_contains($mapJs53, 'if (nameChanged) {') && str_contains($mapJs53, 'opened.nameFields = nameOf(node);') && str_contains($mapJs53, 'opened.displayFields = displayOf(node);'));
     // 利用者の停止
     require_once __DIR__ . '/../lib/logto-management.php';
@@ -11898,7 +11899,7 @@ function km_check_layout(): void
         array_reduce($betaKeys20, static fn ($ok, $key) => $ok && str_contains($mapStyle20, $key . (in_array($key, $releasedOn67, true) ? ': true,' : ': false,')), true)
         && str_contains($mapStyle20, "const RELEASED_ON = ['" . implode("', '", $releasedOn67) . "'];")
         && str_contains($appJs, "const KM_BETA_KEYS = ['" . implode("', '", $betaKeys20) . "'];")
-        && str_contains($appJs, "return !window.isAdmin && tuning[key] === true;"));
+        && str_contains($appJs, "return !window.isAdmin && tuning[key] === true && (streetViewAllowed || !KM_STREET_KEYS.includes(key));"));
     // カメラ(betaCamera)は段 20-C(11-24 に利用者「カメラはセキュリティ次第」→ CSP をカメラのページだけに足して作った)で切り替えを出した
     check_bool('段 26-2: 「場所の印を部屋の真ん中に」は Beta から外した(既定値・切り替え・英語が残っていない)',
         !str_contains($mapStyle20, 'betaRoomCenter: false,') && !str_contains($mapTuning20, "'betaRoomCenter'")
@@ -11916,6 +11917,9 @@ function km_check_layout(): void
     check_bool('段 20-A・67: 表示調整の「便利な機能」は公開の地図(引き出しがあるとき)だけ・12 個と Beta 2 個の切り替え・英語',
         str_contains($mapTuning20, "if (sheet) {\n            const beta = document.createElement('section');") && str_contains($mapTuning20, "heading('便利な機能', 'h3');")
         && array_reduce($betaKeys20, static fn ($ok, $key) => $ok && preg_match("/toggle\\('[^']+', '" . $key . "'\\);/", $mapTuning20) === 1, true)
+        // 段 72(2026-12-25): ストリートビューの 3 つは管理者(index.php の meta)のときだけ
+        && preg_match("/if \\(streetViewAllowed\\) \\{\\s+toggle\\('[^']+', 'betaStreetView'\\);[^}]+'betaCamera'\\);\\s+\\}/", $mapTuning20) === 1
+        && str_contains($mapTuning20, "if (streetViewAllowed) toggle('ストリートビューを試す")
         && str_contains($i18nJs92, "'便利な機能': 'More features',") && !str_contains($i18nJs92 . $index . $mapTuning20, '試験中の機能') && str_contains($i18nJs92, "'ハイコントラスト': 'High contrast',"));
     // 段 68(2026-12-24、利用者「2F と 3F の分かっているところだけ、航空写真、詳細図、模式図を Beta で」「ストリートビューも。画像がない場所はダミーを」)
     require_once __DIR__ . '/../lib/map-layers.php';
@@ -11961,6 +11965,46 @@ function km_check_layout(): void
         && !str_contains($street70, 'floor-image') && !str_contains($street70, 'href="/"') && !str_contains($street70, 'map-access'));
     check_bool('段 70: nginx はリンクの中身をログに残さない',
         str_contains(km_check_repo_file('nginx/default.conf.template'), "location = /street.php {\n        access_log /var/log/nginx/access.log km_no_query;\n        limit_req zone=km_api"));
+    /*
+     * 段 72(2026-12-25): ストリートビューは管理者だけ(lib/street-view-access.php)・教職員の氏名はサーバーに置かない(lib/occupant-policy.php)
+     */
+    require_once __DIR__ . '/../lib/street-view-access.php';
+    require_once __DIR__ . '/../lib/occupant-policy.php';
+    $session72 = $_SESSION ?? [];
+    $admin72 = static function (array $values): bool {
+        $_SESSION = $values;
+        return km_street_view_admin_session();
+    };
+    check('段 72: 管理者の印は期限の前だけ・数でない値や印なしは通さない・管理画面を通っていれば通す・教職員の印では通さない', [true, false, false, false, true, false], [
+        $admin72([KM_STREET_VIEW_SESSION_KEY => time() + 60]), $admin72([KM_STREET_VIEW_SESSION_KEY => time() - 1]), $admin72([KM_STREET_VIEW_SESSION_KEY => (string) (time() + 60)]),
+        $admin72([]), $admin72(['km_map_admin' => true]), $admin72(['km_map_teacher_until' => time() + 60]),
+    ]);
+    $_SESSION = $session72;
+    $panoApi72 = (string) file_get_contents(__DIR__ . '/../api/panorama.php');
+    $appApi72 = (string) file_get_contents(__DIR__ . '/../api/app-map.php');
+    check_bool('段 72: 写真の口は 4 つとも確かめてから出す(一覧の点・still・写真そのもの・アプリの一覧)',
+        str_contains($floorApi68, "if (!km_street_view_allowed()) {\n        \$layersIndex['points'] = [];") && strpos($floorApi68, "\$layersIndex['points'] = [];") < strpos($floorApi68, 'echo json_encode($layersIndex')
+        && str_contains($floorApi68, "if (\$layerKind === 'still' && !km_street_view_allowed()) {\n        http_response_code(403);\n        exit;") && strpos($floorApi68, "=== 'still' &&") < strpos($floorApi68, 'km_map_layer_file(')
+        && strpos($panoApi72, 'if (!$photoAllowed) {') < strpos($panoApi72, 'km_panorama_find_file(') && str_contains($panoApi72, "\$photoAllowed = is_array(\$viewer) && (\$viewer['is_admin'] ?? 0) === 1;")
+        && str_contains($appApi72, '$panoramasEnabled = ($isAdmin || $panoramaPublic) && km_panorama_any($pdo);'));
+    check_bool('段 72: 印は開くたびに立て直し、書ける管理者のときだけ・確かめられなければ外す・サインアウトで外す',
+        strpos($index, 'unset($_SESSION[KM_STREET_VIEW_SESSION_KEY]);') < strpos($index, 'if (km_session_admin_writer($client) !== null) {') && substr_count($index, 'unset($_SESSION[KM_STREET_VIEW_SESSION_KEY]);') === 2
+        && str_contains((string) file_get_contents(__DIR__ . '/../sign-out.php'), "unset(\$_SESSION['" . KM_STREET_VIEW_SESSION_KEY . "']);")
+        && str_contains($index, "<?php if (km_street_view_allowed()): ?>\n        <meta name=\"km-street-view\" content=\"1\">"));
+    check('段 72: 書き出しから氏名の値だけを抜く(引用符・逆斜線・空白・改行つきでも。ほかは 1 文字も変えない)',
+        '{"a":1.0,"occupantName":null,"n":[{"occupantName" : null,"t":"x"},{"occupantName":null}],"note":"\"occupantName\":\"文の中\""}',
+        km_occupant_strip_json('{"a":1.0,"occupantName":"架空 \"一\" \\\\","n":[{"occupantName" : "架空\n二","t":"x"},{"occupantName":null}],"note":"\"occupantName\":\"文の中\""}'));
+    $long72 = '{"occupantName":"' . str_repeat('あ\\"', 200000) . '","x":"' . str_repeat('b', 500000) . '"}';
+    check('段 72: 長い値でも抜ける(途中であきらめない)', '{"occupantName":null,"x":"' . str_repeat('b', 500000) . '"}', km_occupant_strip_json($long72));
+    $sync72 = (string) file_get_contents(__DIR__ . '/../lib/app-map-sync.php');
+    $publish72 = (string) file_get_contents(__DIR__ . '/../lib/app-map-publish.php');
+    $backup72 = (string) file_get_contents(__DIR__ . '/../lib/map-backup.php');
+    check_bool('段 72: 氏名の入口 5 つ(取り込み・DB へ書く直前・イベント用の添付・バックアップ・地図編集)で止める',
+        substr_count($sync72, 'km_occupant_strip_json(') === 2 && str_contains($sync72, "if (\$column === 'occupant_name') {\n                    // 最後の止め")
+        && strpos($publish72, '$raw = km_occupant_strip_json($raw);') < strpos($publish72, '$map = km_app_map_decode_event_upload($raw);')
+        && strpos($backup72, '$json = km_occupant_strip_json($json);') < strpos($backup72, 'gzencode($json, 6)') && strpos($backup72, '$json = km_occupant_strip_json($json);') < strpos($backup72, "\$sha = hash('sha256', \$json);")
+        && preg_match('/if \(\$value !== null\) \{\s+require_once[^;]+;\s+throw new InvalidArgumentException\(KM_OCCUPANT_REFUSED\);/', (string) file_get_contents(__DIR__ . '/../lib/map-edit.php')) === 1
+        && !str_contains((string) file_get_contents(__DIR__ . '/../admin/map-editor.php'), 'km-node-occupant'));
     check_bool('段 20-A: ハイコントラストは data-km-contrast を付け外し・明るい配色と暗い配色の両方・経路の線は濃く太く',
         str_contains($mapTuning20, "root.setAttribute('data-km-contrast', 'high')") && str_contains($css, ':root[data-km-contrast="high"] {')
         && str_contains($css, ':root[data-km-contrast="high"][data-km-theme="dark"] {')
@@ -11971,8 +12015,8 @@ function km_check_layout(): void
         && str_contains($routeView20, 'function routeArrowMarks(points, spacing) {') && str_contains($routeView20, 'routeArrowMarks: routeArrowMarks,')
         && str_contains($appJs, "window.map.on('zoomend', refreshRouteOverlap);") && str_contains($css, '.km-route-arrow-head {'));
     check_bool('段 20-A: Beta を切り替えたら経路を描き直して km:beta-change を出す', str_contains($appJs, "if (currentRoutePath) drawPath(currentRoutePath);\n            window.dispatchEvent(new CustomEvent('km:beta-change', { detail: { keys: changed } }));"));
-    check_bool('段 20-A: ストリートビューの Beta は ?panoramas=1 で一覧だけ読む(来場者として・出している地点だけ・公開の設定が OFF でも)・OFF で Beta の分だけ外す',
-        str_contains($mapDataApi20, "if ((\$_GET['panoramas'] ?? '') === '1') {") && str_contains($mapDataApi20, 'km_map_data(km_db(), null, false, false, true)')
+    check_bool('段 20-A・72: ストリートビューの Beta は ?panoramas=1 で一覧だけ読む(来場者として・出している地点だけ・公開の設定が OFF なら管理者だけ)・OFF で Beta の分だけ外す',
+        str_contains($mapDataApi20, "if ((\$_GET['panoramas'] ?? '') === '1') {") && str_contains($mapDataApi20, 'km_map_data(km_db(), null, false, false, km_street_view_allowed())') && !str_contains($mapDataApi20, 'false, false, true)')
         && str_contains($panoramaLib20, 'function km_panorama_map_index(PDO $pdo, bool $forAdmin, bool $always = false): array')
         && str_contains($appJs, "fetchWithTimeout('/api/map-data.php?panoramas=1', { credentials: 'same-origin' })")
         && str_contains($appJs, 'betaPanoramaNodes.forEach((id) => { if (graphData.nodes[id]) delete graphData.nodes[id].panoramas; });'));
@@ -12683,7 +12727,7 @@ function km_check_layout(): void
         && str_contains($cameraJs20c, "document.addEventListener('visibilitychange'") && str_contains($cameraJs20c, "window.addEventListener('pagehide', stopCamera);")
         && str_contains($cameraJs20c, "window.location.href = '/?here=' + encodeURIComponent(place.here || entry.node);"));
     check_bool('段 20-C: 一覧(?embeddings=1)は地図の絞り込みのあとの地点の写真の分だけ・最初の画面の入口は Beta のときだけ',
-        str_contains($mapDataApi20c, "\$data = km_map_data(\$pdo, null, false, false, true);") && str_contains($mapDataApi20c, "km_panorama_embed_index(\$pdo, \$shaByNode)")
+        str_contains($mapDataApi20c, "\$data = km_map_data(\$pdo, null, false, false, km_street_view_allowed());") && str_contains($mapDataApi20c, "km_panorama_embed_index(\$pdo, \$shaByNode)")
         && str_contains($entryJs20c, "if (typeof window.kmBeta === 'function' && window.kmBeta('betaCamera')) {") && str_contains($entryJs20c, "window.location.href = '/camera.php';"));
     check_bool('段 20-C: 特徴を置くのは書き込みの権限がある管理者だけ(guard.php)・CSRF は本文より前・写真を外したら使わない特徴も消す',
         str_contains($embedApi20c, "require dirname(__DIR__) . '/_inc/guard.php';") && strpos($embedApi20c, 'km_csrf_verify()') < strpos($embedApi20c, "file_get_contents('php://input'")

@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * ストリートビューの写真(2026-10-06。中身は lib/panorama.php)。
  *
- *   GET    ?h=<sha256>                 写真そのもの(**ハッシュを知っている人だけ**。地図の配信で一覧を受け取った人)
+ *   GET    ?h=<sha256>                 写真そのもの(**管理者だけ**。公開の設定が ON ならハッシュを知っている人。2026-12-25、段 72)
  *   GET    ?list=1                     全地点の一覧(管理者だけ)
  *   POST   multipart: node, heading?, photo   1 枚足す(管理者だけ。JPEG / WebP・KM_PANORAMA_MAX_BYTES(5MB)まで)
  *   DELETE ?id=<数>                     1 枚外す(管理者だけ)
@@ -27,8 +27,28 @@ try {
     respond(['success' => false, 'message' => '現在利用できません。'], 503);
 }
 
-// ---- 写真そのもの(認証なし。ハッシュが鍵) ----
+/*
+ * ---- 写真そのもの ----
+ * 2026-12-25(段 72)までは「ハッシュが鍵」で、誰でも取れた。いまは管理者だけ(lib/street-view-access.php)。
+ * ブラウザはセッションの印、アプリは Bearer(版 143 から付ける)で確かめる。Cookie の無い相手にセッションは作らない
+ */
 if ($method === 'GET' && isset($_GET['h'])) {
+    require_once __DIR__ . '/../lib/session.php';
+    require_once __DIR__ . '/../lib/street-view-access.php';
+    if (km_session_cookie_present()) {
+        km_session_start();
+        session_write_close();
+    }
+    $photoAllowed = km_street_view_allowed();
+    if (!$photoAllowed) {
+        require_once __DIR__ . '/../logto_config.php';
+        require_once __DIR__ . '/../logto_guard.php';
+        $viewer = logto_optional_principal();
+        $photoAllowed = is_array($viewer) && ($viewer['is_admin'] ?? 0) === 1;
+    }
+    if (!$photoAllowed) {
+        respond(['success' => false, 'message' => 'ストリートビューの写真は管理者だけが見られます。'], 403);
+    }
     $hash = strtolower((string) $_GET['h']);
     $file = km_panorama_find_file($pdo, $hash);
     if ($file === null) {

@@ -244,8 +244,9 @@ $panoramasEnabled = false;
 // 来場者にも出すか(管理画面の設定。2026-11-24、段 20)。写真の一覧と一緒に載せ、アプリが入口を出すかを決める
 $panoramaPublic = false;
 try {
-    $panoramasEnabled = km_panorama_any($pdo);
-    $panoramaPublic = $panoramasEnabled && km_panorama_public_enabled($pdo);
+    // **管理者だけに載せる**(2026-12-25、段 72。公開の設定が ON なら全員に)。載らない端末は、覚えた写真も自分で片付ける(Panorama.kt の prune)
+    $panoramaPublic = km_panorama_public_enabled($pdo);
+    $panoramasEnabled = ($isAdmin || $panoramaPublic) && km_panorama_any($pdo);
 } catch (Throwable $exception) {
     error_log('api/app-map.php panoramas: ' . $exception->getMessage());
 }

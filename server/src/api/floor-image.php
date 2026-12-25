@@ -111,13 +111,20 @@ if (!$viewUnlocked) {
 /*
  * 地図のレイヤー(航空写真・詳細図)とストリートビューの試し(2026-12-24、段 68。lib/map-layers.php)。同じ錠の内側から配る。
  *   ?layers=1 … 一覧(JSON)/ ?layer=photo|detail|still&piece=<名前> … 絵
+ * **ストリートビュー(点の一覧と still)は管理者だけ**(2026-12-25、段 72。lib/street-view-access.php)。航空写真・詳細図は今までどおり。
+ * 上でセッションは閉じてあるが、読むだけなので印は見える
  */
+require_once __DIR__ . '/../lib/street-view-access.php';
 if (($_GET['layers'] ?? '') === '1') {
     require_once __DIR__ . '/../lib/map-layers.php';
+    $layersIndex = km_map_layers_index();
+    if (!km_street_view_allowed()) {
+        $layersIndex['points'] = [];
+    }
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: private, no-cache');
     header('X-Content-Type-Options: nosniff');
-    echo json_encode(km_map_layers_index(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode($layersIndex, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 $layerKind = is_string($_GET['layer'] ?? null) ? $_GET['layer'] : '';
@@ -135,6 +142,10 @@ $layerFile = null;
  */
 $buildingKey = (string) ($_GET['building'] ?? '');
 if ($layerKind !== '') {
+    if ($layerKind === 'still' && !km_street_view_allowed()) {
+        http_response_code(403);
+        exit;
+    }
     require_once __DIR__ . '/../lib/map-layers.php';
     $layerFile = km_map_layer_file($layerKind, is_string($_GET['piece'] ?? null) ? $_GET['piece'] : '');
     if ($layerFile === null) {

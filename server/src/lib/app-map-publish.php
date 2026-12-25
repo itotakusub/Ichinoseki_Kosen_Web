@@ -428,6 +428,9 @@ function km_app_map_publish_event(
     string $sourceName = ''
 ): array {
     $slug = KM_APP_MAP_EVENT_SLUG;
+    // 氏名はサーバーに置かない(段 72)。配る地図と、下で残す元のファイルの両方から抜く
+    require_once __DIR__ . '/occupant-policy.php';
+    $raw = km_occupant_strip_json($raw);
     $map = km_app_map_decode_event_upload($raw);
 
     $eventSkipped = ['unknownNode' => 0, 'edgeAcrossFloors' => 0, 'unknownFloor' => []];

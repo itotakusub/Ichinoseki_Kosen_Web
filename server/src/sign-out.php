@@ -204,6 +204,7 @@ unset($_SESSION['km_admin_denied_logged'], $_SESSION['km_gate_denied_logged']);
 unset($_SESSION['km_map_unlocked'], $_SESSION['km_map_admin'], $_SESSION['km_map_guest']);
 // 教職員の印(docs/15 段 D)も。共用の端末でサインアウトしたあとに教職員として見え続けないように
 unset($_SESSION['km_map_teacher_until']);
+unset($_SESSION['km_street_view_admin_until']);   // ストリートビューの印(lib/street-view-access.php)
 
 /*
  * **地図と管理画面の両方から出す**(2026-12-19、段 48。調査の F033。lib/device-mark.php)。

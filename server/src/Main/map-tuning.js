@@ -273,6 +273,8 @@
          */
         if (sheet) {
             const beta = document.createElement('section');
+            // ストリートビューの 3 つは管理者だけ(2026-12-25、段 72。index.php の meta km-street-view)
+            const streetViewAllowed = !!document.querySelector('meta[name="km-street-view"][content="1"]');
             beta.className = 'km-tuning-beta';
             host = beta;
             heading('便利な機能', 'h3');
@@ -283,10 +285,12 @@
             // 段 66(2026-12-23、利用者「道ノードも経由地として設定できるように」)。ON にすると、経路の設定の「経由地を使う」も ON になる(app.js)
             toggle('通路の点を出して、経由地にできるようにする(「経由地を使う」も ON になります)', 'betaRoadVia');
             toggle('場所に自分のメモを書く(この端末の中だけ)', 'betaMemo');
-            toggle('ストリートビューの写真を出す', 'betaStreetView');
-            // 段 20-C(2026-11-24)。ON にすると最初の画面に入口が出る(Main/entry.js)。カメラは別のページ /camera.php で使う
-            // (WASM を許す CSP はそのページだけ。地図本体の CSP は変えない)
-            toggle('カメラの景色で今いる場所を探す', 'betaCamera');
+            if (streetViewAllowed) {
+                toggle('ストリートビューの写真を出す', 'betaStreetView');
+                // 段 20-C(2026-11-24)。ON にすると最初の画面に入口が出る(Main/entry.js)。カメラは別のページ /camera.php で使う
+                // (WASM を許す CSP はそのページだけ。地図本体の CSP は変えない)
+                toggle('カメラの景色で今いる場所を探す', 'betaCamera');
+            }
             toggle('ハイコントラスト', 'betaHighContrast');
             // 段 23-2(2026-11-26、利用者「Beta で、経由地を無制限にするを追加」)。経路の設定の「経由地を使う」が ON のときに効く
             toggle('経由地を無制限に(経由地を使うときに、いくつでも足せる)', 'betaMultiVia');
@@ -307,7 +311,7 @@
             host = trial;
             heading('Beta(試し)', 'h3');
             toggle('航空写真・詳細図に切り替える(2 階・3 階の撮影した廊下だけ)', 'betaLayers');
-            toggle('ストリートビューを試す(2 階・3 階。写真の無い所はダミー)', 'betaStreetTrial');
+            if (streetViewAllowed) toggle('ストリートビューを試す(2 階・3 階。写真の無い所はダミー)', 'betaStreetTrial');
             panel.appendChild(trial);
             host = panel;
         }

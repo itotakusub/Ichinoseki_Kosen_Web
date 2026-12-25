@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-24 16:59)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-25 22:04)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 785(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 792(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -443,9 +443,9 @@
 - `qr.php` — QR のリンク集(誰でも見られる公開ページ。2026-10-24、利用者の指示)。
 - `relay.php` — Web 中継の入口(段 17。2026-11-19。docs/22-web-relay.ipynb・lib/relay.php)。
 - `share.php` — ファイル管理の共有リンクの受け口(lib/file-share.php。2026-10-05、利用者の指示)。
-- `street.php` — ストリートビューを 1 地点だけ見せるページ(2026-12-24、段 70。lib/street-one.php)。
 - `sign-in.php`
 - `sign-out.php` — 「押せば出られる」画面。
+- `street.php` — ストリートビューを 1 地点だけ見せるページ(2026-12-24、段 70。lib/street-one.php)。
 - `terms.php` — 利用規約(誰でも見られる公開ページ)。
 
 ## src/admin/
@@ -581,7 +581,7 @@
 - `poster-import.js` — ポスター・広告(admin/posters.php)の「まとめて取り込む」(2026-10-21。lib/poster-import.php)。
 - `posters.js` — ポスター・広告(admin/posters.php。2026-10-21)の画面の動き。
 - `services.js` — KosenMap Admin — 監視対象サービスの定義とカード生成 エンドポイントはここ 1 箇所にまとめてある。
-- `street-one.js` — 1 地点だけ見せるリンクの、下見・確かめ・コピー(2026-12-24、段 70。admin/street-view.php)。
+- `street-one.js` — 1 地点だけ見せるリンク(2026-12-24、段 70。admin/street-view.php)。
 - `street-view-import.js` — ストリートビューの点をまとめて取り込む(2026-12-23、段階 2。admin/street-view.php の「まとめて取り込む」)。
 - `street-view.js` — ストリートビューの点(2026-11-28、段 28-1。admin/street-view.php)。
 - `taskmgr.js` — タスクマネージャー(2026-10-05、利用者の指示)。
@@ -763,6 +763,7 @@
 - `node-extras.php` — アプリの部屋の詳細に出す写真(ポスター)と「いいね」(2026-10-22、利用者の指示「部屋をタップすると写真やレビュー」→ 決定「写真といいね」)。
 - `node-visibility.php` — 教員室・研究室の地点と、先生の名前・備考を**誰に出すか**(2026-10-22、利用者の指示「ノード表示の権限チェックを厳格化」)。
 - `notices.php` — 来場者へのお知らせ(2026-10-24、利用者の指示)。
+- `occupant-policy.php` — 教職員の氏名は、サーバーに置かない**(2026-12-25、段 72。利用者「サイバー攻撃されたときにどうしようもないので」)。
 - `opcache.php` — PHP が書き換えた設定ファイル(config/*.local.php)を、OPcache にすぐ読み直させる(2026-10-06、診断の「情報」)。
 - `panorama-embed.php` — ストリートビューの写真の埋め込み(段 20-C。2026-11-24。Beta「カメラの景色で今いる場所」)。
 - `panorama.php` — ストリートビューの写真(2026-10-06。2026-10-05 の計画 D2、利用者の指示「画像の保存場所は自鯖」)。
@@ -792,7 +793,8 @@
 - `staff-nodes.php` — 教職員による地点の編集(docs/15 段 G。2026-09-18)。
 - `staff-org.php` — 教職員の権限(Logto の組織と組織ロール)。
 - `stalls.php` — 屋台がつなぐ API(メニュー・混み具合。2026-10-30、高専祭の振り返りのフェーズ 5 の 2)。
-- `street-one.php` — ストリートビューを 1 地点だけ、パスワードなしで見せるリンク(2026-12-24、段 70)。
+- `street-one.php` — ストリートビューを 1 地点だけ、パスワードなしで見せるリンク(2026-12-24、段 70。 利用者「見せたい人がいるので、パスワードなしでアクセスできるように。1 地点だけ見せます」)。
+- `street-view-access.php` — ストリートビューを見てよい人か**(2026-12-25、段 72。利用者「ストリートビューは共有しない限り管理者限定公開で」)。
 - `street-view-points.php` — ストリートビューの点(2026-11-28、段 28-1)。
 - `table-manage.php` — 汎用テーブル管理機能(admin/tables.php, admin/table-data.php)向けのライブラリ。
 - `tasks.php` — projects.php(進捗表)と kanban.php(ボード)が共有するタスク。
@@ -904,6 +906,7 @@
 - `notify-log.php` — スクリプトの実行結果・ログをメールで1通送る。
 - `notify-security.php` — ホストのセキュリティ通知メールを1通送る。
 - `notify-update.php` — 更新の通知メールを1通送る。
+- `occupant-erase.php` — サーバーに残っている教職員の氏名をすべて消す(2026-12-25、段 72。lib/occupant-policy.php)。
 - `reset-app-ranking.php` — ランキングの集計を消す。
 - `security-audit.php` — 脆弱性を調べて 1 行ずつ出す(2026-10-30、振り返りのフェーズ 6 の 2。決まりは lib/security-audit.php)。
 - `seed-building-floors.php` — 建物の階を `km_map_floors` に用意する(2026-09-24)。

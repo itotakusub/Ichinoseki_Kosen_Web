@@ -29,6 +29,8 @@ declare(strict_types=1);
  * 「判定できないなら通さない」が正しいが、この公開マップは Logto が落ちていても
  * 地図自体は絶対に見られる状態を保つ方が正しいため。
  */
+// 名前(定数)を catch でも使うので、try の外で読む
+require_once __DIR__ . '/lib/street-view-access.php';
 $loggedIn = false;
 $displayName = null;
 /** 教職員なのに ID トークンを取り直せなかった(特典を出せない)。画面に「サインインし直すと戻る」と出す */
@@ -97,12 +99,25 @@ try {
             }
         }
     }
+
+    /*
+     * ストリートビューは管理者だけ(2026-12-25、段 72。lib/street-view-access.php)。教職員の印と同じく、**開くたびに立て直す**。
+     * 確かめ方は「おかしい経路の報告」などと同じ(lib/admin-session.php。確かめられなければ null = 見せない)
+     */
+    unset($_SESSION[KM_STREET_VIEW_SESSION_KEY]);
+    if ($loggedIn) {
+        require_once __DIR__ . '/lib/admin-session.php';
+        if (km_session_admin_writer($client) !== null) {
+            $_SESSION[KM_STREET_VIEW_SESSION_KEY] = time() + 3600;
+        }
+    }
 } catch (Throwable $exception) {
     error_log('KosenMap home: Logto session check failed (fail open, map still shown): ' . $exception->getMessage());
     $loggedIn = false;
     $displayName = null;
     // 確かめられなかったら教職員の印も外す(前の値を残さない)
     unset($_SESSION['km_map_teacher_until']);
+    unset($_SESSION[KM_STREET_VIEW_SESSION_KEY]);
 }
 
 /*
@@ -430,6 +445,10 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <?php /* 描いたときのログインの状態(2026-10-25)。戻るボタンでメモリから戻ったとき、Main/back-refresh.js が api/session-state.php と比べる */ ?>
     <meta name="km-logged-in" content="<?= $loggedIn ? '1' : '0' ?>">
+    <?php // ストリートビューの切り替えを表示調整に出すか(段 72。管理者だけ)。写真の口はサーバーが別に確かめる ?>
+    <?php if (km_street_view_allowed()): ?>
+        <meta name="km-street-view" content="1">
+    <?php endif; ?>
     <?php if ($kmFocusRoom !== null): ?>
         <?php /* QR の部屋(上の $kmFocusRoom。32 字の 16 進だけ)。Main/app.js の focusRoomFromUrl が読む */ ?>
         <meta name="km-focus-room" content="<?= km_home_e($kmFocusRoom) ?>">

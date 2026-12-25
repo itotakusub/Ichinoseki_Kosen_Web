@@ -389,35 +389,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php endforeach; ?>
                   </select>
                 </div>
-                <div class="mb-0">
-                  <label class="form-label" for="km-node-occupant" data-i18n="page.mapEditor.fieldOccupant">教職員氏名</label>
-                  <?php
-                  /*
-                   * 2026-09-03 に**編集できるように戻した。** 正本が Website になったため。
-                   *
-                   * ただし**伏せているときは触らせない。** 以前は「読み込んだ値を
-                   * そのまま送り返す」作りで、氏名を伏せた状態(mode = hidden)で
-                   * 地点名を直しただけで**氏名が空で上書きされていた。**
-                   * 読めない値を書き戻させない、という形でその経路を塞ぐ。
-                   *
-                   * 送るのも別の操作(`node.occupant`)にしてある ——
-                   * 名前や種類と一緒に送れる形にしない。
-                   */
-                  $occupantEditable = km_map_access_config()['mode'] !== 'hidden';
-                  ?>
-                  <input type="text" class="form-control" id="km-node-occupant" maxlength="255"
-                         <?= $occupantEditable ? '' : 'readonly' ?> />
-                  <?php if ($occupantEditable): ?>
-                    <div class="form-text" data-i18n="page.mapEditor.occupantHint">
-                      公開するかどうかは「地図の公開設定」で決まります。
-                    </div>
-                  <?php else: ?>
-                    <div class="form-text" data-i18n="page.mapEditor.occupantLocked">
-                      「地図の公開設定」で氏名を伏せている間は編集できません。
-                      読めない値を送り返して消してしまわないためです。
-                    </div>
-                  <?php endif; ?>
-                </div>
+                <?php // 教職員氏名の欄は 2026-12-25(段 72)に外した。氏名はサーバーに置かない(lib/occupant-policy.php) ?>
                 <?php
                 /*
                  * 地図での見せ方(2026-11-23、段 7。lib/map-node-display.php)。名前・種類とは別の操作(node.display)で保存する。

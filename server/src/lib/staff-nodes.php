@@ -10,7 +10,7 @@ declare(strict_types=1);
  * | 何 | どうする |
  * |---|---|
  * | 誰がどの地点を | **管理者が地点の ID(UUID)を教職員に割り当てる**(`km_staff_node_assignments`)。割り当てた地点だけ |
- * | 何を | 地点の**文字の項目すべて**(名前・部屋番号など・教職員氏名・メモ) |
+ * | 何を | 地点の**文字の項目**(名前・部屋番号など・メモ)。教職員氏名は 2026-12-25(段 72)に外した(サーバーに置かない) |
  * | 在室・不在 | **作らない**(Teams で見られる) |
  * | 反映 | **管理者の確認を挟む。** 教職員の送ったものは提案(`km_staff_node_edits`)として貯め、承認したときだけ地図に入る |
  *
@@ -52,7 +52,6 @@ const KM_STAFF_NODE_EDIT_STATUSES = ['pending', 'approved', 'rejected', 'withdra
 const KM_STAFF_NODE_FIELDS = [
     'title' => 255,
     'subtitle' => 64,
-    'occupantName' => 255,
     'note' => 500,
 ];
 
@@ -156,7 +155,6 @@ function km_staff_node_current_fields(PDO $pdo, array $node, ?string $userId = n
     $fields = [
         'title' => (string) ($node['title'] ?? $node['name'] ?? ''),
         'subtitle' => (string) ($node['subtitle'] ?? ''),
-        'occupantName' => (string) ($node['occupantName'] ?? ''),
     ];
     if (in_array('note', km_map_nodes_columns($pdo), true)) {
         $fields['note'] = (string) ($node['note'] ?? '');
@@ -448,9 +446,6 @@ function km_staff_node_apply(PDO $pdo, string $nodeId, array $changes, string $u
             $value('subtitle') ?? $current['subtitle'],
             (string) $node['type']
         );
-    }
-    if ($value('occupantName') !== null) {
-        km_map_node_set_occupant($pdo, $nodeId, $value('occupantName'));
     }
     if ($value('note') !== null && array_key_exists('note', $current)) {
         km_map_node_set_note($pdo, $nodeId, $value('note'));

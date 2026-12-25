@@ -272,6 +272,8 @@ function km_map_nodes_outdoor_to_room(PDO $pdo, array $ids): int
  *
  * 空文字は `null`(氏名なし)にする —— 入力欄を空にしたときに `''` が入ると、
  * 「氏名がある地点」として数えられてしまう。
+ *
+ * **2026-12-25(段 72)から、氏名を入れることは断る**(サーバーに置かない。lib/occupant-policy.php)。空にするのは通す。
  */
 function km_map_node_set_occupant(PDO $pdo, string $id, ?string $occupantName): void
 {
@@ -281,8 +283,9 @@ function km_map_node_set_occupant(PDO $pdo, string $id, ?string $occupantName): 
     if ($value === '') {
         $value = null;
     }
-    if ($value !== null && mb_strlen($value) > 255) {
-        throw new InvalidArgumentException('氏名が長すぎます(255 文字まで)。');
+    if ($value !== null) {
+        require_once __DIR__ . '/occupant-policy.php';
+        throw new InvalidArgumentException(KM_OCCUPANT_REFUSED);
     }
 
     $pdo->prepare('UPDATE km_map_nodes SET occupant_name = ? WHERE id = ?')->execute([$value, $id]);

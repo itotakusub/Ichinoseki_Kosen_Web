@@ -297,6 +297,7 @@ docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath))
                       <h4 class="fs-6 mb-2" data-i18n="page.mapSettings.nameTitle">教職員氏名</h4>
                       <?php // 2026-10-22、利用者の指示「権限チェックを厳格化。例外なし」(lib/node-visibility.php) ?>
                       <div class="alert alert-secondary fs-7 py-2" role="note">
+                        <strong>教職員の氏名は、サーバーに置いていません(2026-12-25 から)。</strong>下の設定を変えても、出る氏名はありません。<br>
                         <strong>Web の地図はこの設定を使いません。</strong>
                         教員室・研究室は本校の教職員(組織のメンバー)としてログインした人にだけ出し、教職員氏名とメモは先生が許可した地点だけ出します
                         (「<a href="./staff-nodes.php">教職員の地点</a>」で承認)。パスワード・お試しの閲覧リンク・テスト用アカウントでは開きません。
@@ -423,7 +424,7 @@ docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath))
                         <label class="form-check-label" for="km-panorama-public">
                           <strong>来場者にも出す(公開の地図の地点の詳細に「360° 写真」)</strong>
                           <div class="text-body-secondary fs-7">
-                            撮りそろうまでは外しておきます。出すのは地図に出している地点の分だけです(教員室・研究室など、出さない地点の写真は載せません)。
+                            <strong>外してある間は、ストリートビューは管理者だけが見られます</strong>(「1 地点だけ見せるリンク」は別)。出すのは地図に出している地点の分だけです(教員室・研究室など、出さない地点の写真は載せません)。
                             撮るときは人の顔・名札が写らない時間(開場前)に。教員室・研究室は撮りません。
                           </div>
                         </label>
@@ -433,7 +434,7 @@ docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath))
                     <?php // 段 20-C(2026-11-24)。Beta「カメラの景色で今いる場所」に使う写真の特徴(admin/panorama-embed.php) ?>
                     <p class="mt-3 mb-0 fs-7">
                       写真を足したら <a href="./panorama-embed.php">ストリートビューの特徴</a> で「まだの分を作る」を押してください
-                      (来場者の地図の「カメラの景色で今いる場所を探す」が使います)。
+                      (地図の「カメラの景色で今いる場所を探す」が使います)。
                     </p>
                   </div>
                 </div>

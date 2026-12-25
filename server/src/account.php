@@ -642,7 +642,7 @@ if ($signedIn) {
                 <?php
                 /*
                  * 教職員の権限の申請(docs/15)。**本人の申告だけでは付かない** —— 管理者が承認したときに付く。
-                 * 付くと、地図の教職員氏名と閲覧不可の地点が見えるので、何が起きるかを先に書く。
+                 * 付くと、一般には出さない地点が見えるので、何が起きるかを先に書く。
                  */
                 $staffStatus = $staffLatest['status'] ?? null;
                 ?>
@@ -663,7 +663,7 @@ if ($signedIn) {
                     <?php else: ?>
                         <p>
                             教職員の方は、ここから申請できます。<strong>管理者が確認して承認したときに</strong>使えるようになります
-                            (教職員の氏名と、一般には表示しない地点が見えるようになります)。
+                            (一般には表示しない地点が見えるようになります)。
                         </p>
                         <?php if ($staffStatus === 'rejected' || $staffStatus === 'revoked'): ?>
                             <p class="km-account-hint">以前の申請は承認されていません。心当たりが無い場合は管理者へお問い合わせください。</p>
@@ -715,7 +715,6 @@ if ($signedIn) {
                             $inputs = [
                                 'title' => ['名前', 'text'],
                                 'subtitle' => ['部屋番号など', 'text'],
-                                'occupantName' => ['教職員氏名', 'text'],
                                 'note' => ['メモ', 'textarea'],
                             ];
                             ?>
@@ -748,7 +747,7 @@ if ($signedIn) {
                                 <label class="km-account-check" for="<?= km_legal_e($consentId) ?>">
                                     <input type="checkbox" id="<?= km_legal_e($consentId) ?>" name="node_<?= km_legal_e(KM_STAFF_NODE_SHOW_NAMES) ?>" value="1"
                                            <?= $consentNow || $consentAsked ? 'checked' : '' ?>>
-                                    <span>教職員氏名(担当)とメモを、地図で教職員に表示する</span>
+                                    <span>メモを、地図で教職員に表示する</span>
                                 </label>
                                 <p class="km-account-hint">
                                     いま: <strong><?= $consentNow ? '表示しています' : ($consentAsked ? '申請中(管理者の承認待ち)' : '表示していません') ?></strong>。
@@ -761,7 +760,7 @@ if ($signedIn) {
                         </form>
                     <?php endforeach; ?>
                     <p class="km-account-hint">
-                        Web の地図では、教職員氏名とメモは、上の「表示する」を許可した地点だけ、本校の教職員にだけ表示します
+                        Web の地図では、メモは、上の「表示する」を許可した地点だけ、本校の教職員にだけ表示します
                         (<a href="/terms.php">利用規約</a>)。取り扱いは <a href="/privacy.php">プライバシーポリシー</a>をご覧ください。
                     </p>
                 </section>

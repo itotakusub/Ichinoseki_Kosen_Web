@@ -30,6 +30,7 @@ session_write_close();
 
 require_once __DIR__ . '/../lib/db.php';
 require_once __DIR__ . '/../lib/map-data.php';
+require_once __DIR__ . '/../lib/street-view-access.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -50,12 +51,12 @@ try {
     /*
      * ?panoramas=1(2026-11-24、段 20。Beta「ストリートビューの写真を出す」。Main/app.js の kmLoadBetaPanoramas)。
      * 地点ごとの写真の一覧だけを返す: {panoramas: {地点の id: [{sha256, heading}]}}。
-     * 公開の設定(「ストリートビューを来場者にも出す」)が OFF でも返すが、**この人に出している地点の分だけ**
+     * **管理者だけ**(2026-12-25、段 72。lib/street-view-access.php)。公開の設定が ON なら誰にでも。ほかの人には空で返す。**この人に出している地点の分だけ**
      * (教員室・研究室など出さない地点・錠の掛かった地図は入らない。km_map_data の絞り込みのあと)
      */
     if (($_GET['panoramas'] ?? '') === '1') {
         $panoramas = [];
-        $panoramaData = km_map_data(km_db(), null, false, false, true);
+        $panoramaData = km_map_data(km_db(), null, false, false, km_street_view_allowed());
         foreach ((array) ($panoramaData['nodes'] ?? []) as $node) {
             if (is_array($node) && isset($node['id'], $node['panoramas']) && is_array($node['panoramas'])) {
                 $panoramas[(string) $node['id']] = $node['panoramas'];
@@ -73,7 +74,7 @@ try {
     if (($_GET['embeddings'] ?? '') === '1') {
         require_once __DIR__ . '/../lib/panorama-embed.php';
         $pdo = km_db();
-        $data = km_map_data($pdo, null, false, false, true);
+        $data = km_map_data($pdo, null, false, false, km_street_view_allowed());
         $shaByNode = [];
         $nodesById = [];
         foreach ((array) ($data['nodes'] ?? []) as $node) {

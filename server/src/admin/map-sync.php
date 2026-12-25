@@ -262,7 +262,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <div class="card-body">
                 <p class="text-body-secondary fs-7" data-i18n="page.mapSync.exportLead">
-                  配信と同じ中身を、管理アプリの書き出しと同じ形(kosenmap-map)の JSON で落とします。管理アプリの取り込みと、この画面の「書き出したファイルを上げる」の両方で読めます。教員室の氏名も入ります。
+                  配信と同じ中身を、管理アプリの書き出しと同じ形(kosenmap-map)の JSON で落とします。管理アプリの取り込みと、この画面の「書き出したファイルを上げる」の両方で読めます。教職員の氏名は入りません。
                 </p>
                 <form method="get" action="./map-sync.php" data-km-map-export class="row g-2 align-items-end">
                   <input type="hidden" name="export" value="1">

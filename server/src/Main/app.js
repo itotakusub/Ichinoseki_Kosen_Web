@@ -909,8 +909,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     // betaRoadVia(通路の点を経由地に)は 2026-12-23 に足した(段 66。利用者「道ノードも経由地として設定できるように」)
     // betaLayers(航空写真・詳細図)と betaStreetTrial(ストリートビューの試し)は 2026-12-24 に足した(段 68。Main/map-layers.js)
     const KM_BETA_KEYS = ['betaArrows', 'betaRoadStart', 'betaRoadGoal', 'betaRoadVia', 'betaMemo', 'betaStreetView', 'betaCamera', 'betaHighContrast', 'betaMultiVia', 'betaFixedLabels', 'betaFacilityText', 'betaRouteSteps', 'betaLayers', 'betaStreetTrial'];
+    // ストリートビューは管理者だけ(2026-12-25、段 72)。前に ON にした端末でも、管理者でなければ効かせない(取りに行っても空か 403)
+    const KM_STREET_KEYS = ['betaStreetView', 'betaCamera', 'betaStreetTrial'];
+    const streetViewAllowed = !!document.querySelector('meta[name="km-street-view"][content="1"]');
     function kmBeta(key) {
-        return !window.isAdmin && tuning[key] === true;
+        return !window.isAdmin && tuning[key] === true && (streetViewAllowed || !KM_STREET_KEYS.includes(key));
     }
     window.kmBeta = kmBeta;
     let betaSnapshot = KM_BETA_KEYS.map((key) => kmBeta(key));
@@ -928,7 +931,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     syncAppUi();
 
     /*
-     * Beta「ストリートビューの写真を出す」(段 20)。公開の設定が OFF でも、ON にした人だけ写真の一覧を読み、地点に付ける。
+     * Beta「ストリートビューの写真を出す」(段 20)。公開の設定が OFF でも、ON にした管理者だけ写真の一覧を読み、地点に付ける(段 72)。
      * 読むのは /api/map-data.php?panoramas=1(この人に出している地点の分だけ)。OFF に戻したら、Beta で付けた分だけ外す
      * (公開の設定が ON で最初から付いていた分はそのまま)
      */

@@ -29,6 +29,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/app-map-convert.php';
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/occupant-policy.php';
 
 /** 取り込み待ちの置き場。**配信中のファイルとは別名にする**(取り違えない) */
 const KM_APP_MAP_IMPORT_FILE = 'app-map-import.json';
@@ -89,7 +90,8 @@ function km_app_map_import_store(string $tmpPath, int $size): ?string
     if ($path === null) {
         return '置き場所の設定を読めませんでした。';
     }
-    if (@file_put_contents($path, $raw) === false) {
+    // 氏名はサーバーに置かない(段 72。lib/occupant-policy.php)
+    if (@file_put_contents($path, km_occupant_strip_json($raw)) === false) {
         return '置き場所へ書き込めませんでした(' . $path . ')。';
     }
 
@@ -108,7 +110,7 @@ function km_app_map_import_load(): array
         return ['map' => null, 'error' => null];
     }
 
-    $map = km_app_map_decode_snapshot((string) file_get_contents($path));
+    $map = km_app_map_decode_snapshot(km_occupant_strip_json((string) file_get_contents($path)));
     if ($map === null) {
         return ['map' => null, 'error' => '取り込み待ちのファイルを読み取れません。'];
     }
@@ -495,6 +497,10 @@ function km_app_map_sync_apply(
             $values = [];
             foreach ($columns as $column) {
                 $value = $node[$column] ?? ($column === 'name' ? '' : null);
+                if ($column === 'occupant_name') {
+                    // 最後の止め。どの道から来た地図でも、氏名は書かない(段 72)
+                    $value = null;
+                }
                 if ($column === 'bssid' && is_string($value)) {
                     // 広げられなかったときも取り込みを止めない(入るだけの BSSID を残す)
                     $value = km_app_map_fit_bssids($value, $bssidWidth);

@@ -520,7 +520,6 @@
         document.getElementById('km-node-title').value = node.title ?? node.name ?? '';
         document.getElementById('km-node-subtitle').value = node.subtitle ?? '';
         document.getElementById('km-node-type').value = node.type ?? 'room';
-        document.getElementById('km-node-occupant').value = node.occupantName ?? '';
         fillDisplayFields(id, node);
         showPanoramaButton(id, node);
         rememberOpened(node);
@@ -711,7 +710,6 @@
     opened = {
       name: nameOf(node),
       nameFields: readNameFields(),
-      occupant: node.occupantName ?? '',
       display: displayOf(node),
       displayFields: readDisplayFields(),
     };
@@ -771,14 +769,9 @@
     } else {
       opened.name = nameOf(node);
       opened.nameFields = nameOf(node);
-      opened.occupant = node.occupantName ?? '';
       lines.push([t('page.mapEditor.nowName', '今の名前'), opened.name.title]);
       lines.push([t('page.mapEditor.nowSubtitle', '今の部屋番号など'), opened.name.subtitle]);
       lines.push([t('page.mapEditor.nowType', '今の種類'), opened.name.type]);
-      const occupantField = document.getElementById('km-node-occupant');
-      if (occupantField && !occupantField.readOnly) {
-        lines.push([t('page.mapEditor.nowOccupant', '今の教職員氏名'), opened.occupant]);
-      }
     }
     redraw();
     showNodeAlert(error.message, lines);
@@ -823,36 +816,11 @@
           id,
           ...name,
           base: opened.name,
-        /*
-         * **氏名はここでは送らない。**
-         *
-         * かつてここが氏名も一緒に送っており、画面が読み込んだ null を
-         * そのまま送り返して氏名を消していた(氏名を伏せた状態で地点名を
-         * 直しただけで失われた)。Website が正本へ戻ったいまも、
-         * 氏名は下の専用の呼び出しでだけ書く。
-         */
+        // 氏名は送らない(2026-12-25、段 72 からサーバーに置かない。lib/occupant-policy.php)
         });
         window.graphData.nodes[id] = Object.assign(body.node, keptDisplay);
         opened.name = nameOf(body.node);
         opened.nameFields = name;
-      }
-
-      /*
-       * 氏名は**別の操作**として送る。値が変わったときだけ。
-       * 伏せている(読めない)状態では触らない —— 読めない値を送り返さない。
-       */
-      const occupantField = document.getElementById('km-node-occupant');
-      if (occupantField && !occupantField.readOnly) {
-        if (occupantField.value !== opened.occupant) {
-          const updated = await send({
-            action: 'node.occupant',
-            id,
-            occupantName: occupantField.value,
-            base: { occupantName: opened.occupant },
-          });
-          window.graphData.nodes[id] = Object.assign(updated.node, keptDisplay);
-          opened.occupant = updated.node.occupantName ?? '';
-        }
       }
 
       // 地図での見せ方(段 7)。別の操作で送る。部屋の大きさと出入口は建物だけなので、種類を替えたときも送る

@@ -14,6 +14,7 @@ declare(strict_types=1);
  * - 2026-10-23 から Wi-Fi 学習を含む書き出し(format は同じ kosenmap-map)と、パスワード付きの包み(kosenmap-encrypted。
  *   アプリの BackupCrypto.kt)も預かる。包みはサーバーでは開けない(パスワードは端末の外へ出ない)。
  *   印(学習を含む・パスワード付き)は別の表 km_map_backup_meta に持つ(km_map_backups に ALTER は要らない)
+ * - 平文の書き出しからは**氏名だけ抜いて置く**(2026-12-25、段 72。lib/occupant-policy.php)。端末が比べるハッシュは置いた物のもの
  * - **サーバーは中身を読み解かない**(json_validate で形だけ確かめる。地点の数はアプリが数えて送る)
  * - 残すのは**置いた人ごとに**新しい方から KM_MAP_BACKUP_KEEP 件(2026-10-23 から。協力者が管理者の分を押し出さないように)。
  *   古いものはファイルごと消す(控えの世代と同じ扱い)
@@ -21,6 +22,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/uploads.php';
+require_once __DIR__ . '/occupant-policy.php';
 
 const KM_MAP_BACKUP_KEEP = 20;
 /** 1 件の上限。ノードだけの書き出しは数百 KB 〜数 MB(学習データを含まない)。nginx の client_max_body_size と揃える */
@@ -97,6 +99,7 @@ function km_map_backup_create(PDO $pdo, string $json, string $userSub, string $u
 {
     km_map_backup_ensure_table($pdo);
     km_map_backup_validate($json);
+    $json = km_occupant_strip_json($json);
     $note = trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $note) ?? '');
     if (mb_strlen($note) > KM_MAP_BACKUP_NOTE_MAX) {
         $note = mb_substr($note, 0, KM_MAP_BACKUP_NOTE_MAX);
