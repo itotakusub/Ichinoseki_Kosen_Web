@@ -165,11 +165,9 @@ function Test-KmBackup {
         $rows = if ($m.Success) { ([regex]::Matches($m.Groups[1].Value, '\)\s*,\s*\(')).Count + 1 } else { 0 }
         $lines += ("    {0,-24} {1,6} 行" -f $t, $rows)
     }
-    # 教職員氏名は**失うと戻せない**種類のデータなので、入っていることを明示的に見る
-    $nodes = [regex]::Match($sqlText, "INSERT INTO ``km_map_nodes`` VALUES(.*?);[\r\n]", 'Singleline').Groups[1].Value
-    $withName = ([regex]::Matches($nodes, "'[^']*[一-鿿][^']*','[^']*[一-鿿]")).Count
-    $lines += ("    {0,-24} {1,6} 件" -f '(うち教職員氏名あり)', $withName)
-
+    # 教職員の氏名は 2026-12-25 からサーバーに置かない(段 72)。**0 件がふつう。** 残っていれば知らせる
+    $withName = Get-KmDumpOccupantCount $sqlText
+    $lines += ("    {0,-24} {1,6} 件{2}" -f '(教職員の氏名)', $withName, $(if ($withName -eq 0) { '(サーバーに置かない決まり。0 が正しい)' } else { ' ★ 残っています。occupant-erase.php で消す' }))
     <#
       **空を通さない。** ここまでの検査は「形」しか見ていない ——
       地図が1件も入っていないダンプでも、テーブル定義があれば全部通る。
@@ -339,4 +337,28 @@ function Invoke-KmBackupRotate {
     }
 
     Remove-KmOpenedLeftovers -BackupRoot $BackupRoot
+}
+
+<#
+  MariaDB のダンプから、教職員の氏名が入っている地点の数を数える(氏名そのものは返さない)。
+
+  以前は「日本語の値が 2 つ並ぶ所」を数えていて、名前(name)と題(title)の並びに当たり、
+  氏名を全部消したあとも 446 件と出ていた(2026-12-25)。**列の場所を CREATE TABLE から求めて、その欄だけを見る。**
+#>
+function Get-KmDumpOccupantCount([string]$SqlText) {
+    $create = [regex]::Match($SqlText, 'CREATE TABLE `km_map_nodes` \((.*?)\n\)', 'Singleline').Groups[1].Value
+    $columns = @([regex]::Matches($create, '(?m)^\s*`([^`]+)`') | ForEach-Object { $_.Groups[1].Value })
+    $at = [array]::IndexOf($columns, 'occupant_name')
+    if ($at -lt 0) { return 0 }
+    $value = "(?:'(?:[^'\\]|\\.|'')*'|[^',()]+)"
+    $row = [regex]::new("\((?:$value,){$at}('(?:[^'\\]|\\.|'')*'|[^',()]+)(?:,$value)*\)", 'Singleline')
+    $count = 0
+    foreach ($insert in [regex]::Matches($SqlText, "(?m)^INSERT INTO ``km_map_nodes``[^\n]*? VALUES\s*((?:[^';]|'(?:[^'\\]|\\.|'')*')*);")) {
+        foreach ($match in $row.Matches($insert.Groups[1].Value)) {
+            $name = $match.Groups[1].Value
+            if ($name -ne 'NULL' -and $name.Trim("'").Trim() -ne '') { $count++ }
+        }
+    }
+
+    return $count
 }
