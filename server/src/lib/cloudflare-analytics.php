@@ -338,7 +338,9 @@ function km_cf_waf_normalize(mixed $e, int $now): ?array
         'asnName' => km_visitor_geo_text($e['clientASNDescription'] ?? '', 200),
         'host' => km_visitor_geo_text($e['clientRequestHTTPHost'] ?? '', 255),
         'method' => $method,
-        'path' => km_visitor_geo_text($e['clientRequestPath'] ?? '', 1024),
+        // 限定リンク(share・walk・html の共有)は、道の中に合言葉が入る。長さを切る前に伏せる(2026-12-27。
+        // リンクを SNS に貼ると、海外の下見が国のルールで止まり、その記録から合言葉が画面・CSV・控えへ出ていた)
+        'path' => km_visitor_geo_text(preg_replace('#/[0-9a-f]{24,}(?=/|$)#D', '/*', (string) ($e['clientRequestPath'] ?? '')), 1024),
         'ua' => km_visitor_geo_text($e['userAgent'] ?? '', 512),
         'imported' => $now,
     ];

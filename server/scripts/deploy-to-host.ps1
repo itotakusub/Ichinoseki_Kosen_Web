@@ -532,6 +532,9 @@ $mustContain = @(
     # 攻撃文の入った要求の記録(2026-12-05)。include の名前に * が無いので、無いと nginx が起動しない
     './nginx/km/attack-map.conf'
     './nginx/km/attack-log.conf'
+    # 学校の中を歩く 3D の見出し(段 76)。include の名前に * が無いので、無いと nginx が起動しない。もう 1 つは、使えないリンクの日本語の 1 枚
+    './nginx/km/walk-headers.conf'
+    './nginx/km/walk-gone.html'
     # 人狼ゲームを開くまでの錠(段 16-4)は段 16-10(2026-11-16)で外した(ファイルは Old/jinro-2026-11-16/・ホストの写しは host-setup.sh の RETIRED)
     # 更新の確認と通知。**この2つは対**で、片方だけだと cron が空振りする
     './scripts/check-updates.sh'

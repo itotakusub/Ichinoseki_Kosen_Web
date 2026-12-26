@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  * **walk.<本体> の nginx だけがここへ渡す**(本体の名前で直に開いても 404)。トークンは nginx が URL から取り出して見出しで渡す:
  *
- *   X-KM-Walk: check   ファイルを返してよいか(nginx の auth_request)。204 = よい・403 = だめ
+ *   X-KM-Walk: check   ファイルを返してよいか(nginx の auth_request)。204 = よい・403 = だめ・503 = 調べられない(通さない)
  *   X-KM-Walk: open    https://walk.<本体>/<トークン>/ を開いた。いま載っている版の index.html へ移す
  *
  * 版ごとに別の道にするのは、開いている人が前の版のファイルを読み続けられるように(新しい版に差し替えても壊れない)。
@@ -41,8 +41,9 @@ try {
 }
 
 if ($mode === 'check') {
-    // auth_request は 2xx・401・403 だけを答えとして読む。調べられなかったときも通さない
-    http_response_code($allowed ? 204 : 403);
+    // auth_request は 2xx・401・403 だけを答えとして読み、ほかは 500 にする(= 通さない)。
+    // **調べられなかったときは 503。** 403 だと nginx が「使えないリンク」として 10 秒覚え、直前の「使える」も使えなくなる(2026-12-27)
+    http_response_code($allowed ? 204 : ($status === 503 ? 503 : 403));
     exit;
 }
 

@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website
 
-台本 `scripts/file-map.ps1` が作る(2026-12-26 23:32)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-27 00:21)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 800(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 801(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -331,6 +331,7 @@
 - `proxy-relay.conf` — Web 中継(段 17、2026-11-19。acsess.<ドメイン>)へ渡す共通の設定。
 - `proxy-web.conf` — 9443(Web アプリ)へ渡すときの共通設定。
 - `taskmgr-allow.local.conf.example` — タスクマネージャー(/admin/taskmgr.php とそのデータの口)に入れる送り元(2026-10-05)。
+- `walk-gone.html` — 学校の中を歩く \| 高専マップ案内
 - `walk-headers.conf` — 学校の中を歩く 3D(walk.<ドメイン>。段 76、2026-12-26)のファイル全部に付ける見出し。
 
 ## scripts/

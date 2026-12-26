@@ -330,6 +330,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <p class="fs-7 text-body-secondary">
                     リンクを知っている人は、ログインもアクセスコードも無しで、1〜5 階をブラウザで歩けます。貼ってある写真はありません。
                     リンクは 1 本だけで、作り直すと前のリンクは使えなくなります。パソコンの Chrome か Edge 向けです。
+                    日本の中からだけ開けます(海外や、海外を経由する VPN からは開けません)。
                   </p>
                   <?php if ($walkRelease === null): ?>
                     <p class="mb-3">まだ 3D のデータを置いていません。PC で scripts/walk-push.ps1 を動かすと、ここに版が出ます。</p>

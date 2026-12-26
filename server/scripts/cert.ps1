@@ -88,5 +88,10 @@ if (-not $Yes -and -not $DryRun) {
 }
 $done = Invoke-HostCert ("add $($names -join ' ')" + $(if ($DryRun) { ' --dry-run' } else { '' }))
 $done.Lines | ForEach-Object { Write-Host "  $_" }
-if ($done.Code -ne 0) { Write-Host '足せませんでした。証明書は前のままです。' -ForegroundColor Yellow; exit 1 }
+if ($done.Code -ne 0) {
+    # 発行のあとの確かめ(nginx の設定・新しい証明書が出ているか)で止まることもある。そのときは証明書はもう新しい
+    if ($done.Lines -match '^\s*取れました:') { Write-Host '証明書は新しくなりましたが、そのあとの確かめで止まりました。上の ★ の行を見てください。' -ForegroundColor Yellow }
+    else { Write-Host '足せませんでした。証明書は前のままです。' -ForegroundColor Yellow }
+    exit 1
+}
 Write-Host $(if ($DryRun) { '試しは通りました。本物は変えていません。' } else { '終わりました。' }) -ForegroundColor Green

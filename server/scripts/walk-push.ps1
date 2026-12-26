@@ -62,7 +62,7 @@ if ($RemotePath -notmatch '^/[A-Za-z0-9._/-]+$') { throw "RemotePath の形が�
 if (-not (Test-Path -LiteralPath (Join-Path $Source 'index.html') -PathType Leaf)) { throw "index.html がありません: $Source" }
 $root = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
 $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force)
-$bytes = ($files | Measure-Object Length -Sum).Sum
+$bytes = [int64]($files | Measure-Object Length -Sum).Sum
 $problems = [System.Collections.Generic.List[string]]::new()
 $lines = foreach ($file in $files) {
     $rel = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
@@ -93,30 +93,43 @@ if ($CheckOnly) { exit 0 }
 . (Join-Path $PSScriptRoot 'km-ssh.ps1')
 Initialize-KmSsh -HostName $HostName -User $User -KeyPath $KeyPath -Port $Port -Interactive:$Interactive
 Assert-KmSshReady
-$release = Get-Date -Format 'yyyyMMdd-HHmm'
+$when = Get-Date
+$release = $when.ToString('yyyyMMdd-HHmm')
 <# ホストで動かし、決めた印が出たかで合否を見る #>
 function Invoke-Step([string]$Title, [string]$Script, [int]$TimeoutSec = 600) {
     $out = @(Invoke-KmSshStdin -AllowFailure -TimeoutSec $TimeoutSec -Script "set -eu`ncd '$RemotePath/walk'`n$Script`necho '=KM_OK='")
     if ($out -notcontains '=KM_OK=') { $out | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" }; throw "$Title に失敗しました。載っている版は前のままです。" }
     @($out | Where-Object { $_ -ne '=KM_OK=' })
 }
-try { $free = [int64](Invoke-Step '置き場の確かめ' "test -w .`ndf -Pk . | awk 'NR==2 {print `$4}'")[-1] * 1024 }
-catch { throw "$($_.Exception.Message)`n  walk/ が無いか書けません。先に配備してください(deploy-to-host.ps1 -Backup -Yes -Action up)。" }
-if ($free -lt $bytes * 3) { throw "ホストの空きが足りません(空き $([math]::Round($free / 1GB, 1)) GB)。" }
+# **@() で受けてから選ぶ。** 関数の戻りが 1 行だけだと配列ではなく文字列になり、[-1] が「最後の 1 文字」になる
+# (2026-12-26、本番で「空き 0 GB」と出て止まった。実際は 64 GB)
+try {
+    $seen = @(Invoke-Step '置き場の確かめ' "test -w .`ndf -Pk . | awk 'NR==2 {print `$4}'`nls -1")
+    $rows = @($seen | Where-Object { $_ -match '^\d+$' })
+    if ($rows.Count -ne 1) { throw "空きを読み取れませんでした($($rows.Count) 行)。" }
+    $free = [int64]$rows[0] * 1024
+    # 版の名前は「年月日-時分」。同じ分に 2 回動かすと重なり、全部送ったあとで止まるので、先に次の分へずらす
+    while ($seen -contains $release) { $when = $when.AddMinutes(1); $release = $when.ToString('yyyyMMdd-HHmm') }
+} catch { throw "$($_.Exception.Message)`n  walk/ が無いか書けません。先に配備してください(deploy-to-host.ps1 -Backup -Yes -Action up)。" }
+if ($free -lt $bytes * 3) { throw "ホストの空きが足りません(空き $([math]::Round($free / 1GB, 1)) GB・要るのは $([math]::Round($bytes * 3 / 1GB, 1)) GB)。" }
 if (-not $Yes -and (Read-Host "版 $release として本番に置いて切り替えます。よいですか? [y/N]") -notmatch '^[yY]') { Write-Host 'やめました。何も変えていません。'; exit 0 }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) "km-walk-$PID"
 New-Item -ItemType Directory -Force $work | Out-Null
 try {
     [IO.File]::WriteAllText("$work\sums", (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
-    & tar.exe -cf "$work\walk.tar" -C $root .
+    # Windows に付いてくる tar を名指しする(Git などの tar が先に見つかると、C:\… を「C という名前のホスト」と読む)
+    & "$env:SystemRoot\System32\tar.exe" -cf "$work\walk.tar" -C $root .
     if ($LASTEXITCODE) { throw 'まとめられませんでした(tar)。' }
     Write-Host "送っています($([math]::Round((Get-Item "$work\walk.tar").Length / 1MB)) MB)…"
-    $null = Invoke-Step '前の残りの片付け' "rm -rf ./incoming`nmkdir ./incoming ./incoming/files"
+    $null = Invoke-Step '前の残りの片付け' "if [ -d ./incoming ]; then chmod -R u+rwX ./incoming; fi`nrm -rf ./incoming`nmkdir ./incoming ./incoming/files"
     Copy-KmTo -Path "$work\walk.tar" -Destination "$RemotePath/walk/incoming/walk.tar"
     Copy-KmTo -Path "$work\sums" -Destination "$RemotePath/walk/incoming/sums"
+    # PC のフォルダに「読み取り専用」が付いていると、tar の中のフォルダが書けない印になり、展開の途中で落ちる。
+    # 印を当てるのを最後に回し、すぐ書けるように戻す(deploy-to-host.ps1 で 2026-09-13 に踏んだのと同じ)
     $null = Invoke-Step '展開と突き合わせ' @"
-tar -xf incoming/walk.tar -C incoming/files --no-same-owner --no-same-permissions
+tar --delay-directory-restore -xf incoming/walk.tar -C incoming/files --no-same-owner --no-same-permissions
+chmod -R u+rwX incoming/files
 rm -f incoming/walk.tar
 ( cd incoming/files && sha256sum -c --quiet ../sums )
 test "`$(find incoming/files -type f | wc -l)" -eq $($files.Count)
@@ -128,16 +141,29 @@ find incoming/files -type f -exec chmod 644 {} +
 "@
     # ---------------------------------------------------------------- 3. 切り替える
     $json = [ordered]@{ release = $release; bytes = $bytes; files = $files.Count } | ConvertTo-Json -Compress
-    $left = Invoke-Step '切り替え' @"
+    try {
+        $null = Invoke-Step '切り替え' @"
 test ! -e '$release'
+test -s incoming/files/index.html
+test "`$(find incoming/files -type f | wc -l)" -eq $($files.Count)
 mv incoming/files '$release'
 printf '%s' '$json' > current.json.new
 chmod 644 current.json.new
 mv current.json.new current.json
-rm -rf ./incoming
-ls -1 | grep -E '^[0-9]{8}-[0-9]{4}`$' | sort -r | tail -n +$($Keep + 1) | while IFS= read -r old; do rm -rf "./`$old"; echo "消した版: `$old"; done
 "@
-    $left | ForEach-Object { Write-Host "  $_" }
+    } catch {
+        # 差し替えたあとで回線が切れると、載っているのに「前のまま」と言ってしまう。いま載っている版を読み直して決める
+        $now = @(Invoke-KmSshStdin -AllowFailure -TimeoutSec 60 -Script "cat '$RemotePath/walk/current.json'")
+        if (-not ($now -match [regex]::Escape("`"release`":`"$release`""))) { throw }
+        Write-Host '  返事は途中で切れましたが、新しい版は載っています。' -ForegroundColor Yellow
+    }
+    # ここから先は片付けだけ。失敗しても、新しい版は載っている。**いま載せた版は、名前の順に関わらず消さない**
+    try {
+        Invoke-Step '古い版の片付け' @"
+rm -rf ./incoming
+ls -1 | grep -E '^[0-9]{8}-[0-9]{4}`$' | grep -vx '$release' | sort -r | tail -n +$Keep | while IFS= read -r old; do rm -rf "./`$old"; echo "消した版: `$old"; done
+"@ | ForEach-Object { Write-Host "  $_" }
+    } catch { Write-Host '  新しい版は載っています。古い版だけ片付けられませんでした(次に動かしたときに片付きます)。' -ForegroundColor Yellow }
 } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Host "版 $release に切り替えました。" -ForegroundColor Green
 Write-Host '  リンクは管理画面「ストリートビューの点」→「学校の中を歩く 3D のリンク」で作れます。'

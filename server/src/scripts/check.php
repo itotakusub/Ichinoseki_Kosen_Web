@@ -185,7 +185,7 @@ function km_check_walk(): void
     km_check_heading('段 76: 学校の中を歩く 3D の返し方と、証明書に名前を足す手順');
     $top = static fn (string $path): string => str_replace("\r", '', (string) km_check_repo_file($path));
     $nginx = $top('nginx/default.conf.template');
-    $from = (int) strpos($nginx, 'server_name ${KM_WALK_DOMAIN};');
+    $from = (int) strrpos($nginx, 'server_name ${KM_WALK_DOMAIN};'); // 前に 80 番の server(https へ移すだけ)がある
     $server = substr($nginx, $from, (int) strpos($nginx, "\n}\n", $from) - $from);
     $headers = $top('nginx/km/walk-headers.conf');
     check_bool('walk: ファイルは 1 つずつリンクの確かめを通す・GET だけ・確かめの入口は外から呼べない', str_contains($server, 'auth_request /_walk/check;')
@@ -196,10 +196,33 @@ function km_check_walk(): void
     check_bool('walk: 見出しは 2 か所とも同じ物を読む(COOP・COEP・途中で圧縮させない・Cloudflare に残させない・枠に入れさせない)', substr_count($server, 'include /etc/nginx/km/walk-headers.conf;') === 2
         && str_contains($headers, 'Cross-Origin-Opener-Policy same-origin') && str_contains($headers, 'Cross-Origin-Embedder-Policy require-corp')
         && str_contains($headers, '"private, no-cache, no-transform"') && str_contains($headers, "frame-ancestors 'none'"));
+    check_bool('walk: 圧縮した写しも元のファイルも、無い・使えないときは日本語の 1 枚(番号は 403・404 のまま。200 にしない)', substr_count($server, 'error_page 403 404 /__km_walk_gone;') === 2
+        && !str_contains($server, '=200') && preg_match('#error_page[^;]*=\s#', $server) === 0 && str_contains($top('nginx/km/walk-gone.html'), '<a href="../">'));
+    check_bool('walk: http:// も自分の https へ移す・記録で伏せる・証明書の更新の道を塞がない', preg_match('#listen 80;\n    listen \[::\]:80;\n    server_name \$\{KM_WALK_DOMAIN\};(.*?)\n\}\n#s', $nginx, $plain) === 1
+        && str_contains($plain[1], 'access.log km_walk;') && str_contains($plain[1], '/.well-known/acme-challenge/') && str_contains($plain[1], 'return 308 https://${KM_WALK_DOMAIN}$request_uri;'));
+    check_bool('walk: 確かめる先が一瞬止まっても続ける・調べられないときは 503(403 として覚えない)・同時接続は地図と別に数える', str_contains($server, 'proxy_cache_use_stale error timeout updating http_500')
+        && str_contains($top('src/walk.php'), '$status === 503 ? 503 : 403') && str_contains($server, 'limit_conn km_walk_conn 200;') && str_contains($nginx, 'zone=km_walk_conn:1m;'));
+    require_once __DIR__ . '/../lib/cloudflare-analytics.php';
+    $blocked = static fn (string $path): string => (string) (km_cf_waf_normalize(['rayName' => 'abc12345abc12345', 'datetime' => gmdate('Y-m-d\TH:i:s\Z'), 'action' => 'block', 'source' => 'firewallCustom',
+        'clientIP' => '192.0.2.1', 'clientCountryName' => 'CH', 'clientRequestHTTPHost' => 'walk.example', 'clientRequestHTTPMethodName' => 'GET', 'clientRequestPath' => $path], time())['path'] ?? '(読めない)');
+    check('Cloudflare の遮断の記録: 限定リンクの合言葉を伏せる・ふつうの道はそのまま', ['/*/', '/*/20261226-2325/index.html', '/md/*', '/api/app-map.php', '/deadbeef/x'],
+        array_map($blocked, ['/' . str_repeat('ab', 24) . '/', '/' . str_repeat('ab', 24) . '/20261226-2325/index.html', '/md/' . str_repeat('0f', 16), '/api/app-map.php', '/deadbeef/x']));
     check_bool('walk: リンクの中身を記録に残さない', str_contains($server, 'access_log /var/log/nginx/access.log km_walk;') && str_contains($nginx, "log_format km_walk '\$remote_addr - - [\$time_local] \"\$request_method \$km_walk_uri"));
     $push = $top('scripts/walk-push.ps1');
     check_bool('walk-push.ps1 は、写真の入った版・配る用でない版・元の無い写しを送らない', str_contains($push, '$build.photos -ne $false') && str_contains($push, "\$build.configuration -ne 'Shipping'")
         && str_contains($push, '元のファイルの無い写しです') && str_contains($push, 'sha256sum -c --quiet'));
+    // 関数の戻りが 1 行だけだと配列でなく文字列になり、(Invoke-… )[-1] は「最後の 1 文字」になる。@( ) で受けてから選ぶこと。
+    // 2026-12-26 に walk-push.ps1 がこれで「空き 0 GB」と出し、本番で止まった
+    $loose = [];
+    foreach (glob((km_check_repo_root() ?? '') . '/scripts/*.ps1') ?: [] as $script) {
+        $code = (string) preg_replace('/<#.*?#>|^\s*#[^\n]*/ms', '', (string) file_get_contents($script));
+        if (preg_match('/(?<!@)\((?:Invoke-|& |ssh|git |docker )[^\n]*\)\[-?\d+\]/', $code) === 1) {
+            $loose[] = basename($script);
+        }
+    }
+    check('台本: 命令の結果から直に [-1]・[0] を取らない(1 行だと最後の 1 文字になる)', [], $loose);
+    check_bool('walk-push.ps1 は、送る前に空きと版の名前の重なりを見る', str_contains($push, '$free = [int64]$rows[0] * 1024') && strpos($push, 'while ($seen -contains $release)') < strpos($push, 'Copy-KmTo'));
+    check_bool('配備: walk の見出しと日本語の 1 枚は、必ず送る一覧にある(見出しが無いと nginx が起動しない)', str_contains($top('scripts/deploy-to-host.ps1'), "'./nginx/km/walk-headers.conf'") && str_contains($top('scripts/deploy-to-host.ps1'), "'./nginx/km/walk-gone.html'"));
     check_bool('配備は walk の中身を持って行かない(置くのは説明だけ)', str_contains($top('scripts/deploy-to-host.ps1'), "'./walk/README.md'") && preg_match("#'\./walk/?'#", $top('scripts/deploy-to-host.ps1')) === 0);
     /*
      * compose.vps.yaml の置き場の一覧は !override(丸ごと書き直し)なので、compose.yaml だけに足すと本番に届かない。
@@ -15073,8 +15096,11 @@ function km_check_layout(): void
         // 2026-11-16 から人狼ゲーム(jinro.<ドメイン>。段 16-4)の server も読み込む
         $jinroInclude = preg_match('/^server \{\n    listen 443 ssl;\n    listen \[::\]:443 ssl;\n    http2 on;\n    server_name \$\{KM_JINRO_DOMAIN\};.*?\n\}\n/ms', $shieldCode, $maintJinro) === 1
             && str_contains($maintJinro[0], "    include /etc/nginx/km/maintenance.conf;\n");
+        // 2026-12-27 から学校の中を歩く 3D(walk.<ドメイン>。段 76)の server も読み込む(効くのは入口だけ)
+        $walkInclude = preg_match('/^server \{\n    listen 443 ssl;\n    listen \[::\]:443 ssl;\n    http2 on;\n    server_name \$\{KM_WALK_DOMAIN\};.*?\n\}\n/ms', $shieldCode, $maintWalk) === 1
+            && str_contains($maintWalk[0], "    include /etc/nginx/km/maintenance.conf;\n");
         // Web 中継(acsess.<ドメイン>。段 17)は読み込まない(許可を確かめられないときは画面を出さず 444。2026-11-19 の利用者の指示)
-        check_bool('443 の Web アプリと Logto の入口(auth)と HTML 展開(html)と人狼(jinro)が読み込む', $mainInclude && $authInclude && $htmlInclude && $jinroInclude && substr_count($shieldCode, 'include /etc/nginx/km/maintenance.conf;') === 4);
+        check_bool('443 の Web アプリと Logto の入口(auth)と HTML 展開(html)と人狼(jinro)と 3D(walk)が読み込む', $mainInclude && $authInclude && $htmlInclude && $jinroInclude && $walkInclude && substr_count($shieldCode, 'include /etc/nginx/km/maintenance.conf;') === 5);
         check_bool('管理用のホストでも公開側へ飛ばさない($km_leave_admin_host の例外)', str_contains($shieldCode, '|__km_maintenance$)"  0;'));
         check_bool('画面は外のものを読まず、JS を持たない', $maintHtml !== '' && !preg_match('/<script|https?:\/\/|<link|<img|@import/i', $maintHtml)
             && str_contains($maintHtml, 'メンテナンス中'));
