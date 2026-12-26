@@ -49,7 +49,16 @@ check('1 地点だけ見せるページの写真は、トークンの形が合�
     [pano.photoSrc({ oneToken: '0a'.repeat(24) }), pano.photoSrc({ oneToken: '../x' })]);
 check('形の違う名前の写真は取らない', [null, null, null], [pano.photoSrc({ still: '../2-04' }), pano.photoSrc({ still: '2-4' }), pano.photoSrc(null)]);
 const links = pano.walkLinks(points[0], points);
-check('矢印は見通せる点へだけ(2-05 は近くても壁の向こう)・模式図の長さは出さない', [['trial-2-d01', 90, null]], links.map((l) => [l.point.id, l.bearing, l.meters]));
+const cross = [{ id: 'c', floor: '1', x: 0, y: 0, to: ['n', 'm', 'e'], way: { m: 20 } }, { id: 'n', floor: '1', x: 0, y: 10 }, { id: 'm', floor: '1', x: 8, y: 30 }, { id: 'e', floor: '1', x: 2, y: 9 }]
+    .map((p) => Object.assign({ panoramas: [{ still: '1-01' }] }, p));
+check('way のある行き先へは、近い方角に別の点があっても必ず矢印を出す・ほとんど重なる物だけ除く', [['m', 20], ['n', 0]], pano.walkLinks(cross[0], cross).map((l) => [l.point.id, l.bearing]));check('矢印は見通せる点へだけ(2-05 は近くても壁の向こう)・模式図の長さは出さない', [['trial-2-d01', 90, null]], links.map((l) => [l.point.id, l.bearing, l.meters]));
+const corner = core.points({ ver: 'v1', points: [
+    { id: '1-04', floor: '1', x: 100, y: 200, heading: 0, still: '1-04', to: ['1-06', '1-05'], way: { '1-06': 90.5, '1-05': 'x' } },
+    { id: '1-06', floor: '1', x: 130, y: 170, heading: 0, still: '1-06', to: ['1-04'] },
+    { id: '1-05', floor: '1', x: 60, y: 200, heading: 0, still: '1-05', to: ['1-04'] },
+] }, false);
+check('角の先の点へは廊下の方角(way)で出す・数でない way とほかの点の way は使わない', [[['trial-1-06', 90.5], ['trial-1-05', 270]], [['trial-1-04', 315]]],
+    [corner[0], corner[1]].map((here) => pano.walkLinks(here, corner).filter((l) => here !== corner[1] || l.point.id === 'trial-1-04').map((l) => [l.point.id, l.bearing])));
 const line = [{ id: 'd', x: 0, y: 0, dummy: true }, { id: 'a', x: 10, y: 0 }, { id: 'b', x: 40, y: 0 }, { id: 'c', x: 100, y: 0 }];
 check('間引き: 写真のある点が先・重なるダミーは出さない', ['a', 'b', 'c'], core.thin(line, 1, 30, []).map((p) => p.id));
 check('間引き: 寄れば全部・先に出ている点とも重ねない', [4, ['c']], [core.thin(line, 10, 30, []).length, core.thin(line, 1, 50, [{ x: 20, y: 0 }]).map((p) => p.id)]);
@@ -69,7 +78,22 @@ if (!fs.existsSync(path.join(dir, 'layers.json'))) {
     const ids = new Set(street.points.map((p) => p.id));
     check('見通せる点は同じ階・互いに・一覧の中', [], street.points.filter((p) => p.to.some((id) => !ids.has(id) || id[0] !== p.floor
         || !street.points.find((q) => q.id === id).to.includes(p.id))).map((p) => p.id));
-    const used = new Set(street.points.map((p) => p.still));
+    check('角の方角(way)は 0〜360 の数で、進める先の分だけ', [], street.points.filter((p) => Object.entries(p.way || {}).some(([id, turn]) => !p.to.includes(id)
+        || !Number.isFinite(turn) || turn < 0 || turn >= 360)).map((p) => p.id));
+    const shown = core.points(street, false);
+    const links = new Map(shown.map((p) => [p.id, pano.walkLinks(p, shown).map((l) => l.point.id)]));
+    check('写真のある点からは、どこかへ矢印で進める', [], shown.filter((p) => !p.dummy && links.get(p.id).length === 0).map((p) => p.id));
+    // 角の先へ必ず出す矢印(way)が、見通せる隣への矢印を隠していないか
+    const plain = shown.map((p) => Object.assign({}, p, { way: {} }));
+    check('角の先への矢印が、まっすぐ進む矢印を隠さない', [], plain.flatMap((p) => pano.walkLinks(p, plain).map((l) => l.point.id).filter((id) => !links.get(p.id).includes(id)).map((id) => p.id + ' → ' + id)));
+    const reach = (from) => {
+        const seen = new Set([from]);
+        const todo = [from];
+        while (todo.length > 0) links.get(todo.pop()).forEach((id) => { if (!seen.has(id)) { seen.add(id); todo.push(id); } });
+        return seen;
+    };
+    const seenFrom = new Map(shown.map((p) => [p.id, reach(p.id)]));
+    check('矢印で行ける所からは、必ず戻れる(行ったきりにならない)', [], shown.filter((p) => [...seenFrom.get(p.id)].some((id) => !seenFrom.get(id).has(p.id))).map((p) => p.id));    const used = new Set(street.points.map((p) => p.still));
     check('使っていない写真を置いていない', [], fs.readdirSync(dir).filter((name) => name.endsWith('.pano.webp') && !used.has(name.replace('.pano.webp', ''))));
     check('詳細図に台本や外への参照が無い', [], fs.readdirSync(dir).filter((name) => name.endsWith('.svg')
         && /<script|on\w+=|href|<image|<foreignObject/i.test(fs.readFileSync(path.join(dir, name), 'utf8'))));

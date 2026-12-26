@@ -176,6 +176,25 @@ check(
     ['start', 'stair1', 'stair3', 'goal'],
     verticalMap('stairs').findShortestPath('start', 'goal')
 );
+// またぐ階の数だけ重くなる(2026-12-26。わざと壊す試験で「何階またいでも 1 階分」に気づかなかった)
+function climb(from, to) {
+    const d = new Dijkstra(
+        { a: { floor: from, type: 'room' }, s: { floor: from, type: 'stairs', transferGroupId: 'A階段' }, t: { floor: to, type: 'stairs', transferGroupId: 'A階段' }, b: { floor: to, type: 'room' } },
+        [{ source: 'a', target: 's', distance: 10 }, { source: 't', target: 'b', distance: 10 }]
+    );
+    return d.findShortestPath('a', 'b') && d.lastPathCost;
+}
+check('階段の重みは、またぐ階の数だけ(1・2・4 階ぶん。下りも同じ)', [220, 420, 820, 420], [climb('1', '2'), climb('1', '3'), climb('1', '5'), climb('3', '1')]);
+check('階の番号が分からない建物の階どうしは 1 階ぶん', 220, climb('bldg_library_1f', 'bldg_library_2f'));
+// 階段で 3 階ぶん上るより、外の坂を回る方が短い地図(1 階ぶんの重みしか無いと、階段を選んでしまう)
+const tallStairs = new Dijkstra(
+    {
+        a: { floor: '1', type: 'room' }, far1: { floor: '1', type: 'stairs', transferGroupId: '直通' }, far4: { floor: '4', type: 'stairs', transferGroupId: '直通' }, b: { floor: '4', type: 'room' },
+        e1: { floor: '1', type: 'entrance', transferGroupId: '坂' }, eo: { floor: 'outside', type: 'entrance', transferGroupId: '坂' }, go: { floor: 'outside', type: 'road' },
+    },
+    [{ source: 'a', target: 'far1', distance: 10 }, { source: 'far4', target: 'b', distance: 10 }, { source: 'a', target: 'e1', distance: 10 }, { source: 'eo', target: 'go', distance: 100 }, { source: 'go', target: 'b', distance: 100 }]
+);
+check('3 階ぶんの階段(620)より、外の坂(10 + 150 + 130 + 100)が短ければそちらを通る', ['a', 'e1', 'eo', 'go', 'b'], tallStairs.findShortestPath('a', 'b'));
 // **片方しか無い建物**。好みの方が無くても案内が消えないこと
 const stairsOnly = new Dijkstra(
     {

@@ -381,12 +381,27 @@ function logto_principal(bool $required): ?array
     }
 }
 
+/**
+ * 足りない権限(純粋関数。2026-12-26、わざと壊す試験で「権限を見ない」に試験が気づかなかったので分けた)。
+ *
+ * @param array<int, mixed> $granted
+ * @param array<int, string> $required
+ * @return array<int, string>
+ */
+function logto_missing_permissions(array $granted, array $required): array
+{
+    $missing = [];
+    foreach ($required as $permission) {
+        if (!in_array($permission, $granted, true)) {
+            $missing[] = $permission;
+        }
+    }
+    return $missing;
+}
+
 function logto_assert_permissions(array $principal, array $requiredPermissions): void
 {
-    $granted = $principal['permissions'] ?? [];
-    foreach ($requiredPermissions as $permission) {
-        if (!in_array($permission, $granted, true)) {
-            respond(['success' => false, 'message' => 'この操作に必要なLogto権限がありません。'], 403);
-        }
+    if (logto_missing_permissions($principal['permissions'] ?? [], $requiredPermissions) !== []) {
+        respond(['success' => false, 'message' => 'この操作に必要なLogto権限がありません。'], 403);
     }
 }

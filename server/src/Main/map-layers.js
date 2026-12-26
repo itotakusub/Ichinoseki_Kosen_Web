@@ -55,6 +55,7 @@
                     x: point.x,
                     y: point.y,
                     to: (Array.isArray(point.to) ? point.to : []).map((id) => 'trial-' + id),
+                    way: Object.fromEntries(Object.entries(point.way || {}).map(([id, turn]) => ['trial-' + id, turn])),
                     dummy: point.dummy === true,
                     label: point.dummy === true ? place + (english ? ' (no photo yet)' : '(まだ写真がありません)') : place,
                     panoramas: [{ still: point.still, ver: ver, heading: point.heading }],

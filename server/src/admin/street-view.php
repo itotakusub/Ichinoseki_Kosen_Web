@@ -277,8 +277,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <label class="form-label" for="km-street-one-point">見せる地点</label>
                         <?php $onePicked = $oneLink['still'] ?? (isset($oneChoices[KM_STREET_ONE_DEFAULT]) ? KM_STREET_ONE_DEFAULT : array_key_first($oneChoices)); ?>
                         <select class="form-select mb-2" id="km-street-one-point" name="one_point" data-km-street-one-point>
-                          <?php foreach ($oneChoices as $still => $oneFloor): ?>
-                            <option value="<?= km_e($still) ?>" <?= $still === $onePicked ? 'selected' : '' ?>><?= km_e($oneFloor) ?> 階・<?= km_e($still) ?></option>
+                          <?php foreach (array_unique($oneChoices) as $oneGroup): // 点が 144 か所に増えたので、階ごとにまとめる(段 73) ?>
+                            <optgroup label="<?= km_e($oneGroup) ?> 階">
+                              <?php foreach (array_keys($oneChoices, $oneGroup, true) as $still): ?>
+                                <option value="<?= km_e($still) ?>" <?= $still === $onePicked ? 'selected' : '' ?>><?= km_e($oneGroup) ?> 階・<?= km_e($still) ?></option>
+                              <?php endforeach; ?>
+                            </optgroup>
                           <?php endforeach; ?>
                         </select>
                         <label class="form-label" for="km-street-one-days">期限</label>

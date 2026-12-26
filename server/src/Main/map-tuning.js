@@ -311,7 +311,7 @@
             host = trial;
             heading('Beta(試し)', 'h3');
             toggle('航空写真・詳細図に切り替える(2 階・3 階の撮影した廊下だけ)', 'betaLayers');
-            if (streetViewAllowed) toggle('ストリートビューを試す(2 階・3 階。写真の無い所はダミー)', 'betaStreetTrial');
+            if (streetViewAllowed) toggle('ストリートビューを試す(1〜5 階。写真の無い所はダミー)', 'betaStreetTrial');
             panel.appendChild(trial);
             host = panel;
         }

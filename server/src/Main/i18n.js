@@ -484,7 +484,7 @@
         // Beta(段 68。Main/map-layers.js)
         'Beta(試し)': 'Beta (trial)',
         '航空写真・詳細図に切り替える(2 階・3 階の撮影した廊下だけ)': 'Switch to aerial photo / detailed plan (filmed hallways on floors 2 and 3 only)',
-        'ストリートビューを試す(2 階・3 階。写真の無い所はダミー)': 'Try street view (floors 2 and 3; placeholders where there is no photo)',
+        'ストリートビューを試す(1〜5 階。写真の無い所はダミー)': 'Try street view (floors 1–5; placeholders where there is no photo)',
         '地図のレイヤー': 'Map layers',
         '航空写真': 'Aerial photo',
         '詳細図': 'Detailed plan',

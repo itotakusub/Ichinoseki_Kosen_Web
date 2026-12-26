@@ -147,7 +147,32 @@ const KM_CHECK_PURE = [
     'stage41',
     // 段 21: この PC の Docker Desktop(Hyper-V)で本番と同じ一式を検証するときだけ起こす(2026-11-24)
     'desktop-local',
+    // 認証とリンクの守りが本当に断るか(わざと壊す試験で見逃した所。2026-12-26)
+    'guards',
 ];
+
+/**
+ * 認証とリンクの守り(段 73、2026-12-26)。中身は scripts/guards.test.php が別のプロセスで試し、ここではその 1 行ずつを数える。
+ * 試験が守りの壊れに気づくかは、手元の scripts/kowasu_shiken.py(写しを 12 か所壊して流す)で確かめる。
+ */
+function km_check_guards(): void
+{
+    km_check_heading('guards: 認証とリンクの守りが本当に断るか');
+    if (!function_exists('proc_open') || !extension_loaded('openssl') || !extension_loaded('pdo_sqlite')) {
+        check_skip('guards.test.php', 'proc_open・openssl・pdo_sqlite のどれかが使えない');
+        return;
+    }
+    // 入れる組み込みの部品を合わせるため、いまの php の設定ファイルを渡す
+    $ini = php_ini_loaded_file();
+    $process = proc_open([PHP_BINARY, ...($ini === false ? [] : ['-c', $ini]), __DIR__ . '/guards.test.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+    $out = is_resource($process) ? (string) stream_get_contents($pipes[1]) : '';
+    $code = is_resource($process) ? proc_close($process) : -1;
+    preg_match_all('/^  (.+?)    (PASS|FAIL.*)$/mu', $out, $rows, PREG_SET_ORDER);
+    foreach ($rows as [, $label, $result]) {
+        check($label, 'PASS', $result); // check_bool は、手元でない所の失敗を「飛ばした」にする。ここはファイルの有無に左右されないので、どこでも失敗と数える
+    }
+    check('guards.test.php が最後まで流れた(数も合う)', 'すべて通過 (' . count($rows) . ' 件)・0', trim((string) strrchr(trim($out), "\n")) . '・' . $code);
+}
 
 /**
  * 段 41(2026-12-14、正式化の段 2。利用者の文書「アプリと同じ画面_正式化の変更案」の段 2)。
@@ -6595,6 +6620,9 @@ function km_check_github_mirror(): void
             && str_contains($fullSync, "'Downloaded', 'Old', 'backups', 'out', 'certs',
 ") && str_contains($fullSync, "'*.local.php'") && str_contains($fullSync, "'src\\vendor', 'src\\uploads'")
             && str_contains($fullSync, "git config --global user.email") && str_contains($fullSync, "'you@example.com'") && str_contains($fullSync, 'strip-notebook-outputs.js'));
+        // 2026-12-26、利用者「写真の控えは外してください」。前に写した分が残っていないかも見る
+        check_bool('完全コピー: 校内の写真を入れない(写さない・残っていれば止まる・いま残っていない)', str_contains($fullSync, "    'src\\Main\\Picture\\layers'") && str_contains($fullSync, "'website\\src\\Main\\Picture\\layers', 'website\\Old'")
+            && !is_dir('F:/Pull/Ichinoseki_Kosen_Full/website/src/Main/Picture/layers'));
     }
     if (is_file($androidPush) && is_file($webPush)) {
         check_bool('Android と Website の push-github.ps1 は同じ中身', hash_file('sha256', $androidPush) === hash_file('sha256', $webPush));
@@ -18994,6 +19022,9 @@ foreach ($selected as $name) {
             break;
         case 'cloudflare':
             km_check_cloudflare();
+            break;
+        case 'guards':
+            km_check_guards();
             break;
         case 'recaptcha':
             // 環境依存。数えず、終了コードだけを持ち帰る。

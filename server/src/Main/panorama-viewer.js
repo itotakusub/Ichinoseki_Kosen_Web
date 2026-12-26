@@ -29,6 +29,7 @@
     const WALK_MAX_UNITS = 30 * UNITS_PER_METER;
     const WALK_MERGE_DEG = 25;
     const WALK_LIMIT = 6;
+    const WALK_FIXED_DEG = 12;
 
     const math = {
         clampPitch(pitch) {
@@ -97,6 +98,8 @@
          * 近い順に 6 本まで。返すのは [{point, bearing, meters}]
          */
         walkLinks(here, points, opts) {
+            // 角の先の点は、まっすぐの方角だと矢印が壁を指す。一覧に廊下の方角(way)がある行き先へは、必ずその方角で出す(段 73)
+            const way = here && here.way && typeof here.way === 'object' ? here.way : {};
             const o = opts || {};
             const maxUnits = Number(o.maxUnits) || WALK_MAX_UNITS;
             const mergeDeg = Number(o.mergeDeg) || WALK_MERGE_DEG;
@@ -112,14 +115,17 @@
                 if (!Array.isArray(point.panoramas) || !point.panoramas.some((photo) => math.photoSrc(photo))) return;
                 const distance = Math.hypot(Number(point.x) - Number(here.x), Number(point.y) - Number(here.y));
                 if (!Number.isFinite(distance) || distance <= 0 || distance > maxUnits) return;
-                found.push({ point: point, bearing: math.bearing(here, point), distance: distance });
+                const turn = Object.prototype.hasOwnProperty.call(way, point.id) ? way[point.id] : null;
+                found.push({ point: point, bearing: Number.isFinite(turn) ? math.wrapYaw(turn) : math.bearing(here, point), distance: distance, fixed: Number.isFinite(turn) });
             });
-            found.sort((a, b) => a.distance - b.distance);
+            found.sort((a, b) => (Number(b.fixed) - Number(a.fixed)) || (a.distance - b.distance));
             const links = [];
             found.forEach((item) => {
-                if (links.length >= limit || links.some((link) => math.angleGap(link.bearing, item.bearing) <= mergeDeg)) return;
+                // 方角が近ければ、近い方の点だけ。必ず出す矢印のそばには、ほとんど重なるときだけ出さない
+                if (links.length >= limit || (!item.fixed && links.some((link) => math.angleGap(link.bearing, item.bearing) <= (link.fixed ? WALK_FIXED_DEG : mergeDeg)))) return;
                 links.push({
                     point: item.point,
+                    fixed: item.fixed,
                     bearing: Math.round(item.bearing * 10) / 10,
                     // 試しの点(to を持つ)は、模式図の長さが本当の距離ではないので出さない(段 68)
                     meters: sight ? null : Math.max(1, Math.round(item.distance / UNITS_PER_METER)),

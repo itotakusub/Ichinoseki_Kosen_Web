@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-25 22:04)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-26 13:57)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 792(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 794(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -375,6 +375,7 @@
 - `jinro-sim-testhost.ps1` — 検証機(既定 <IP>)で人狼の台本(jinro/bin/simulate.php)を 1 本で流す。
 - `km-help.ps1` — スクリプトのオプションとその意味を出す(各スクリプトの -Help から呼ばれる)。
 - `km-ssh.ps1` — 配備・バックアップ・復元の3スクリプトが共有する SSH の接続部分。
+- `kowasu_shiken.py` — わざと壊す試験: 決まった 12 か所を 1 つずつ壊し、今ある試験が気づくかを見る。
 - `local-disable.sh` — 検証機で、**外へ出る・本番の代わりに動いてしまう機能**を止める。
 - `local-import-jinro.sh` — 人狼ゲームの DB(wolf_game)を、控えから機密を抜いて手元の環境へ入れる(段 21。2026-11-25)。
 - `local-import.sh` — 控えの MariaDB のダンプを、**使い捨ての MariaDB(網なし・データはメモリの上)で抜いてから**検証機の DB へ入れる。
@@ -892,6 +893,7 @@
 - `create-rate-limit-table.sql` — 合言葉の解除試行を記録するテーブル(lib/map-rate-limit.php)。
 - `csp-style-hash.php` — AdminLTE が**実行時に差し込む `<style>`** の中身から、CSP 用の SHA-256 を求める CLI。
 - `fix-admin-log-deleted-actor.sql` — 既に残ってしまった「消えた人の名前」を落とす(2026-09-03) ## なぜ
+- `guards.test.php` — 認証とリンクの守りが、**本当に断るか**を試す(2026-12-26。scripts/kowasu_shiken.py の「わざと壊す試験」で見逃した所)。
 - `local-dummy-files.php` — 検証機の uploads/ に、DB が指しているのに無いファイルの**ダミー**を作る。
 - `local-logto-seed.php` — 検証機の空の Logto に、本番と同じ形(アプリ・API リソース・ロール・組織・webhook・メール)とダミーの利用者を作る。
 - `logto-account-center.php` — Logto の「アカウント設定(Account API)」の状態を見て、**退会の案内先だけ**を直す。

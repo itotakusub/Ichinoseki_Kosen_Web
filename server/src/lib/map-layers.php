@@ -12,7 +12,7 @@ declare(strict_types=1);
  *   street.json  … ストリートビューの点(位置・向き・見通せる点)。dummy は写真がまだ無い所
  *   <廊下>.photo.webp / <廊下>.detail.svg / <点>.pano.webp / dummy.pano.webp
  *
- * **写真は公開の控え(GitHub の Ichinoseki_Kosen_Web)に載せない**(tools/sync-from-website.ps1 がこのフォルダを外す)
+ * **写真は GitHub の控えに載せない**(公開の Ichinoseki_Kosen_Web は tools/sync-from-website.ps1、非公開の Ichinoseki_Kosen_Full は tools/sync-full-mirror.ps1 がこのフォルダを外す。後の方は 2026-12-26 から)
  */
 
 const KM_MAP_LAYER_DIR = __DIR__ . '/../Main/Picture/layers';

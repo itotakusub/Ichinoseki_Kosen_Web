@@ -61,16 +61,16 @@ function km_street_one_parse(string $stored, int $now, array $choices): ?array
 }
 
 /** いま使えるリンク(管理画面用)。無ければ null */
-function km_street_one_current(PDO $pdo): ?array
+function km_street_one_current(PDO $pdo, string $dir = KM_MAP_LAYER_DIR): ?array
 {
     $stored = km_setting_get($pdo, KM_STREET_ONE_SETTING);
-    return $stored === '' ? null : km_street_one_parse($stored, time(), km_street_one_choices());
+    return $stored === '' ? null : km_street_one_parse($stored, time(), km_street_one_choices($dir));
 }
 
 /** 渡されたトークンの点。合わなければ null */
-function km_street_one_open(PDO $pdo, string $token): ?array
+function km_street_one_open(PDO $pdo, string $token, string $dir = KM_MAP_LAYER_DIR): ?array
 {
-    $link = km_street_one_current($pdo);
+    $link = km_street_one_current($pdo, $dir);
     return $link !== null && hash_equals($link['token'], $token) ? $link : null;
 }
 
