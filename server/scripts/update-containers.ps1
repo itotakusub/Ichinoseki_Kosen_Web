@@ -73,7 +73,7 @@ if ($Help) {
 }
 
 $ErrorActionPreference = 'Stop'
-$Root = Split-Path -Parent $PSScriptRoot   # …\Website\server
+$Root = Split-Path -Parent $PSScriptRoot   # …\Website
 
 . (Join-Path $PSScriptRoot 'km-ssh.ps1')
 Initialize-KmSsh -HostName $HostName -User $User -KeyPath $KeyPath -Port $Port

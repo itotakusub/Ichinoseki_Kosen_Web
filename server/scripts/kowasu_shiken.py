@@ -5,7 +5,7 @@
 秘密の入りうるもの(.env・*.local.*・uploads・backups・鍵)は写さない。
 
 使い方(Windows の例):
-  python scripts\\kowasu_shiken.py F:\\KosenProject\\Website\\server
+  python scripts\\kowasu_shiken.py F:\\KosenProject\\Website
 要るもの: Python 3.9 以上・PHP 8.4(mbstring)・Node.js
 終わり方: 0 = すべて気づいた / 1 = 見逃しがある / 2 = 始められなかった
 """

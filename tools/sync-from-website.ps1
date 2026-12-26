@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-手元の Website(C:\Users\itota\Documents\Website\server)を、この控えの server/ へ写す。
+手元の Website(C:\Users\itota\Documents\Website)を、この控えの server/ へ写す。
 
 .DESCRIPTION
 **写すのは「出してよいもの」だけ。** 次は写さない(.gitignore と push-github.ps1 も同じものを弾く):
@@ -16,11 +16,11 @@
   pwsh -File tools\push-github.ps1 -Message "…"
 
 .PARAMETER Source
-写す元。既定は C:\Users\itota\Documents\Website\server
+写す元。既定は C:\Users\itota\Documents\Website
 #>
 [CmdletBinding()]
 param(
-    [string]$Source = 'C:\Users\itota\Documents\Website\server',
+    [string]$Source = 'C:\Users\itota\Documents\Website',
     # オプションとその意味を出して終わる
     [switch]$Help
 )
@@ -41,6 +41,15 @@ if (-not (Test-Path (Join-Path $Source 'src\index.php'))) {
     throw "写す元が Website ではありません(src\index.php が無い): $Source"
 }
 
+<#
+  写してよい直下の名前(2026-12-26)。Website の直下には、控えに出さない物(メモ・証明書の検証結果・.claude など)も並ぶようになったので、
+  **ここに無い名前は写さない**。新しいフォルダやファイルを控えに入れたいときは、ここに足す
+#>
+$allowTop = @(
+    'code-src', 'docker', 'docs', 'editor-src', 'guide', 'guide-llm', 'jinro', 'nginx', 'scripts', 'src', 'walk', 'web-relay',
+    '.env.example', 'apk-inbox.local.conf.example', 'cloudflare.local.conf.example', 'geoblock.local.conf.example',
+    'compose.desktop.yaml', 'compose.local.yaml', 'compose.vps.yaml', 'compose.yaml', 'FILE-INDEX.md', 'FILE-MAP.md'
+)
 # 元の側で**丸ごと**写さないフォルダ(元の側の絶対パスで指す —— 名前だけだと src\admin\vendor まで巻き込む)
 $excludeDirs = @(
     'Downloaded', 'Old', 'backups', 'out', 'certs', 'node_modules', '.git',
@@ -59,7 +68,12 @@ $excludeDirs += @('__pycache__')
 # 名前で写さないファイル。**.env.example は写す**(.env だけを弾く)
 $excludeFiles = @('.env', '*.local.php', '*.local.conf', '*.pem', '*.key', '*.jks', '*.p12', '*.pfx', '*.cms', '*.tar.gz', '*.log', '*.pyc')
 
+$unlisted = @(Get-ChildItem -LiteralPath $Source -Force | Where-Object { $allowTop -notcontains $_.Name })
+$excludeDirs += @($unlisted | Where-Object PSIsContainer | ForEach-Object FullName)
+$excludeFiles += @($unlisted | Where-Object { -not $_.PSIsContainer } | ForEach-Object FullName)
+
 Write-Host "写す元: $Source"
+Write-Host "写さない直下の物: $(($unlisted | ForEach-Object Name) -join '・')"
 Write-Host "写す先: $dest"
 
 # /MIR: 元で消したものは先でも消す(**除外したものは先でも触らない**)

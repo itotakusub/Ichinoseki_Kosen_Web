@@ -294,7 +294,7 @@ services:
   # (docs/05-containers の §5-2。デスクトップの「トンネル開通SSH.cmd」がこれを行う)
   phpmyadmin:
     # 2026-09-15 に動いていた中身(タグを残す理由は postgres と同じ)
-    image: phpmyadmin:5.2.3-apache@sha256:71ef851deb993e6afa458affe78990e7326cd5fdd5fae2d283121a0d5d26fc65
+    image: phpmyadmin:5.2.3-apache@sha256:f56eda31dc741a8e2e785ca74afc825e368f1f6dc4ee2f85e70e69c47de5f0c1
     container_name: km-phpmyadmin
     restart: unless-stopped
     security_opt:
@@ -534,6 +534,8 @@ services:
       # アプリの受け箱(2026-10-09)。ホストの root の cron(scripts/host-apk-inbox.sh)が GitHub から取って置く。
       # web は読むだけで、検めて uploads/apk-inbox/ へ写す(lib/apk-inbox.php)
       - ./run/apk-inbox:/var/www/apkinbox:ro
+      # 学校の中を歩く 3D。web が見るのは、いま載っている版の名前(walk/current.json)だけ
+      - ./walk:/var/www/walk:ro
       # PHP のセッション(2026-10-29)。99-limits.ini の session.save_path と同じ場所。持ち主は start-with-local-ca.sh が www-data にする。
       # **compose.vps.yaml の web の volumes にも同じものを書くこと**(あちらは `!override`)
       - web_sessions:/var/lib/km-sessions
@@ -673,6 +675,8 @@ services:
       # VS Code 型のエディタ(/code/)の枠の名前(段 11-3。2026-11-08。nginx の webview の server)。**いつも定義する**(空だと server_name が壊れる)。
       # web の KM_WEBVIEW_URL と同じ名前にすること
       KM_WEBVIEW_DOMAIN: ${KM_WEBVIEW_DOMAIN:-webview.${KM_DOMAIN:-192.168.3.29}}
+      # 学校の中を歩く 3D の限定リンク(段 76。2026-12-26)。web の KM_WALK_URL と同じ名前にすること。証明書と DNS が要る
+      KM_WALK_DOMAIN: ${KM_WALK_DOMAIN:-walk.${KM_DOMAIN:-192.168.3.29}}
       # 人狼ゲームの名前(段 16-4。2026-11-16。nginx の jinro の server)。**いつも定義する**(空だと server_name が壊れる)
       KM_JINRO_DOMAIN: ${KM_JINRO_DOMAIN:-jinro.${KM_DOMAIN:-192.168.3.29}}
       # Web 中継の名前(段 17。2026-11-19。nginx の acsess の server)。**いつも定義する**(空だと server_name が壊れる)
@@ -692,6 +696,8 @@ services:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       # 環境ごとに変わる断片(送信元の許可・HSTS・共通のプロキシ設定)
       - ./nginx/km:/etc/nginx/km:ro
+      # 学校の中を歩く 3D の中身(段 76。scripts/walk-push.ps1 が置く。読むだけ)
+      - ./walk:/srv/walk:ro
       - ./certs/192.168.3.29.pem:/etc/nginx/certs/192.168.3.29.pem:ro
       - ./certs/192.168.3.29-key.pem:/etc/nginx/certs/192.168.3.29-key.pem:ro
       # 訪問者の記録(2026-10-06。nginx/default.conf.template の log_format km_visit)。nginx が書き、web が読むだけ

@@ -34,6 +34,7 @@ require __DIR__ . '/../logto_guard.php';
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../lib/csrf.php';
 require __DIR__ . '/../lib/street-one.php';
+require __DIR__ . '/../lib/walk-link.php';
 require __DIR__ . '/../lib/map-guest.php';
 
 $failures = 0;
@@ -164,6 +165,35 @@ try {
     $put(null);
     $check('止めたら、合うトークンでも・空でも開かない', [null, null], [$open($token), $open('')]);
 
+    echo "\n== 学校の中を歩く 3D の限定リンク ==\n";
+    $putWalk = static function (?array $link) use ($db): void {
+        $db->prepare('REPLACE INTO km_settings (name, value) VALUES (?, ?)')->execute([KM_WALK_SETTING, $link === null ? '' : json_encode($link)]);
+    };
+    $allows = static fn (string $with): bool => km_walk_allows($db, $with);
+    $putWalk(['t' => $token, 'e' => time() + 60]);
+    $check('歩く: 合うトークンだけ通す(違う・1 字違い・途中まで・空は断る)', [true, false, false, false, false], [$allows($token), $allows(str_repeat('0b', 24)), $allows(substr($token, 0, 47) . 'b'), $allows(substr($token, 0, 46)), $allows('')]);
+    $putWalk(['t' => $token, 'e' => time() - 1]);
+    $check('歩く: 期限が切れたら、合うトークンでも断る', false, $allows($token));
+    $putWalk(['t' => $token, 'e' => 0]);
+    $check('歩く: 「止めるまで」は期限なしで通す', true, $allows($token));
+    foreach ([['t' => 'x', 'e' => 0], ['t' => $token, 'e' => '0'], ['t' => $token], ['t' => $token, 'e' => -1], ['t' => $token . "\n", 'e' => 0]] as $broken) {
+        $putWalk($broken);
+        $check('歩く: 形の違う値は使わない(' . json_encode($broken['e'] ?? null) . ')', [false, false], [$allows($token), $allows((string) $broken['t'])]);
+    }
+    $putWalk(null);
+    $check('歩く: 止めたら、合うトークンでも・空でも断る', [false, false], [$allows($token), $allows('')]);
+    $check('歩く: 載っている版の名前は、年月日-時分の形で、中身のある物だけ', [null, null, null, '20261227-0130'], (static function () use ($folder): array {
+        mkdir($folder . '/20261227-0130');
+        file_put_contents($folder . '/20261227-0130/index.html', 'x');
+        $seen = [];
+        foreach (['../20261227-0130', '20261227-0131', "20261227-0130\n", '20261227-0130'] as $name) {
+            file_put_contents($folder . '/current.json', json_encode(['release' => $name, 'bytes' => 1, 'files' => 1]));
+            $seen[] = km_walk_release($folder)['release'] ?? null;
+        }
+        unlink($folder . '/20261227-0130/index.html');
+        rmdir($folder . '/20261227-0130');
+        return $seen;
+    })());
     echo "\n== お試しの仮アカウント ==\n";
     $link = static function (int $id, int $seconds, bool $revoked = false, int $max = 5, int $uses = 0) use ($db): string {
         $token = str_repeat(sprintf('%02x', $id), 24);

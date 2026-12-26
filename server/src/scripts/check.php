@@ -149,6 +149,8 @@ const KM_CHECK_PURE = [
     'desktop-local',
     // 認証とリンクの守りが本当に断るか(わざと壊す試験で見逃した所。2026-12-26)
     'guards',
+    // 段 76: 学校の中を歩く 3D(walk.<本体>)の返し方・送り方と、証明書に名前を足す短い手順(2026-12-26)
+    'walk',
 ];
 
 /**
@@ -172,6 +174,54 @@ function km_check_guards(): void
         check($label, 'PASS', $result); // check_bool は、手元でない所の失敗を「飛ばした」にする。ここはファイルの有無に左右されないので、どこでも失敗と数える
     }
     check('guards.test.php が最後まで流れた(数も合う)', 'すべて通過 (' . count($rows) . ' 件)・0', trim((string) strrchr(trim($out), "\n")) . '・' . $code);
+}
+
+/**
+ * 段 76(2026-12-26): 学校の中をブラウザで歩く 3D(Unreal Engine の Wasm)を、限定リンクで見せる。
+ * リンクの合う・合わないは scripts/guards.test.php が本物の関数で試す。ここは nginx の返し方と、送る台本の約束を見る。
+ */
+function km_check_walk(): void
+{
+    km_check_heading('段 76: 学校の中を歩く 3D の返し方と、証明書に名前を足す手順');
+    $top = static fn (string $path): string => str_replace("\r", '', (string) km_check_repo_file($path));
+    $nginx = $top('nginx/default.conf.template');
+    $from = (int) strpos($nginx, 'server_name ${KM_WALK_DOMAIN};');
+    $server = substr($nginx, $from, (int) strpos($nginx, "\n}\n", $from) - $from);
+    $headers = $top('nginx/km/walk-headers.conf');
+    check_bool('walk: ファイルは 1 つずつリンクの確かめを通す・GET だけ・確かめの入口は外から呼べない', str_contains($server, 'auth_request /_walk/check;')
+        && str_contains($server, 'limit_except GET { deny all; }') && preg_match('#location = /_walk/check \{\s+internal;#', $server) === 1);
+    check_bool('walk: 圧縮した写しは丸ごとの読み込みだけ・置き場は名指しで返さない・元のファイルは中からだけ', str_contains($nginx, '"~*^\\|.*\\bbr\\b" "_br/";')
+        && str_contains($server, 'try_files /$walk_release/$km_walk_dir$walk_file @walk_raw;') && str_contains($server, '/_br/" {') && substr_count($server, 'Content-Encoding br') === 1
+        && strpos($server, '/_br/" {') < strpos($server, 'auth_request'));
+    check_bool('walk: 見出しは 2 か所とも同じ物を読む(COOP・COEP・途中で圧縮させない・Cloudflare に残させない・枠に入れさせない)', substr_count($server, 'include /etc/nginx/km/walk-headers.conf;') === 2
+        && str_contains($headers, 'Cross-Origin-Opener-Policy same-origin') && str_contains($headers, 'Cross-Origin-Embedder-Policy require-corp')
+        && str_contains($headers, '"private, no-cache, no-transform"') && str_contains($headers, "frame-ancestors 'none'"));
+    check_bool('walk: リンクの中身を記録に残さない', str_contains($server, 'access_log /var/log/nginx/access.log km_walk;') && str_contains($nginx, "log_format km_walk '\$remote_addr - - [\$time_local] \"\$request_method \$km_walk_uri"));
+    $push = $top('scripts/walk-push.ps1');
+    check_bool('walk-push.ps1 は、写真の入った版・配る用でない版・元の無い写しを送らない', str_contains($push, '$build.photos -ne $false') && str_contains($push, "\$build.configuration -ne 'Shipping'")
+        && str_contains($push, '元のファイルの無い写しです') && str_contains($push, 'sha256sum -c --quiet'));
+    check_bool('配備は walk の中身を持って行かない(置くのは説明だけ)', str_contains($top('scripts/deploy-to-host.ps1'), "'./walk/README.md'") && preg_match("#'\./walk/?'#", $top('scripts/deploy-to-host.ps1')) === 0);
+    /*
+     * compose.vps.yaml の置き場の一覧は !override(丸ごと書き直し)なので、compose.yaml だけに足すと本番に届かない。
+     * 2026-12-26 に walk でそうなった(手元の Docker で試して見つけた)。「./〜:/〜」の形の行を、web と nginx の両方で比べる。
+     */
+    $places = static function (string $file, string $service) use ($top): array {
+        $text = $top($file);
+        if (preg_match('/^  ' . preg_quote($service, '/') . ':\n((?:(?:    .*)?\n)+)/m', $text, $block) !== 1 || preg_match('/^    volumes:.*\n((?:(?:      .*)?\n)+)/m', $block[1], $list) !== 1) {
+            return ['読めない'];
+        }
+        preg_match_all('#^      - (\./[^\s:]+:[^\s]+)#m', $list[1], $rows);
+        sort($rows[1]);
+        return $rows[1];
+    };
+    foreach (['web', 'reverse-proxy'] as $service) {
+        $lost = array_values(array_diff($places('compose.yaml', $service), $places('compose.vps.yaml', $service)));
+        // 校内の構成だけの物(手元の証明書)は、本番には要らない
+        check("compose: {$service} の置き場は、本番の一覧(compose.vps.yaml)にも同じ物がある", [], array_values(array_filter($lost, static fn (string $row): bool => !str_starts_with($row, './certs/192.168.'))));
+    }
+    $cert = $top('scripts/host-cert.sh');
+    check_bool('証明書: 名前を足すのは host-cert.sh add(今ある名前は残す)・PC からは cert.ps1 の 1 行', str_contains($cert, "add) do_add ;;") && str_contains($cert, 'missing) do_missing ;;')
+        && str_contains($cert, '--expand') && str_contains($top('scripts/cert.ps1'), "Invoke-HostCert 'missing'"));
 }
 
 /**
@@ -4625,8 +4675,8 @@ function km_check_building_floors(): void
         array_column(km_building_floors_for_facility('萩友会館（食堂・保健室）'), 'id'));
     // 2026-11-07、利用者「寮食堂は別の建物」: 手がかりの「食堂」を外した。アプリの BuildingFloorCatalog.kt も同じ
     check('寮食堂は萩友会館に結び付かない', [], km_building_floors_for_facility('寮食堂'));
-    check_bool('アプリの手がかりも「萩友会館」だけ', str_contains((string) @file_get_contents((km_check_repo_root() ?? '/nonexistent') . '/../../Test/app/src/main/java/com/ito/kosenmap/BuildingFloorCatalog.kt'), 'R.drawable.bldg_hagitomo_1f, listOf("萩友会館"), ')
-        || !is_dir((km_check_repo_root() ?? '/nonexistent') . '/../../Test'));
+    check_bool('アプリの手がかりも「萩友会館」だけ', str_contains((string) @file_get_contents((km_check_repo_root() ?? '/nonexistent') . '/../Test/app/src/main/java/com/ito/kosenmap/BuildingFloorCatalog.kt'), 'R.drawable.bldg_hagitomo_1f, listOf("萩友会館"), ')
+        || !is_dir((km_check_repo_root() ?? '/nonexistent') . '/../Test'));
     check('関わりの無い建物は結び付かない', [], km_building_floors_for_facility('プール'));
     check('空の名前では何も返さない', [], km_building_floors_for_facility(''));
 
@@ -6060,7 +6110,7 @@ function km_check_github_mirror(): void
     check_bool('人狼: compose が nginx に KM_JINRO_DOMAIN をいつも渡す(LAN と VPS)', str_contains($jCompose, '      KM_JINRO_DOMAIN: ${KM_JINRO_DOMAIN:-jinro.${KM_DOMAIN:-192.168.3.29}}')
         && str_contains(str_replace("\r", '', $read('compose.vps.yaml')), '      KM_JINRO_DOMAIN: ${KM_JINRO_DOMAIN:-jinro.${KM_DOMAIN}}'));
     check_bool('人狼: 検証機の自作証明書と本番の証明書の確かめに jinro.<ドメイン> がある', str_contains($read('scripts/host-local.sh'), '_ext="$_ext,DNS:jinro.$DOMAIN"')
-        && str_contains($read('scripts/host-local.sh'), 'webview.$_domain jinro.$_domain acsess.$_domain tunnel.$_domain}') && str_contains($read('scripts/host-cert.sh'), '_jinro="${_jinro:-jinro.${_domain}}"'));
+        && str_contains($read('scripts/host-local.sh'), 'webview.$_domain jinro.$_domain acsess.$_domain tunnel.$_domain walk.$_domain}') && str_contains($read('scripts/host-cert.sh'), '_jinro="${_jinro:-jinro.${_domain}}"'));
 
     // 段 16-5(Logto のアプリ・権限・ロール)。2026-11-16。本番は利用者が Console で作る(docs/21-jinro §1)
     km_check_heading('段 16-5: 人狼ゲームの Logto(アプリ・権限・ロール)');
@@ -13589,8 +13639,8 @@ function km_check_layout(): void
     $autoJs35 = (string) file_get_contents(__DIR__ . '/../Main/auto-paths.js');
     $autoPageJs35 = (string) file_get_contents(__DIR__ . '/../admin/assets/js/map-auto-paths.js');
     $autoPage35 = (string) file_get_contents(__DIR__ . '/../admin/map-auto-paths.php');
-    $ktSeg35 = (string) @file_get_contents((km_check_repo_root() ?? '/nonexistent') . '/../../Test/app/src/main/java/com/ito/kosenmap/AreaSegmentation.kt');
-    $ktRender35 = (string) @file_get_contents((km_check_repo_root() ?? '/nonexistent') . '/../../Test/app/src/main/java/com/ito/kosenmap/AreaRendering.kt');
+    $ktSeg35 = (string) @file_get_contents((km_check_repo_root() ?? '/nonexistent') . '/../Test/app/src/main/java/com/ito/kosenmap/AreaSegmentation.kt');
+    $ktRender35 = (string) @file_get_contents((km_check_repo_root() ?? '/nonexistent') . '/../Test/app/src/main/java/com/ito/kosenmap/AreaRendering.kt');
     check_bool('段 35: 塗りは画素ごと(paintByTags)・種類の画像のある階は手の種類と色を使わない(Web と色分けの画面)',
         str_contains($segJs35 = (string) file_get_contents(__DIR__ . '/../Main/area-segmentation.js'), 'function paintByTags(rgba, map, tags, colorFor) {')
         && str_contains($segJs35, 'const [kind, color] = tags ? [auto[0], null] : applyManualArea(auto[0], areaSeeds);')
@@ -14768,7 +14818,7 @@ function km_check_layout(): void
         km_login_key_principal_for('root', 1, 'x'), km_login_key_principal_for('', 1, 'x'), $lkAdmin['username'],
     ]);
     check('段 27-2b: 署名する文はアプリと同じ形', 'kosenmap-login-key|v1|login|' . str_repeat('a', 64) . '|12', km_login_key_message('login', str_repeat('a', 64), 12));
-    $lkAppAuth = dirname(__DIR__, 4) . '/Test/app/src/main/java/com/ito/kosenmap/auth/logto/LoginKeyAuth.kt';
+    $lkAppAuth = dirname(__DIR__, 3) . '/Test/app/src/main/java/com/ito/kosenmap/auth/logto/LoginKeyAuth.kt';
     if (is_file($lkAppAuth)) {
         check_bool('段 27-2b: アプリの署名する文も同じ形', str_contains((string) file_get_contents($lkAppAuth), '"kosenmap-login-key|v1|$purpose|$nonce|$keyId"'));
     }
@@ -19025,6 +19075,9 @@ foreach ($selected as $name) {
             break;
         case 'guards':
             km_check_guards();
+            break;
+        case 'walk':
+            km_check_walk();
             break;
         case 'recaptcha':
             // 環境依存。数えず、終了コードだけを持ち帰る。

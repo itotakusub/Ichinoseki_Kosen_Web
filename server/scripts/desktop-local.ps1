@@ -70,7 +70,7 @@ if ($Help) {
 $ErrorActionPreference = 'Stop'
 
 $ServerDir = Split-Path -Parent $PSScriptRoot
-$RepoRoot = Split-Path -Parent $ServerDir
+$RepoRoot = $ServerDir   # 2026-12-26 から、リポジトリの中身は直下に在る(server\ は無い)
 $App = Join-Path $Root 'app'
 $EnvFile = Join-Path $App '.env'
 $ProdDomains = @('ito4.jp', 'ito8795.com')
@@ -252,7 +252,7 @@ function Copy-KmApp {
         $p = Join-Path $App "src\config\$n.local.php"
         if (-not (Test-Path $p)) { [IO.File]::WriteAllText($p, "<?php`n`ndeclare(strict_types=1);`n`nreturn [];`n", [Text.UTF8Encoding]::new($false)) }
     }
-    foreach ($d in 'src\uploads', 'src\cache', 'run\hoststats', 'run\visitlog', 'run\apk-inbox', 'local-state', 'certs') {
+    foreach ($d in 'src\uploads', 'src\cache', 'run\hoststats', 'run\visitlog', 'run\apk-inbox', 'walk', 'local-state', 'certs') {
         New-Item -ItemType Directory -Force (Join-Path $App $d) | Out-Null
     }
     Ok "作業ツリーを $App へ写しました(.env・certs・local-state・*.local.* はそのまま)"
@@ -288,7 +288,7 @@ function New-KmCerts {
             if ($LASTEXITCODE -ne 0) { throw "$Stem の証明書を作れませんでした。" }
         }
         $admin = "admin.$Domain"
-        $names = @($Domain, "auth.$Domain", $admin, "html.$Domain", "share.$Domain", "webview.$Domain", "jinro.$Domain", "acsess.$Domain", "tunnel.$Domain", 'localhost')
+        $names = @($Domain, "auth.$Domain", $admin, "html.$Domain", "share.$Domain", "webview.$Domain", "jinro.$Domain", "acsess.$Domain", "tunnel.$Domain", "walk.$Domain", 'localhost')
         & $issue 'local-server' $Domain ((($names | ForEach-Object { "DNS:$_" }) + 'IP:127.0.0.1') -join ',')
         & $issue 'mariadb-server' 'mariadb' 'DNS:mariadb,DNS:localhost,IP:127.0.0.1'
         Ok "nginx と MariaDB の証明書を作りました($($names -join '・'))"

@@ -313,6 +313,22 @@ limit_req_zone $km_write_key zone=km_jinro_write:10m rate=240r/m;
 # Web 中継(段 17、2026-11-19。acsess.<ドメイン>)。1 ページで CSS・画像・JS を数十〜百件読むので、IP ごとに広く取る。
 # 本丸はアプリ側(利用者ごとにページ 1 分 60・読み込み 1 分 600・同時 5 件。web-relay/app/main.py)
 limit_req_zone $binary_remote_addr zone=km_relay:10m rate=900r/m;
+# 学校の中を歩く 3D(段 76、2026-12-26。walk.<ドメイン>)。大きなファイルを細切れ(Range)で何百回も読むので、IP ごとに広く取る
+limit_req_zone $binary_remote_addr zone=km_walk:10m rate=1800r/m;
+# 限定リンクが使えるかの答え(walk.php)を少しの間覚える。細切れの 1 回ずつに PHP を起こさないため。止めたリンクは長くて 60 秒で効かなくなる
+proxy_cache_path /var/cache/nginx/km-walk keys_zone=km_walk_ok:1m max_size=4m inactive=5m use_temp_path=off;
+# **リンクの中身(トークン)は URL の道に入る**ので、記録では伏せる。参照元も書かない
+map $uri $km_walk_uri {
+    default $uri;
+    "~^/[0-9a-f]{16,}(?<km_walk_rest>/.*)?$" "/*$km_walk_rest";
+}
+# 圧縮した写し(_br/)を返してよいのは、ファイル丸ごとの読み込みで、ブラウザが br を受け取れるときだけ。細切れ(Range)は必ず元のまま
+map "$http_range|$http_accept_encoding" $km_walk_dir {
+    default "none/";
+    "~*^\|.*\bbr\b" "_br/";
+}
+log_format km_walk '$remote_addr - - [$time_local] "$request_method $km_walk_uri $server_protocol" '
+                   '$status $body_bytes_sent "-" "$http_user_agent"';
 
 # 同時接続の上限(2026-09-14 の診断で追加)。1 つの送信元が同時に張れる本数。
 # **HTTP/2 では 1 本の中の同時リクエストが 1 つずつ数えられる**ので、443 は広めに取る(server ごとの値は各 server に)。
@@ -1139,6 +1155,98 @@ server {
         proxy_set_header X-KM-Html-Uri $request_uri;
         access_log /var/log/nginx/access.log km_no_query;
         rewrite ^ /html-view.php? break;
+    }
+}
+
+# ---------------------------------------------------------------------------
+# **学校の中をブラウザで歩く 3D: walk.<ドメイン>**(段 76。2026-12-26。lib/walk-link.php・walk.php)
+#
+# Unreal Engine の Wasm 版を、限定リンク https://walk.<ドメイン>/<トークン>/ を知っている人にだけ返す。
+# - 中身はリポジトリにも配備にも入れない。scripts/walk-push.ps1 が ./walk/<版>/ に置く(写真の無い版だけ)
+# - ファイルは nginx が直に返す(数百 MB を PHP に通さない)。そのたびに auth_request で「リンクがまだ使えるか」を聞く
+# - 別スレッドと共有メモリを使うので、ブラウザは COOP・COEP の見出しが無いと動かさない(Epic の手順書)。見出しはファイル全部に付ける
+# - **途中で圧縮させない**(no-transform・gzip off)。細切れ(Range)の途中が圧縮されると、中身が壊れる
+#   先に圧縮してある写し(Unreal が作る .br)は、walk-push.ps1 が <版>/_br/ に同じ名前で置く。丸ごとの読み込みにだけ返す
+# - private: Cloudflare に写しを残させない(残ると、リンクを止めても開けてしまう)。ブラウザは毎回「変わっていないか」だけ聞く
+# - トークンが URL に入るので、記録では伏せ(km_walk)、エラーの記録も「落ちそうなとき」だけにする
+#
+# 名前は**証明書に入っていること**(PC で scripts/cert.ps1)と、**DNS が向いていること**(Cloudflare・橙)。
+# ---------------------------------------------------------------------------
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${KM_WALK_DOMAIN};
+    keepalive_timeout 30s;
+    limit_conn km_conn 200;
+    client_max_body_size 1k;
+    access_log /var/log/nginx/access.log km_walk;
+    error_log /var/log/nginx/error.log crit;
+
+    include /etc/nginx/km/hsts-*.conf;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+
+    # リンクがまだ使えるか(ここからだけ呼べる)
+    location = /_walk/check {
+        internal;
+        rewrite ^ /walk.php? break;
+        include /etc/nginx/km/proxy-web.conf;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-KM-Walk check;
+        proxy_set_header X-KM-Walk-Token $walk_token;
+        proxy_cache km_walk_ok;
+        proxy_cache_key $walk_token;
+        proxy_cache_methods GET HEAD;
+        proxy_cache_valid 204 60s;
+        proxy_cache_valid 403 10s;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;
+    }
+
+    # リンクを開いた。いま載っている版へ移すか、使えないと知らせる(PHP)
+    location ~ "^/(?<walk_token>[0-9a-f]{48})/?$" {
+        limit_req zone=km_api burst=60 nodelay;
+        rewrite ^ /walk.php? break;
+        include /etc/nginx/km/proxy-web.conf;
+        proxy_set_header X-KM-Walk open;
+        proxy_set_header X-KM-Walk-Token $walk_token;
+    }
+
+    # 圧縮した写しの置き場は、名指しでは返さない(そのままでは読めない中身が、見出し無しで出るため)
+    location ~ "^/[0-9a-f]{48}/[0-9]{8}-[0-9]{4}/_br/" {
+        return 404;
+    }
+
+    # 版のファイル
+    location ~ "^/(?<walk_token>[0-9a-f]{48})/(?<walk_release>[0-9]{8}-[0-9]{4})/(?<walk_file>[A-Za-z0-9_][A-Za-z0-9._/-]*)$" {
+        limit_except GET { deny all; }
+        limit_req zone=km_walk burst=600 nodelay;
+        auth_request /_walk/check;
+        root /srv/walk;
+        # 圧縮した写しがあれば返す(初回の読み込みが 3 分の 1 ほどになる)。無ければ @walk_raw が元のファイルを返す
+        try_files /$walk_release/$km_walk_dir$walk_file @walk_raw;
+        disable_symlinks on;
+        default_type application/octet-stream;
+        gzip off;
+        log_not_found off;
+        include /etc/nginx/km/walk-headers.conf;
+        add_header Content-Encoding br always;
+    }
+
+    # 元のファイル(上の location からだけ来る。リンクの確かめは済んでいる)
+    location @walk_raw {
+        root /srv/walk;
+        try_files /$walk_release/$walk_file =404;
+        disable_symlinks on;
+        default_type application/octet-stream;
+        gzip off;
+        log_not_found off;
+        include /etc/nginx/km/walk-headers.conf;
+    }
+
+    location / {
+        return 404;
     }
 }
 

@@ -18,7 +18,7 @@
   Website(既定。server の下)か Test(Android のリポジトリ)。
 
 .PARAMETER Out
-  書き出す先。既定は Website なら server/FILE-INDEX.md、Test なら Test/FILE-INDEX.md。
+  書き出す先。既定は Website なら Website/FILE-INDEX.md、Test なら Test/FILE-INDEX.md。
 
 .EXAMPLE
   pwsh -File .\file-map.ps1
@@ -45,9 +45,9 @@ $ErrorActionPreference = 'Stop'
 
 if ($Repo -eq 'Website') {
     $root = Split-Path $PSScriptRoot -Parent
-    $title = 'Website(server)'
+    $title = 'Website'
 } else {
-    $root = Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent) 'Test'
+    $root = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Test'
     $title = 'Android(Test)'
 }
 if (-not (Test-Path $root)) { throw "見つかりません: $root" }
@@ -56,7 +56,7 @@ if ($Out -eq '') { $Out = Join-Path $root 'FILE-INDEX.md' }
 # ---------------------------------------------------------------- 除くもの
 $skipDirs = @('.git', '.gradle', '.idea', '.kotlin', 'build', 'node_modules', 'vendor', 'vendor-web', 'uploads', 'cache', '__pycache__',
     '.pytest_cache', 'backups', 'out', 'Old', 'Downloaded', 'map-backups', 'captures', 'release', 'debug', 'intermediates', 'generated', 'tmp',
-    '.vite', '.serena', '.vscode', 'Downloads', 'OldMD', 'php_backup')
+    '.vite', '.serena', '.vscode', 'Downloads', 'OldMD', 'php_backup', '.claude', 'マップ_扉の整理_画像')
 # 組み立てた物(手で書いていない)
 $skipPaths = @('src/code/assets', 'src/editor/assets', 'src/html-host/assets', 'src/code/extensions', 'code-src/dist', 'editor-src/dist')
 $binaryExt = @('.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.eot', '.apk', '.aab', '.jar', '.zip', '.gz',
@@ -84,6 +84,8 @@ function Add-Dir([IO.DirectoryInfo]$dir) {
         } else {
             if ($binaryExt -contains $item.Extension.ToLowerInvariant()) { continue }
             if ($item.Name -in @('FILE-INDEX.md')) { continue }
+            # 直下に置いてある、利用者の文書(サイトの部品ではない。2026-12-26 に server\ の中身を直下へ上げてから隣り合う)
+            if ($item.Directory.FullName -eq $rootFull -and $item.Extension -eq '.md' -and $item.Name -notin @('FILE-MAP.md')) { continue }
             $files.Add($item)
         }
     }

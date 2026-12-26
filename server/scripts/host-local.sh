@@ -405,6 +405,10 @@ DNS:acsess.$DOMAIN"
   _want="$_want
 DNS:tunnel.$DOMAIN"
   _ext="$_ext,DNS:tunnel.$DOMAIN"
+  # 学校の中を歩く 3D(段 76。2026-12-26。compose が walk.<ドメイン> の server を必ず作る)
+  _want="$_want
+DNS:walk.$DOMAIN"
+  _ext="$_ext,DNS:walk.$DOMAIN"
   if [ -n "$ADMIN" ] && [ "$ADMIN" != "$DOMAIN" ]; then
     _want="$_want
 DNS:$ADMIN"
@@ -538,7 +542,7 @@ do_status() {
       fi
     done
     if [ -f "$CERTS/local-server.pem" ]; then
-      for _name in "$_domain" $_admin ${_domain:+auth.$_domain html.$_domain share.$_domain webview.$_domain jinro.$_domain acsess.$_domain tunnel.$_domain}; do
+      for _name in "$_domain" $_admin ${_domain:+auth.$_domain html.$_domain share.$_domain webview.$_domain jinro.$_domain acsess.$_domain tunnel.$_domain walk.$_domain}; do
         if [ -z "$_name" ]; then
           continue
         fi

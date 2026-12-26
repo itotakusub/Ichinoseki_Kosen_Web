@@ -12,6 +12,10 @@
 #                                          **今の証明書(置き場 D)にある名前は、全部 --also に並べる。**
 #                                          1 つでも抜けていると発行の前に止まる(2026-12-14 に acsess.ito4.jp が
 #                                          抜けて Web 中継が Cloudflare の 526 になった)。意図して外すなら --drop NAME
+#   ./host-cert.sh add [NAME]… [--dry-run]  **今の証明書に名前を足す。今ある名前は自分で読んで全部残す**(2026-12-26。
+#                                          利用者「コマンド文が長くなっているので短く」)。walk のように、前だけでも書ける。
+#                                          NAME を省くと、足りない名前(missing)を全部足す。PC からは scripts/cert.ps1
+#   ./host-cert.sh missing                 このサイトが使うのに証明書に無い名前を、1 行ずつ出す(読むだけ)
 #   ./host-cert.sh fix-conf [--dry-run]    更新の設定(renewal/*.conf)を webroot に揃える
 #
 #   cron(host-updates-setup.sh が仕込む):
@@ -52,6 +56,7 @@ EMAIL=""
 WWW=0
 ALSO=""
 DROP=""
+ADD=""
 DRY=0
 
 # 残りがこれを切ったら注意、さらにこれを切ったら失敗(= cron からメールが届く)。
@@ -74,14 +79,20 @@ while [ $# -gt 0 ]; do
     --also) ALSO="$ALSO $2"; shift 2 ;;
     --drop) DROP="$DROP $2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    status|renew|issue|fix-conf) CMD="$1"; shift ;;
-    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
-    *) echo "知らない引数: $1" >&2; exit 2 ;;
+    status|renew|issue|add|missing|fix-conf) CMD="$1"; shift ;;
+    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
+    *)
+      # add のあとは、足す名前(walk でも walk.ito4.jp でもよい)
+      if [ "$CMD" = "add" ] && printf '%s' "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'; then
+        ADD="$ADD $1"; shift
+      else
+        echo "知らない引数: $1" >&2; exit 2
+      fi ;;
   esac
 done
 
 if [ -z "$CMD" ]; then
-  echo "status / renew / issue / fix-conf のどれかを指定してください(--help で説明)" >&2
+  echo "status / renew / add / issue / missing / fix-conf のどれかを指定してください(--help で説明)" >&2
   exit 2
 fi
 
@@ -201,7 +212,7 @@ do_status() {
       if [ -n "$_admin" ] && [ "$_admin" != "$_domain" ]; then
         case ",${_san}," in
           *",DNS:${_admin},"*) echo "   管理用の名前(${_admin})も入っています。" ;;
-          *) echo "★ 管理用の名前(${_admin})が証明書にありません。issue --domain ${_domain} --also ${_admin} で足してください。"; _rc=1 ;;
+          *) echo "★ 管理用の名前(${_admin})が証明書にありません。add ${_admin} で足してください。"; _rc=1 ;;
         esac
       fi
       # サインインの入口(443 番の Logto。2026-10-19)を .env で切り替えているなら、その名前も入っていること。
@@ -210,7 +221,7 @@ do_status() {
       if [ -n "$_auth" ]; then
         case ",${_san}," in
           *",DNS:${_auth},"*) echo "   サインインの名前(${_auth})も入っています。" ;;
-          *) echo "★ サインインの名前(${_auth})が証明書にありません。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth} で足してください。"; _rc=1 ;;
+          *) echo "★ サインインの名前(${_auth})が証明書にありません。add ${_auth} で足してください。"; _rc=1 ;;
         esac
       fi
       # HTML 展開サイトの見せる側(2026-11-05。nginx の html の server)。.env に無ければ html.<ドメイン>(compose.vps.yaml と同じ導き方)。
@@ -219,14 +230,14 @@ do_status() {
       _html="${_html:-html.${_domain}}"
       case ",${_san}," in
         *",DNS:${_html},"*) echo "   HTML 展開の名前(${_html})も入っています。" ;;
-        *) echo "★ HTML 展開の名前(${_html})が証明書にありません。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share:-share.${_domain}} で足してください。"; _rc=1 ;;
+        *) echo "★ HTML 展開の名前(${_html})が証明書にありません。add ${_html} で足してください。"; _rc=1 ;;
       esac
       # HTML 展開の共有リンク(2026-11-05。同じ html の server)。.env に無ければ share.<ドメイン>
       _share="$(env_value KM_SHARE_DOMAIN)"
       _share="${_share:-share.${_domain}}"
       case ",${_san}," in
         *",DNS:${_share},"*) echo "   共有リンクの名前(${_share})も入っています。" ;;
-        *) echo "★ 共有リンクの名前(${_share})が証明書にありません。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} で足してください。"; _rc=1 ;;
+        *) echo "★ 共有リンクの名前(${_share})が証明書にありません。add ${_share} で足してください。"; _rc=1 ;;
       esac
       # VS Code 型のエディタ(/code/)の枠(段 11-3。2026-11-08。nginx の webview の server)。.env に無ければ webview.<ドメイン>。
       # **11-7 で /code/ を本番へ出すまでは注意だけ**(失敗にしない。それまでは本番で使わない名前のため)
@@ -234,7 +245,7 @@ do_status() {
       _webview="${_webview:-webview.${_domain}}"
       case ",${_san}," in
         *",DNS:${_webview},"*) echo "   エディタの枠の名前(${_webview})も入っています。" ;;
-        *) echo "   注意: エディタの枠の名前(${_webview})が証明書にありません(/code/ を出すとき。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} --also ${_webview})" ;;
+        *) echo "   注意: エディタの枠の名前(${_webview})が証明書にありません(/code/ を出すとき。add ${_webview})" ;;
       esac
       # 人狼ゲーム(段 16-4。2026-11-16。nginx の jinro の server)。.env に無ければ jinro.<ドメイン>。
       # **開く(段 16-10)までは注意だけ**(失敗にしない。DNS もまだ無い)
@@ -242,7 +253,7 @@ do_status() {
       _jinro="${_jinro:-jinro.${_domain}}"
       case ",${_san}," in
         *",DNS:${_jinro},"*) echo "   人狼ゲームの名前(${_jinro})も入っています。" ;;
-        *) echo "   注意: 人狼ゲームの名前(${_jinro})が証明書にありません(開くとき。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} --also ${_webview} --also ${_jinro})" ;;
+        *) echo "   注意: 人狼ゲームの名前(${_jinro})が証明書にありません(開くとき。add ${_jinro})" ;;
       esac
       # Web 中継(段 17。2026-11-19。nginx の acsess の server)。.env に無ければ acsess.<ドメイン>(綴りは指示書のまま)。
       # **使い始めるまでは注意だけ**(失敗にしない)。Cloudflare(橙・Full strict)は名前の無い証明書を 526 で断る
@@ -250,7 +261,7 @@ do_status() {
       _acsess="${_acsess:-acsess.${_domain}}"
       case ",${_san}," in
         *",DNS:${_acsess},"*) echo "   Web 中継の名前(${_acsess})も入っています。" ;;
-        *) echo "   注意: Web 中継の名前(${_acsess})が証明書にありません(使うとき。issue --domain ${_domain} --also ${_admin:-${_domain}} --also ${_auth:-auth.${_domain}} --also ${_html} --also ${_share} --also ${_webview} --also ${_jinro} --also ${_acsess})" ;;
+        *) echo "   注意: Web 中継の名前(${_acsess})が証明書にありません(使うとき。add ${_acsess})" ;;
       esac
       # 通り道(段 40。2026-12-14。nginx の tunnel の server・Cloudflare を通さない灰)。**使い始めるまでは注意だけ**。
       # 名前が無いと、アプリ「高専マップ 中継 VPN」が証明書の名前違いで入れない
@@ -258,7 +269,14 @@ do_status() {
       _tunnel="${_tunnel:-tunnel.${_domain}}"
       case ",${_san}," in
         *",DNS:${_tunnel},"*) echo "   通り道の名前(${_tunnel})も入っています。" ;;
-        *) echo "   注意: 通り道の名前(${_tunnel})が証明書にありません(使うとき。issue の --also に ${_tunnel} を足す)" ;;
+        *) echo "   注意: 通り道の名前(${_tunnel})が証明書にありません(使うとき。add ${_tunnel})" ;;
+      esac
+      # ブラウザの中を歩く 3D(段 76。2026-12-26。nginx の walk の server・橙)。**使い始めるまでは注意だけ**
+      _walk="$(env_value KM_WALK_DOMAIN)"
+      _walk="${_walk:-walk.${_domain}}"
+      case ",${_san}," in
+        *",DNS:${_walk},"*) echo "   3D で歩くページの名前(${_walk})も入っています。" ;;
+        *) echo "   注意: 3D で歩くページの名前(${_walk})が証明書にありません(使うとき。add ${_walk})" ;;
       esac
       _served="$(served_fingerprint "$_domain" || true)"
       if [ -z "$_served" ]; then
@@ -437,8 +455,85 @@ EOF
   return 1
 }
 
+# このサイトが使う名前(compose.vps.yaml と同じ導き方)を 1 行ずつ。.env に無ければ <前>.<ドメイン>。
+# 管理画面とサインインは、.env で別の名前にしているときだけ
+expected_names() {
+  _base="$(env_value KM_DOMAIN)"
+  for _prefix in ADMIN AUTH; do
+    _value="$(env_value "KM_${_prefix}_DOMAIN")"
+    if [ -n "$_value" ] && [ "$_value" != "$_base" ]; then
+      lower "$_value"; echo
+    fi
+  done
+  for _prefix in HTML SHARE WEBVIEW JINRO ACSESS TUNNEL WALK; do
+    _value="$(env_value "KM_${_prefix}_DOMAIN")"
+    lower "${_value:-${_prefix}.${_base}}"; echo
+  done
+}
+
+# 今の証明書(置き場 = KM_DOMAIN)に入っている名前を 1 行ずつ。読めなければ失敗
+current_names() {
+  _base="$(env_value KM_DOMAIN)"
+  _lines="$(cert_list)" || return 1
+  printf '%s\n' "$_lines" | awk -F'|' -v d="$_base" '$1 == d {print $3}' | tr ',' '\n' | sed -n 's/^DNS://p' | tr '[:upper:]' '[:lower:]'
+}
+
+do_missing() {
+  if ! _have="$(current_names)" || [ -z "$_have" ]; then
+    echo "★ 今の証明書を読めません(certbot のコンテナ / letsencrypt ボリュームを確かめてください)" >&2
+    return 1
+  fi
+  for _name in $(expected_names); do
+    if ! printf '%s\n' "$_have" | grep -Fqx -- "$_name"; then
+      echo "$_name"
+    fi
+  done
+}
+
+# 名前を足す。**今ある名前は全部残す**(issue だと全部を手で並べる必要があり、コマンドが長くなっていた)。
+# メールは要らない(証明書があるなら、Let's Encrypt の登録も済んでいる)
+do_add() {
+  DOMAIN="$(env_value KM_DOMAIN)"
+  if [ -n "$ALSO$DROP" ] || [ "$WWW" -eq 1 ]; then
+    echo "add は --also・--drop・--www と一緒に使えません(名前を外すのは issue の --drop)" >&2
+    return 2
+  fi
+  if [ -z "$DOMAIN" ] || ! _have="$(current_names)" || [ -z "$_have" ]; then
+    echo "★ 今の証明書を読めません。初めて取るときは issue を使ってください。"
+    return 1
+  fi
+  _want="$ADD"
+  if [ -z "$_want" ]; then
+    _want="$(do_missing)"
+  fi
+  _new=""
+  for _name in $_want; do
+    case "$_name" in
+      *.*) _name="$(lower "$_name")" ;;
+      *) _name="$(lower "$_name").$DOMAIN" ;;
+    esac
+    if printf '%s\n' "$_have" | grep -Fqx -- "$_name"; then
+      echo "  もう入っています: $_name"
+    else
+      _new="$_new $_name"
+    fi
+  done
+  if [ -z "$_new" ]; then
+    echo "足す名前はありません。証明書はそのままです。"
+    return 0
+  fi
+  echo "足す名前:$_new"
+  for _name in $_have; do
+    if [ "$_name" != "$(lower "$DOMAIN")" ]; then
+      ALSO="$ALSO $_name"
+    fi
+  done
+  ALSO="$ALSO$_new"
+  do_issue
+}
+
 do_issue() {
-  if [ -z "$DOMAIN" ] || [ -z "$EMAIL" ]; then
+  if [ -z "$DOMAIN" ] || { [ -z "$EMAIL" ] && [ "$CMD" != "add" ]; }; then
     echo "--domain と --email が要ります(email は期限切れの警告を Let's Encrypt から受け取る宛先)" >&2
     return 2
   fi
@@ -537,7 +632,7 @@ do_issue() {
   # --cert-name で置き場の名前を D に固定し、--expand で**既にある証明書に名前を足す**ことを許す
   # (無いと certbot は「名前が増えた」ことを尋ね、--non-interactive の下では止まる)
   # shellcheck disable=SC2086
-  if ! certbot_exec certonly --webroot -w "$WEBROOT" --cert-name "$DOMAIN" --expand $_args --email "$EMAIL" \
+  if ! certbot_exec certonly --webroot -w "$WEBROOT" --cert-name "$DOMAIN" --expand $_args ${EMAIL:+--email "$EMAIL"} \
       --agree-tos --no-eff-email --key-type ecdsa --non-interactive --keep-until-expiring; then
     echo "★ 発行に失敗しました。"
     return 1
@@ -611,5 +706,7 @@ case "$CMD" in
   status) do_status ;;
   renew) do_renew ;;
   issue) do_issue ;;
+  add) do_add ;;
+  missing) do_missing ;;
   fix-conf) do_fix_conf ;;
 esac

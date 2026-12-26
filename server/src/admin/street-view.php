@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/lib/db.php';
 require_once dirname(__DIR__) . '/lib/map-floors.php';
 require_once dirname(__DIR__) . '/lib/street-view-points.php';
 require_once dirname(__DIR__) . '/lib/street-one.php';
+require_once dirname(__DIR__) . '/lib/walk-link.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
 require_once dirname(__DIR__) . '/lib/assets.php';
 
@@ -23,6 +24,7 @@ require_once dirname(__DIR__) . '/lib/assets.php';
  *   見取り図で目印を選ぶか、正面を地図の上にする → 入力欄に入る。「向きを保存」を押すまで保存しない(assets/js/street-view.js)
  * - まとめて取り込む(2026-12-23、段 61・計画書の段階 2): この PC の scripts/street_view_3d.py が 3D から作った manifest.json と写真を選び、
  *   下見してから 1 点ずつ admin/api/street-view-import.php へ送る(assets/js/street-view-import.js)
+ * - 学校の中を歩く 3D の限定リンク(2026-12-26、段 76。lib/walk-link.php): walk.<本体> のリンクを作る・止める
  * - 1 地点だけ見せるリンク(2026-12-24、段 70。lib/street-one.php): パスワードなしで開ける /street.php のリンクを作る・止める
  *
  * 公開の地図とアプリには、写真のある点だけが出る(管理画面「地図の公開設定」の「ストリートビューを来場者にも出す」に従う)。
@@ -141,8 +143,21 @@ try {
                 header('Location: ' . $back . '&saved=one_cleared#km-street-one', true, 303);
                 exit;
             }
-            if ($formAction === 'adopt_roads') {
-                $made = km_street_view_adopt_road_photos($pdo, $actorName);
+            if ($formAction === 'walk_make') {
+                $days = (int) ($_POST['walk_days'] ?? -1);
+                km_walk_make($pdo, $days);
+                // リンクの中身(トークン)は記録に書かない
+                km_admin_log_record('content', 'map.walk_make', $days === 0 ? '止めるまで' : $days . ' 日');
+                header('Location: ' . $back . '&saved=walk_made#km-walk', true, 303);
+                exit;
+            }
+            if ($formAction === 'walk_clear') {
+                km_walk_clear($pdo);
+                km_admin_log_record('content', 'map.walk_clear', '');
+                header('Location: ' . $back . '&saved=walk_cleared#km-walk', true, 303);
+                exit;
+            }
+            if ($formAction === 'adopt_roads') {                $made = km_street_view_adopt_road_photos($pdo, $actorName);
                 km_admin_log_record('content', 'map.street_view_adopt', '道ノードの写真を点へ: ' . $made . ' か所');
                 header('Location: ' . $back . '&saved=adopted&count=' . $made, true, 303);
                 exit;
@@ -162,6 +177,8 @@ try {
         'photo_heading' => '写真の向きを保存しました。',
         'one_made' => '1 地点だけ見せるリンクを作りました。下の欄からコピーして渡してください。',
         'one_cleared' => '1 地点だけ見せるリンクを止めました。',
+        'walk_made' => '学校の中を歩く 3D のリンクを作りました。下の欄からコピーして渡してください。',
+        'walk_cleared' => '学校の中を歩く 3D のリンクを止めました(長くて 1 分で開けなくなります)。',
         'adopted' => '道ノードの写真を ' . (int) ($_GET['count'] ?? 0) . ' か所の点へ移しました。',
     ][$saved] ?? null;
 
@@ -173,6 +190,8 @@ try {
     $roadPhotos = km_street_view_road_photo_count($pdo);
     $oneChoices = km_street_one_choices();
     $oneLink = km_street_one_current($pdo);
+    $walkRelease = km_walk_release();
+    $walkLink = km_walk_current($pdo);
 } catch (Throwable $exception) {
     error_log('street-view.php: ' . $exception->getMessage());
     $dbError = km_admin_error_message($exception, '詳しくはサーバーのログを照合してください。');
@@ -258,8 +277,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php if ($oneLink !== null): ?>
                     <label class="form-label" for="km-street-one-url">いまのリンク(<?= km_e($oneLink['floor']) ?> 階・<?= km_e($oneLink['still']) ?>・<?= km_e(date('Y/m/d H:i', $oneLink['expiresAt'])) ?> まで)</label>
                     <div class="input-group mb-2">
-                      <input class="form-control" id="km-street-one-url" type="text" readonly value="<?= km_e(km_site_url(null, '/street.php?t=' . $oneLink['token'])) ?>" data-km-street-one-url>
-                      <button type="button" class="btn btn-outline-secondary" data-km-street-one-copy>コピー</button>
+                      <input class="form-control" id="km-street-one-url" type="text" readonly value="<?= km_e(km_site_url(null, '/street.php?t=' . $oneLink['token'])) ?>">
+                      <button type="button" class="btn btn-outline-secondary" data-km-copy="km-street-one-url">コピー</button>
                     </div>
                     <form method="post" class="mb-4" data-km-confirm="このリンクを止めます。渡した相手は見られなくなります。よろしいですか?">
                       <?= km_csrf_field() ?>
@@ -303,8 +322,52 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
             <?php endif; ?>
 
-            <ul class="nav nav-pills mb-3 flex-wrap">
-              <?php foreach ($floors as $floor): ?>
+            <?php // 学校の中を歩く 3D の限定リンク(段 76)。中身は PC の scripts/walk-push.ps1 が置く ?>
+            <?php if ($dbError === null): ?>
+              <div class="card mb-4" id="km-walk">
+                <div class="card-header"><h3 class="card-title">学校の中を歩く 3D のリンク(パスワードなし)</h3></div>
+                <div class="card-body">
+                  <p class="fs-7 text-body-secondary">
+                    リンクを知っている人は、ログインもアクセスコードも無しで、1〜5 階をブラウザで歩けます。貼ってある写真はありません。
+                    リンクは 1 本だけで、作り直すと前のリンクは使えなくなります。パソコンの Chrome か Edge 向けです。
+                  </p>
+                  <?php if ($walkRelease === null): ?>
+                    <p class="mb-3">まだ 3D のデータを置いていません。PC で scripts/walk-push.ps1 を動かすと、ここに版が出ます。</p>
+                  <?php else: ?>
+                    <p class="mb-3">載っている版: <?= km_e($walkRelease['release']) ?>(<?= km_e(number_format($walkRelease['bytes'] / 1048576)) ?> MB・<?= (int) $walkRelease['files'] ?> ファイル)</p>
+                  <?php endif; ?>
+                  <?php if ($walkLink !== null): ?>
+                    <label class="form-label" for="km-walk-url">いまのリンク(<?= $walkLink['expiresAt'] === 0 ? '止めるまで' : km_e(date('Y/m/d H:i', $walkLink['expiresAt'])) . ' まで' ?>)</label>
+                    <div class="input-group mb-2">
+                      <input class="form-control" id="km-walk-url" type="text" readonly value="<?= km_e(km_site_walk_origin() . '/' . $walkLink['token'] . '/') ?>">
+                      <button type="button" class="btn btn-outline-secondary" data-km-copy="km-walk-url">コピー</button>
+                    </div>
+                    <form method="post" class="mb-4" data-km-confirm="このリンクを止めます。渡した相手は見られなくなります。よろしいですか?">
+                      <?= km_csrf_field() ?>
+                      <input type="hidden" name="form_action" value="walk_clear">
+                      <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">リンクを止める</button>
+                    </form>
+                  <?php endif; ?>
+                  <form method="post" class="d-flex flex-wrap align-items-end gap-2">
+                    <?= km_csrf_field() ?>
+                    <input type="hidden" name="form_action" value="walk_make">
+                    <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
+                    <div>
+                      <label class="form-label" for="km-walk-days">期限</label>
+                      <select class="form-select" id="km-walk-days" name="walk_days">
+                        <?php foreach (KM_WALK_DAYS as $days): ?>
+                          <option value="<?= $days ?>" <?= $days === 30 ? 'selected' : '' ?>><?= $days === 0 ? '止めるまで' : $days . ' 日' ?></option>
+                        <?php endforeach; ?>
+                      </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><?= $walkLink === null ? 'リンクを作る' : 'リンクを作り直す' ?></button>
+                  </form>
+                </div>
+              </div>
+            <?php endif; ?>
+
+            <ul class="nav nav-pills mb-3 flex-wrap">              <?php foreach ($floors as $floor): ?>
                 <li class="nav-item">
                   <a class="nav-link <?= $floor['id'] === $floorId ? 'active' : '' ?>" href="./street-view.php?floor=<?= km_e(rawurlencode($floor['id'])) ?>">
                     <?= km_e($floor['label']) ?><?php if (($countsByFloor[$floor['id']] ?? 0) > 0): ?> <span class="badge text-bg-secondary"><?= (int) $countsByFloor[$floor['id']] ?></span><?php endif; ?>

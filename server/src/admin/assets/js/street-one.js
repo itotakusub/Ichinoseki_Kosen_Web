@@ -4,6 +4,21 @@
  */
 (function () {
     'use strict';
+    // リンクのコピー。data-km-copy に欄の id(1 地点のリンクと、学校の中を歩く 3D のリンク = 段 76)
+    document.querySelectorAll('[data-km-copy]').forEach((copy) => {
+        copy.addEventListener('click', async () => {
+            const field = document.getElementById(copy.dataset.kmCopy);
+            field.select();
+            try {
+                await navigator.clipboard.writeText(field.value);
+                copy.textContent = 'コピーしました';
+            } catch (error) {
+                // 選んだままにしておくので、手でコピーできる
+                copy.textContent = 'Ctrl + C でコピー';
+            }
+        });
+    });
+
     const card = document.querySelector('[data-km-street-one]');
     if (!card) return;
     const select = card.querySelector('[data-km-street-one-point]');
@@ -22,18 +37,4 @@
         });
     }
 
-    const copy = card.querySelector('[data-km-street-one-copy]');
-    if (copy) {
-        copy.addEventListener('click', async () => {
-            const field = card.querySelector('[data-km-street-one-url]');
-            field.select();
-            try {
-                await navigator.clipboard.writeText(field.value);
-                copy.textContent = 'コピーしました';
-            } catch (error) {
-                // 選んだままにしておくので、手でコピーできる
-                copy.textContent = 'Ctrl + C でコピー';
-            }
-        });
-    }
 })();

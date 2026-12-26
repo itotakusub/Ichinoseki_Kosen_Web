@@ -1,8 +1,8 @@
-# ファイルの一覧 — Website(server)
+# ファイルの一覧 — Website
 
-台本 `scripts/file-map.ps1` が作る(2026-12-26 17:55)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-26 23:32)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 794(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 800(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -331,6 +331,7 @@
 - `proxy-relay.conf` — Web 中継(段 17、2026-11-19。acsess.<ドメイン>)へ渡す共通の設定。
 - `proxy-web.conf` — 9443(Web アプリ)へ渡すときの共通設定。
 - `taskmgr-allow.local.conf.example` — タスクマネージャー(/admin/taskmgr.php とそのデータの口)に入れる送り元(2026-10-05)。
+- `walk-headers.conf` — 学校の中を歩く 3D(walk.<ドメイン>。段 76、2026-12-26)のファイル全部に付ける見出し。
 
 ## scripts/
 
@@ -344,6 +345,7 @@
 - `backup-lib.ps1`
 - `backup-task-run.ps1` — タスクスケジューラから呼ぶ週次バックアップ。
 - `bench-web.ps1` — この PC から本番の Web の応答を測り、ベンチマークの履歴に足す(2026-11-06)。
+- `cert.ps1` — 本番の証明書に、足りない名前を足す(引数なしで動かすだけ)。
 - `check-integrity.ps1` — 本番のファイルのハッシュを、PC に残した配備の控えと突き合わせる(改ざんの見張り。読むだけ)。
 - `check-qr-port.ps1` — PHP の QR 実装(src/lib/qr.php)が、PowerShell 版(new-map-qr.ps1)と一致するか確かめる。
 - `check-updates.sh` — コンテナの更新を調べ、変化があれば管理者へメールを送る。
@@ -409,6 +411,7 @@
 - `testhost-sync.ps1` — 検証機(既定 <IP>)を本番と同じにする: 手元のコードを配備(up)→ nginx を起こし直す(restart)→ 本番の控えからデータを移す。
 - `testhost-windows.ps1` — 検証機の入れ物(<IP> の Windows)で、要らない機能・サービスを止める。
 - `update-containers.ps1` — コンテナの更新(Node・PHP・Logto・DB など)を、番号を選んで順に進める。
+- `walk-push.ps1` — 学校の中を歩く 3D(Unreal Engine の Wasm 版)を、本番の walk/ に置いて切り替える。
 
 ## scripts/tests/
 
@@ -448,6 +451,7 @@
 - `sign-out.php` — 「押せば出られる」画面。
 - `street.php` — ストリートビューを 1 地点だけ見せるページ(2026-12-24、段 70。lib/street-one.php)。
 - `terms.php` — 利用規約(誰でも見られる公開ページ)。
+- `walk.php` — 学校の中をブラウザで歩く 3D の、限定リンクの入口(2026-12-26、段 76。lib/walk-link.php)。
 
 ## src/admin/
 
@@ -807,6 +811,7 @@
 - `user-stats.php` — Android アプリのヘッダーに出す利用者の人数。
 - `visit-log.php` — 訪問者の記録(2026-10-06。2026-10-05 の計画 B、利用者の指示「外国からのアクセスを確かめる」)。
 - `visitor-geo.php` — 訪問者の位置(国・地域・都市・ASN・ISP)を DB に残す(2026-11-08)。
+- `walk-link.php` — 学校の中をブラウザで歩く 3D(Unreal Engine の Wasm 版)を、限定リンクで見せる(2026-12-26、段 76。 利用者「限定リンクで公開します」「写真なしだけで、walk.ito4.jp でお願いします」)。
 - `weather-telops.php` — 気象庁の天気予報の「天気の番号(テロップ番号)」の表(2026-11-05)。
 - `weather.php` — 一関の天気(2026-11-05、利用者の指示「一関の天気を取得して、天候に関係する項目に自動でチェックを付ける」)。
 - `zip-read.php` — zip の中身を取り出す(2026-10-21。階の画像をまとめて差し替える admin/map-floors.php が使う)。
@@ -959,6 +964,10 @@
 - `street-view-import.test.js` — `admin/assets/js/street-view-import.js` の parseManifest の検査(2026-12-23、段階 2)。
 - `visitors-attacks.test.js` — `admin/assets/js/visitors-attacks.js` の検査(2026-12-05)。
 - `weather.test.js` — 一関の天気と「雨の日」の自動(Main/weather.js。2026-11-05)。
+
+## walk/
+
+- `README.md` — 学校の中を歩く 3D の置き場(段 76)
 
 ## web-relay/
 

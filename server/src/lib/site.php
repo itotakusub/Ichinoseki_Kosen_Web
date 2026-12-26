@@ -372,6 +372,23 @@ function km_site_webview_origin(): string
     return $parts['scheme'] . '://webview.' . $parts['host'] . ($parts['port'] === null ? '' : ':' . $parts['port']);
 }
 
+/**
+ * 学校の中を歩く 3D の限定リンク(段 76。2026-12-26。lib/walk-link.php)。末尾にスラッシュは付けない。
+ * 正本は環境変数 `KM_WALK_URL`。無ければ `https://walk.<本体のホスト>`。
+ *
+ * 共有リンク(share.<本体>)と分けるのは、他人が共有したページの JS から、この 3D がブラウザに置く保存領域に触れさせないため
+ */
+function km_site_walk_origin(): string
+{
+    $url = trim((string) getenv('KM_WALK_URL'));
+    if ($url !== '' && is_array($parsed = parse_url($url)) && isset($parsed['host'], $parsed['scheme'])) {
+        return strtolower($parsed['scheme']) . '://' . strtolower($parsed['host']) . (isset($parsed['port']) ? ':' . (int) $parsed['port'] : '');
+    }
+    $parts = km_site_parts();
+
+    return $parts['scheme'] . '://walk.' . $parts['host'] . ($parts['port'] === null ? '' : ':' . $parts['port']);
+}
+
 /** 「host:port」の表示用。接続先を人に見せるところで使う。 */
 function km_site_host_port(string $service): string
 {

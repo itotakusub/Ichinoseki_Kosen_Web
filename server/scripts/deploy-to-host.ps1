@@ -200,7 +200,7 @@ if ($User -eq '') { $User = $preset.User }
 if ($KeyPath -eq '') { $KeyPath = $preset.KeyPath }
 if ($RemotePath -eq '') { $RemotePath = $preset.RemotePath }
 
-$Root = Split-Path -Parent (Split-Path -Parent $PSCommandPath)   # …\Website\server
+$Root = Split-Path -Parent (Split-Path -Parent $PSCommandPath)   # …\Website
 
 <#
   ---------------------------------------------------------------- バックアップ
@@ -389,6 +389,8 @@ $include = @(
     './jinro'
     # Web 中継(段 17。2026-11-19)。acsess.<ドメイン> の web-relay が app/ を :ro で読み、像は requirements.txt で作る。試験と __pycache__ は下で除く
     './web-relay'
+    # 学校の中を歩く 3D(段 76。2026-12-26)の置き場。**中身(数百 MB)は配らない**。フォルダを kmops の持ち物で作るための 1 枚だけ。中身は walk-push.ps1
+    './walk/README.md'
     # ローカル環境(LAN の検証機)で重ねる差分。本番では .env の COMPOSE_FILE が読まないので、置いてあっても効かない
     './compose.local.yaml'
     <#

@@ -9,7 +9,7 @@
 #   アクセスログは止める(パスとクエリ = 中継先が残るため。記録はアプリがドメインだけ書く)。
 #   X-Forwarded-* は信じない(送り元はアプリが nginx の網からの X-Real-IP だけで見る)
 # - WebSocket は wsproto(通り道。段 40)。--limit-concurrency は通り道の全体の上限(KM_RELAY_TUNNEL_TOTAL 96)+ 中継の分
-FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
+FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

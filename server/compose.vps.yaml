@@ -22,6 +22,7 @@
 #   KM_HTML_DOMAIN(nginx)・KM_HTML_URL(web)  html.${KM_DOMAIN}(HTML 展開サイトの見せる側。2026-11-05。証明書と DNS が要る)
 #   KM_SHARE_DOMAIN(nginx)・KM_SHARE_URL(web)  share.${KM_DOMAIN}(HTML 展開サイトの共有リンク。2026-11-05。証明書と DNS が要る)
 #   KM_WEBVIEW_DOMAIN(nginx)・KM_WEBVIEW_URL(web)  webview.${KM_DOMAIN}(/code/ の枠。2026-11-08 段 11-3。証明書と DNS が要る)
+#   KM_WALK_DOMAIN(nginx)・KM_WALK_URL(web)  walk.${KM_DOMAIN}(学校の中を歩く 3D の限定リンク。2026-12-26 段 76。証明書と DNS が要る)
 #   KM_JINRO_DOMAIN(nginx)  jinro.${KM_DOMAIN}(人狼ゲーム。2026-11-16 段 16-4。証明書と DNS が要る)
 #   KM_ACSESS_DOMAIN(nginx)・KM_RELAY_PUBLIC_URL(web・web-relay)  acsess.${KM_DOMAIN}(Web 中継。2026-11-19 段 17。証明書と DNS が要る)
 #   KM_TUNNEL_DOMAIN(nginx・web)  tunnel.${KM_DOMAIN}(通り道。2026-12-14 段 40。証明書と DNS の A レコード(灰)が要る)
@@ -92,6 +93,8 @@ services:
       - ./run/visitlog:/var/www/visitlog:ro
       # アプリの受け箱(2026-10-09)。ホストの cron が置き、web は読むだけ(compose.yaml と同じ)
       - ./run/apk-inbox:/var/www/apkinbox:ro
+      # 学校の中を歩く 3D(段 76)。いま載っている版の名前(walk/current.json)を読むだけ(compose.yaml と同じ)
+      - ./walk:/var/www/walk:ro
       # PHP のセッション(2026-10-29。配備で web を作り直してもログインが消えない)。compose.yaml と同じ
       - web_sessions:/var/lib/km-sessions
       - type: bind
@@ -136,6 +139,8 @@ services:
       KM_SHARE_URL: ${KM_SHARE_URL:-https://${KM_SHARE_DOMAIN:-share.${KM_DOMAIN}}}
       # VS Code 型のエディタの枠(段 11-3。src/lib/site.php の km_site_webview_origin)。reverse-proxy の KM_WEBVIEW_DOMAIN と同じ導き方
       KM_WEBVIEW_URL: ${KM_WEBVIEW_URL:-https://${KM_WEBVIEW_DOMAIN:-webview.${KM_DOMAIN}}}
+      # 学校の中を歩く 3D の限定リンク(段 76。src/lib/site.php の km_site_walk_origin)。reverse-proxy の KM_WALK_DOMAIN と同じ導き方
+      KM_WALK_URL: ${KM_WALK_URL:-https://${KM_WALK_DOMAIN:-walk.${KM_DOMAIN}}}
       # Web 中継(段 17。src/lib/relay.php)。reverse-proxy の KM_ACSESS_DOMAIN と同じ導き方
       KM_RELAY_PUBLIC_URL: ${KM_RELAY_PUBLIC_URL:-https://${KM_ACSESS_DOMAIN:-acsess.${KM_DOMAIN}}}
       # 通り道の名前(段 40)。reverse-proxy の KM_TUNNEL_DOMAIN と同じ導き方
@@ -259,6 +264,8 @@ services:
       KM_SHARE_DOMAIN: ${KM_SHARE_DOMAIN:-share.${KM_DOMAIN}}
       # VS Code 型のエディタ(/code/)の枠の名前(段 11-3。2026-11-08)。web の KM_WEBVIEW_URL と同じ導き方。証明書と DNS が要る
       KM_WEBVIEW_DOMAIN: ${KM_WEBVIEW_DOMAIN:-webview.${KM_DOMAIN}}
+      # 学校の中を歩く 3D の限定リンク(段 76。2026-12-26)。web の KM_WALK_URL と同じ名前にすること。証明書と DNS が要る
+      KM_WALK_DOMAIN: ${KM_WALK_DOMAIN:-walk.${KM_DOMAIN}}
       # 人狼ゲームの名前(段 16-4。2026-11-16)。証明書(host-cert.sh issue --also)と DNS(Cloudflare の橙)が要る
       KM_JINRO_DOMAIN: ${KM_JINRO_DOMAIN:-jinro.${KM_DOMAIN}}
       # Web 中継の名前(段 17。2026-11-19)。証明書(host-cert.sh issue --also)と DNS(Cloudflare の橙)が要る
@@ -275,6 +282,8 @@ services:
     volumes: !override
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./nginx/km:/etc/nginx/km:ro
+      # 学校の中を歩く 3D の中身(段 76。scripts/walk-push.ps1 が置く。読むだけ)
+      - ./walk:/srv/walk:ro
       - letsencrypt:/etc/letsencrypt:ro
       - certbot_webroot:/var/www/certbot:ro
       # 訪問者の記録(2026-10-06)。compose.yaml と同じものをここにも書く(この一覧は `!override`)
