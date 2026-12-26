@@ -1,6 +1,6 @@
 # ファイルの一覧 — Website(server)
 
-台本 `scripts/file-map.ps1` が作る(2026-12-26 13:57)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-26 17:55)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
 ファイルの数: 794(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
