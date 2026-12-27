@@ -67,10 +67,16 @@
     }
   });
 
+  // 帯を空にしたときに出す文。モードを選んでいる間は**そのモードの案内**(地図を見ている人の目に入る所に出す。段 77-2)
+  const IDLE_HINT = ['page.mapEditor.statusIdle', '操作の案内と結果は、ここに出ます。'];
+  let idleHint = IDLE_HINT;
   const setStatus = (message, isError = false) => {
     if (!statusEl) return;
-    statusEl.textContent = message;
+    // 言葉を切り替えたときに、結果の文が案内へ戻らないようにする(案内を出しているときだけ訳し直す)
+    if (message === '') statusEl.dataset.i18n = idleHint[0]; else delete statusEl.dataset.i18n;
+    statusEl.textContent = message === '' ? t(...idleHint) : message;
     statusEl.classList.toggle('text-danger', isError);
+    statusEl.classList.toggle('fw-bold', isError);
     statusEl.classList.toggle('text-body-secondary', !isError);
   };
 
@@ -397,7 +403,7 @@
     move: ['page.mapEditor.hintMove', '動かしたい地点をクリックし、次に移動先をクリックします。'],
     edit: ['page.mapEditor.hintEdit', '編集したい地点をクリックします。'],
     edge: ['page.mapEditor.hintEdge', 'つなぎたい地点を2つ続けてクリックします。'],
-    align: ['page.mapEditor.hintAlign', '揃えたい地点をクリックで選び、下のボタンを押します。'],
+    align: ['page.mapEditor.hintAlign', '揃えたい地点をクリックで選び、「選んだ点を整列する」を押します。'],
     delete: ['page.mapEditor.hintDelete', '削除したい地点をクリックします(つながる経路も消えます)。'],
     'event-closure': [
       'page.mapEditor.hintEventClosure',
@@ -426,6 +432,7 @@
       hintEl.dataset.i18n = key;
       hintEl.textContent = t(key, fallback);
     }
+    idleHint = next === 'none' ? IDLE_HINT : [key, fallback];
     setStatus('');
   };
 

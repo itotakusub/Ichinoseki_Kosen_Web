@@ -225,6 +225,43 @@ if ($dbError === null && isset($pdo) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') ==
     }
 }
 $editorLink = static fn (string $id): string => './map-editor.php?' . http_build_query(['node' => $id]);
+// 直す所へのリンク。扉(出入口として合成したもの)は地図編集に無いので、「通路の網と色分け」の扉の一覧へ(段 77-2)
+$fixLink = static fn (string $id): string => empty($nodes[$id]['door']) ? $editorLink($id) : './map-auto-paths.php#km-auto-paths-door-card';
+
+/*
+ * 届かない地点を見取り図の上に出す(2026-12-27、段 77-2)。名前だけでは「どの廊下が切れているか」が分からないため。
+ * 多い階から 3 つまで。図が作れなくても、下の表は今までどおり出る
+ */
+$unreachablePlans = [];
+if ($dbError === null && isset($pdo) && $reach['unreachable'] !== []) {
+    try {
+        require_once __DIR__ . '/_inc/floor-plan.php';
+        $unreachableByFloor = [];
+        foreach ($sections[0][2] as $id) {
+            $unreachableByFloor[$nodes[$id]['floor']][] = $id;
+        }
+        uasort($unreachableByFloor, static fn (array $a, array $b): int => count($b) <=> count($a));
+        foreach ($unreachableByFloor as $floor => $ids) {
+            // 図の作れない階(消えた階の地点など)は数えずに、作れた図が 3 つになるまで
+            if (count($unreachablePlans) >= 3) {
+                break;
+            }
+            $plan = km_admin_floor_plan($pdo, (string) $floor);
+            if ($plan === null || $plan['width'] <= 0 || $plan['height'] <= 0) {
+                continue;
+            }
+            $unreachablePlans[] = $plan + ['count' => count($ids), 'auto' => isset($autoPaths[$floor]), 'svg' => km_admin_floor_plan_svg(
+                $plan['width'], $plan['height'],
+                km_map_check_plan_segments($nodes, $edges, $autoPaths, (string) $floor),
+                array_map(static fn (string $id): array => ['x' => $nodes[$id]['x'], 'y' => $nodes[$id]['y'], 'title' => $nodes[$id]['name'], 'href' => $fixLink($id)], $ids),
+                $plan['label'] . ' の見取り図。届かない地点 ' . count($ids) . ' 件'
+            )];
+        }
+    } catch (Throwable $exception) {
+        error_log('admin/map-check.php floor plan: ' . $exception->getMessage());
+        $unreachablePlans = [];
+    }
+}
 
 require __DIR__ . '/_inc/partials/head.php';
 require __DIR__ . '/_inc/partials/header.php';
@@ -247,8 +284,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
             </div>
 
             <?php // 外の図の建物で中の階が無いものを部屋にする(段 33-8) ?>
-            <div class="card mb-3" id="km-outdoor-rooms">
-              <div class="card-header"><h3 class="card-title mb-0">外の建物で中の階が無いものを部屋にする</h3></div>
+            <?php /* 書き換えの道具 2 つは畳んでおく(段 77-2。点検の結果が下に埋もれていた)。書いた後・断ったとき・下見のときは開いて見せる */ ?>
+            <details class="card mb-3 km-fold" id="km-outdoor-rooms"<?= $outdoorRoomsApplied !== null || $outdoorRoomsErrors !== [] ? ' open' : '' ?>>
+              <summary class="card-header"><h3 class="card-title mb-0">外の建物で中の階が無いものを部屋にする</h3> <span class="badge text-bg-secondary"><?= count($outdoorRoomsPlan['targets']) ?></span></summary>
               <div class="card-body">
                 <?php if ($outdoorRoomsApplied !== null): ?>
                   <div class="alert alert-success" role="status"><?= (int) $outdoorRoomsApplied ?> 地点を部屋にしました。「通路の網」で外を作り直して置き、「地図の色分け」で外を塗り直してください。アプリへは、管理アプリへ取り込み直して配信し直します。</div>
@@ -297,11 +335,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </details>
                 <?php endif; ?>
               </div>
-            </div>
+            </details>
 
             <?php // 地図での見せ方の CSV を取り込む(段 7-6) ?>
-            <div class="card mb-3" id="km-display-import">
-              <div class="card-header"><h3 class="card-title mb-0">地図での見せ方の CSV を取り込む</h3></div>
+            <details class="card mb-3 km-fold" id="km-display-import"<?= $displayApplied !== null || $displayErrors !== [] || $displayPlan !== null ? ' open' : '' ?>>
+              <summary class="card-header"><h3 class="card-title mb-0">地図での見せ方の CSV を取り込む</h3></summary>
               <div class="card-body">
                 <?php if ($displayApplied !== null): ?>
                   <div class="alert alert-success" role="status"><?= (int) $displayApplied ?> 地点の見せ方を書きました。アプリへ届けるには「地図の配信」で配信し直してください。</div>
@@ -365,7 +403,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php endif; ?>
                 <?php endif; ?>
               </div>
-            </div>
+            </details>
 
             <div class="row">
               <div class="col-12 col-xl-6">
@@ -375,7 +413,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <ul class="mb-0">
                       <li>届かない地点: <strong><?= count($reach['unreachable']) ?></strong> 件(つながりの塊 <?= (int) $reach['groups'] ?> 個)・点検を外した地点 <?= count($reach['skipped']) ?> 件</li>
                       <li>名前と階が同じ地点の組: <strong><?= count($duplicates) ?></strong> 組</li>
-                      <li>英語の名前が無い行き先: <strong><?= count($englishCheck['missing']) ?></strong> 件・小文字で始まる: <strong><?= count($englishCheck['lowercase']) ?></strong> 件・階が入る: <strong><?= count($englishCheck['floorInName']) ?></strong> 件・同じ階で同じ名前: <strong><?= count($englishCheck['duplicates']) ?></strong> 組</li>
+                      <li><a href="#km-check-no-english">英語の名前が無い行き先</a>: <strong><?= count($englishCheck['missing']) ?></strong> 件・小文字で始まる: <strong><?= count($englishCheck['lowercase']) ?></strong> 件・階が入る: <strong><?= count($englishCheck['floorInName']) ?></strong> 件・同じ階で同じ名前: <strong><?= count($englishCheck['duplicates']) ?></strong> 組</li>
                     </ul>
                   </div>
                 </div>
@@ -408,7 +446,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <input type="search" class="form-control w-auto" data-km-filter="#km-map-check-lists" placeholder="名前・階・接続 ID で絞る" aria-label="名前・階・接続 ID で絞る">
             </div>
             <div id="km-map-check-lists">
-            <?php foreach ($sections as [$title, $hint, $ids]): ?>
+            <?php foreach ($sections as $sectionIndex => [$title, $hint, $ids]): ?>
               <details class="card mb-3 km-fold">
                 <summary class="card-header"><h3 class="card-title mb-0"><?= km_e($title) ?></h3> <span class="badge <?= $ids === [] ? 'text-bg-success' : 'text-bg-warning' ?>"><?= count($ids) ?></span></summary>
                 <div class="card-body">
@@ -416,6 +454,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php if ($ids === []): ?>
                     <p class="mb-0 text-success"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>ありません</p>
                   <?php else: ?>
+                    <?php if ($sectionIndex === 0 && $unreachablePlans !== []): ?>
+                      <div class="km-plan-list mb-3">
+                        <?php foreach ($unreachablePlans as $plan): ?>
+                          <figure class="km-plan">
+                            <div class="km-plan-box">
+                              <img class="km-plan-img" src="<?= km_e($plan['url']) ?>" width="<?= (int) $plan['width'] ?>" height="<?= (int) $plan['height'] ?>" loading="lazy" alt="">
+                              <?= $plan['svg'] ?>
+                            </div>
+                            <figcaption class="fs-7 text-body-secondary mt-1"><strong><?= km_e($plan['label']) ?></strong> 届かない地点 <?= (int) $plan['count'] ?>(赤い点。押すと直す画面へ)。青い線は<?= $plan['auto'] ? '通路の網' : '通路の線' ?>です。</figcaption>
+                          </figure>
+                        <?php endforeach; ?>
+                      </div>
+                    <?php endif; ?>
                     <div class="table-responsive">
                       <table class="table table-sm align-middle mb-0 km-table-cards">
                         <thead><tr><th>階</th><th>種類</th><th>名前</th><th>接続 ID</th><th>英語</th><th></th></tr></thead>
@@ -437,6 +488,34 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 </div>
               </details>
             <?php endforeach; ?>
+
+            <?php // 英語の名前が無い行き先(段 77-2)。まとめの数がどれのことか。$sections には足さない(「今やること」の件数が増えるため) ?>
+            <details class="card mb-3 km-fold" id="km-check-no-english">
+              <summary class="card-header"><h3 class="card-title mb-0">英語の名前が無い行き先</h3> <span class="badge text-bg-secondary"><?= count($englishCheck['missing']) ?></span></summary>
+              <div class="card-body">
+                <p class="text-body-secondary fs-7">地図を英語で見たときに、日本語の名前のまま出ます。地点は「<a href="./search-aliases.php">地点の読み・別名・URL</a>」で、扉は「<a href="./map-auto-paths.php#km-auto-paths-door-card">通路の網と色分け</a>」の扉の一覧の「英語の名前」で入れます(扉は地点の一覧に並びません)。</p>
+                <?php if ($englishCheck['missing'] === []): ?>
+                  <p class="mb-0 text-body-secondary">ありません</p>
+                <?php else: ?>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="30" data-km-more-mobile="10">
+                      <thead><tr><th>階</th><th>種類</th><th>名前</th><th>接続 ID</th><th></th></tr></thead>
+                      <tbody>
+                        <?php foreach ($sortByFloorName($englishCheck['missing']) as $id): $node = $nodes[$id]; ?>
+                          <tr>
+                            <td><?= km_e($floorLabels[$node['floor']] ?? $node['floor']) ?></td>
+                            <td><?= empty($node['door']) ? km_e($typeLabels[$node['type']] ?? $node['type']) : '扉' ?></td>
+                            <td><?= km_e(str_replace(["\r\n", "\n", "\r"], ' ⏎ ', $node['name'])) ?></td>
+                            <td class="fs-7"><?= km_e($node['transfer']) ?></td>
+                            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="<?= km_e(empty($node['door']) ? './search-aliases.php?' . http_build_query(['q' => $node['name']]) : $fixLink($id)) ?>"><?= empty($node['door']) ? '読みの画面で開く' : '扉の一覧で開く' ?></a></td>
+                          </tr>
+                        <?php endforeach; ?>
+                      </tbody>
+                    </table>
+                  </div>
+                <?php endif; ?>
+              </div>
+            </details>
 
             <?php // 点検を外した地点(段 7)。地図エディタの「通路の点検を外す」・地図に出さない・出入口から案内できる建物 ?>
             <details class="card mb-3 km-fold">

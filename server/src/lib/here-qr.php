@@ -43,7 +43,7 @@ function km_here_qr_candidates(array $nodes, array $floorLabels): array
             || preg_match('/^[0-9a-f]{32}$/', (string) ($node['id'] ?? '')) !== 1) {
             continue;
         }
-        $byFloor[$floor][] = ['id' => (string) $node['id'], 'name' => $name, 'type' => (string) $node['type']];
+        $byFloor[$floor][] = ['id' => (string) $node['id'], 'name' => $name, 'type' => (string) $node['type'], 'transfer' => trim((string) ($node['transfer'] ?? ''))];
     }
     foreach ($byFloor as $floor => $list) {
         usort($list, static fn (array $a, array $b): int => strnatcmp($a['name'], $b['name']));

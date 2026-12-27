@@ -35,11 +35,14 @@
     const coordHeight = Number(form.dataset.coordHeight) || 0;
     if (!input || !preview) return;
 
-    function show(src, text, problem) {
+    function show(src, text, problem, warn) {
       preview.hidden = !src;
       if (src) preview.src = src; else preview.removeAttribute('src');
       if (empty) empty.hidden = Boolean(src) || !empty.textContent;
       meta.textContent = text || '';
+      // 押す前に気づけるよう、比が違うときだけ目立たせる(段 77-2)
+      meta.classList.toggle('text-warning-emphasis', Boolean(warn));
+      meta.classList.toggle('fw-bold', Boolean(warn));
       error.textContent = problem || '';
       error.hidden = !problem;
     }
@@ -57,16 +60,18 @@
           const h = probe.naturalHeight;
           let text = w + '×' + h + 'px・' + formatBytes(file.size);
           let problem = '';
+          let warn = false;
           if (w > MAX_DIMENSION || h > MAX_DIMENSION) {
             problem = '画像は縦横それぞれ ' + MAX_DIMENSION + 'px 以内にしてください。縮めてから選び直してください。';
           } else if (coordWidth && coordHeight) {
-            text += aspectDiffers(w, h, coordWidth, coordHeight)
-              ? ' —— ⚠ 縦横の比が座標の範囲(' + coordWidth + '×' + coordHeight + ')と違います。画像が伸びて表示され、地点の位置がずれて見えます。'
+            warn = aspectDiffers(w, h, coordWidth, coordHeight);
+            text += warn
+              ? ' —— 縦横の比が座標の範囲(' + coordWidth + '×' + coordHeight + ')と違います。画像が伸びて表示され、地点の位置がずれて見えます。'
               : ' —— 縦横の比は座標の範囲(' + coordWidth + '×' + coordHeight + ')と同じです。';
           } else {
             text += ' —— 座標の範囲はこの大きさになります。';
           }
-          show(reader.result, text, problem);
+          show(reader.result, text, problem, warn);
         };
         probe.onerror = function () { show(null, '', '画像として読めませんでした。'); };
         probe.src = reader.result;

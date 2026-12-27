@@ -289,7 +289,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php endif; ?>
                   <div class="row g-3">
                     <div class="col-12 col-lg-5">
-                      <form method="post">
+                      <form method="post"<?= $oneLink !== null ? ' data-km-confirm="前のリンクは使えなくなります。作り直しますか?"' : '' ?>>
                         <?= km_csrf_field() ?>
                         <input type="hidden" name="form_action" value="one_make">
                         <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
@@ -350,7 +350,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <button type="submit" class="btn btn-sm btn-outline-danger">リンクを止める</button>
                     </form>
                   <?php endif; ?>
-                  <form method="post" class="d-flex flex-wrap align-items-end gap-2">
+                  <form method="post" class="d-flex flex-wrap align-items-end gap-2"<?= $walkLink !== null ? ' data-km-confirm="前のリンクは使えなくなります。作り直しますか?"' : '' ?>>
                     <?= km_csrf_field() ?>
                     <input type="hidden" name="form_action" value="walk_make">
                     <input type="hidden" name="floor_id" value="<?= km_e($floorId) ?>">
@@ -362,15 +362,15 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <?php endforeach; ?>
                       </select>
                     </div>
-                    <button type="submit" class="btn btn-primary"><?= $walkLink === null ? 'リンクを作る' : 'リンクを作り直す' ?></button>
+                    <button type="submit" class="btn btn-primary"<?= $walkRelease === null ? ' disabled' : '' ?>><?= $walkLink === null ? 'リンクを作る' : 'リンクを作り直す' ?></button>
                   </form>
                 </div>
               </div>
             <?php endif; ?>
 
-            <ul class="nav nav-pills mb-3 flex-wrap">              <?php foreach ($floors as $floor): ?>
+            <ul class="nav nav-pills mb-3 flex-wrap" id="km-sv-floors">              <?php foreach ($floors as $floor): ?>
                 <li class="nav-item">
-                  <a class="nav-link <?= $floor['id'] === $floorId ? 'active' : '' ?>" href="./street-view.php?floor=<?= km_e(rawurlencode($floor['id'])) ?>">
+                  <a class="nav-link <?= $floor['id'] === $floorId ? 'active' : '' ?>" href="./street-view.php?floor=<?= km_e(rawurlencode($floor['id'])) ?>#km-sv-floors">
                     <?= km_e($floor['label']) ?><?php if (($countsByFloor[$floor['id']] ?? 0) > 0): ?> <span class="badge text-bg-secondary"><?= (int) $countsByFloor[$floor['id']] ?></span><?php endif; ?>
                   </a>
                 </li>

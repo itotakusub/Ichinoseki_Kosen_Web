@@ -125,6 +125,42 @@ function km_map_check_merge_doors(array $nodes, array $doorsByFloor): array
 }
 
 /**
+ * 見取り図に重ねる通路の線(2026-12-27、段 77-2。点検の「届かない地点」の図)。網を置いた階は網、無い階は通路の線。**純粋関数**
+ *
+ * @param array<string, array<string, mixed>> $nodes
+ * @param list<array{0:string, 1:string}> $edges
+ * @param array<string, array{points:list, lines:list, links:array}> $autoPaths
+ * @return list<array{0:float, 1:float, 2:float, 3:float}> x1, y1, x2, y2
+ */
+function km_map_check_plan_segments(array $nodes, array $edges, array $autoPaths, string $floor): array
+{
+    $out = [];
+    if (isset($autoPaths[$floor])) {
+        $points = $autoPaths[$floor]['points'];
+        foreach ($autoPaths[$floor]['lines'] as $line) {
+            $from = $points[$line[0] ?? -1] ?? null;
+            $to = $points[$line[1] ?? -1] ?? null;
+            if (is_array($from) && is_array($to)) {
+                $out[] = [(float) $from[0], (float) $from[1], (float) $to[0], (float) $to[1]];
+            }
+        }
+        return $out;
+    }
+    foreach ($edges as [$fromId, $toId]) {
+        $from = $nodes[$fromId] ?? null;
+        $to = $nodes[$toId] ?? null;
+        // 壁の線(両端が壁の点)は通路ではない(届くかの計算でも外している)
+        if (($from['type'] ?? '') === 'wall' && ($to['type'] ?? '') === 'wall') {
+            continue;
+        }
+        if ($from !== null && $to !== null && (string) $from['floor'] === $floor && (string) $to['floor'] === $floor) {
+            $out[] = [(float) $from['x'], (float) $from['y'], (float) $to['x'], (float) $to['y']];
+        }
+    }
+    return $out;
+}
+
+/**
  * 網でつながる地点(段 30-1)。links にあって、その階の地点で、経由の網の点が在るもの。id => true
  *
  * @param array<string, array<string, mixed>> $nodes

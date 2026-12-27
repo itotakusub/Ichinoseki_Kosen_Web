@@ -62,22 +62,15 @@ try {
 
 /*
  * 地図のカードに出す 1 階の見取り図(2026-12-27)。学校の地図(kosen-main)を配っているときだけ。
- * 公開の地図と同じ、色分けした床を出す(URL の作り方は lib/map-data.php と同じ関数。色分けが無ければ線だけの床)。
+ * 公開の地図と同じ、色分けした床を出す(URL は _inc/floor-plan.php。色分けが無ければ線だけの床)。
  * 読めなくても期限の線は出す
  */
 $mapPlanUrl = null;
 if ($pdo !== null && in_array('kosen-main', array_column($mapReleases ?? [], 'slug'), true)) {
     try {
-        require_once dirname(__DIR__) . '/lib/map-data.php';
         require_once dirname(__DIR__) . '/lib/map-floors.php';
-        require_once dirname(__DIR__) . '/lib/area-paint.php';
-        $planStatement = $pdo->prepare('SELECT svg_path FROM km_map_floors WHERE id = ?');
-        $planStatement->execute([KM_MAP_FLOOR_INITIAL]);
-        $planPath = $planStatement->fetchColumn();
-        if (is_string($planPath) && $planPath !== '') {
-            $planPlainUrl = km_map_floor_image_endpoint(KM_MAP_FLOOR_INITIAL, $planPath);
-            $mapPlanUrl = km_area_paint_url(KM_MAP_FLOOR_INITIAL, $planPlainUrl, km_area_paint_records($pdo)[KM_MAP_FLOOR_INITIAL] ?? null) ?? $planPlainUrl;
-        }
+        require_once __DIR__ . '/_inc/floor-plan.php';
+        $mapPlanUrl = km_admin_floor_plan($pdo, KM_MAP_FLOOR_INITIAL)['url'] ?? null;
     } catch (Throwable $exception) {
         error_log('admin/index.php floor plan failed: ' . $exception->getMessage());
     }

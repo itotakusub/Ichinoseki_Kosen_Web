@@ -124,7 +124,15 @@
     if (!root) return;
     const apply = () => {
       const n = root.querySelectorAll('input[type="checkbox"]:checked').length;
-      label.textContent = n > 0 ? t('layout.checked', '{n} 個選択').replace('{n}', String(n)) : '';
+      // 上限(data-km-checked-max)を超えたら、赤い札で知らせる(超えた分は黙って消えていた。段 77-2)
+      const max = Number(label.dataset.kmCheckedMax) || 0;
+      const tooMany = max > 0 && n > max;
+      const text = tooMany ? t('layout.checkedMax', '{n} 個選択(1 回に {max} 個まで)') : t('layout.checked', '{n} 個選択');
+      label.textContent = n > 0 ? text.replace('{n}', String(n)).replace('{max}', String(max)) : '';
+      if (max > 0) {
+        label.classList.toggle('text-bg-primary', !tooMany);
+        label.classList.toggle('text-bg-danger', tooMany);
+      }
     };
     root.addEventListener('change', apply);
     document.addEventListener(LANG_CHANGED, apply);

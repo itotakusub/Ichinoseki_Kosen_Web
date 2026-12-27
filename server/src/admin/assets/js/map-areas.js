@@ -28,6 +28,8 @@
   const csrf = document.querySelector('meta[name="km-csrf"]')?.content ?? '';
   const SHOWN_KINDS = ['room', 'corridor', 'stairs', 'building', 'road'];
   const CHECK_KINDS = ['leak', 'unknown', 'ambiguous'];
+  const SHOWN_LABELS = ['部屋', '廊下', '階段', '建物', '道'];
+  const CHECK_LABELS = ['漏れ', '名前なし', 'あいまい'];
   let floors = [];
   let busy = false;
 
@@ -183,13 +185,34 @@
     return floor.centers.current ? `${floor.centers.count} 部屋(${floor.centers.at})` : '床の画像を差し替えたので古い(出していない)';
   }
 
+  /*
+   * 状態の欄は、文と色を**いつも一緒に**入れる(段 77-2)。床を差し替えて古くなった階は赤。
+   * 文だけ替えていた頃は、一度失敗した階が、次に塗れても赤いまま残った
+   */
+  function showStatus(cell, floor) {
+    cell.textContent = statusText(floor);
+    cell.className = 'fs-7' + (floor.painted && !floor.painted.current ? ' text-danger' : '');
+  }
+  function showCenters(cell, floor) {
+    cell.textContent = centersText(floor);
+    cell.className = 'fs-7' + (floor.centers && !floor.centers.current ? ' text-danger' : '');
+  }
+  function showNote(cell, text, failed) {
+    cell.textContent = text;
+    cell.className = 'fs-7' + (failed ? ' text-danger' : '');
+  }
+  /** 数に名前を付けて並べる(「部屋 12・廊下 3…」)。見出しと順番を数え合わせなくて済むように */
+  const named = (labels, keys, kinds) => keys.map((k, i) => `${labels[i]} ${kinds[k] || 0}`).join('・');
+
   function render() {
     rowsBody.replaceChildren();
     floors.forEach((floor) => {
       const row = el('tr');
       row.append(el('td', 'fw-bold', floor.label));
-      const status = el('td', 'fs-7', statusText(floor));
-      const centerCell = el('td', 'fs-7', centersText(floor));
+      const status = el('td');
+      const centerCell = el('td');
+      showStatus(status, floor);
+      showCenters(centerCell, floor);
       const counts = el('td', 'fs-7 text-body-secondary', '—');
       const checks = el('td', 'fs-7 text-body-secondary', '—');
       const preview = el('td', 'km-card-wide');
@@ -208,32 +231,30 @@
       rowsBody.append(row);
 
       const run = async () => {
-        status.textContent = '塗っています…';
+        showNote(status, '塗っています…', false);
         try {
           const { kinds, byPaint } = await paintFloor(floor, row);
-          status.textContent = statusText(floor);
-          centerCell.textContent = centersText(floor);
+          showStatus(status, floor);
+          showCenters(centerCell, floor);
           // 種類をどう決めたか(段 34): 色分けの画像か、地点で推し量ったか(種類の画像の無い・読めない階)
-          counts.textContent = SHOWN_KINDS.map((k) => kinds[k] || 0).join('・') + (byPaint ? '(色分けで決めた)' : '(地点で推し量った)');
-          checks.textContent = CHECK_KINDS.map((k) => kinds[k] || 0).join('・');
+          counts.textContent = named(SHOWN_LABELS, SHOWN_KINDS, kinds) + (byPaint ? '(色分けで決めた)' : '(地点で推し量った)');
+          checks.textContent = named(CHECK_LABELS, CHECK_KINDS, kinds);
           checks.className = 'fs-7 ' + ((kinds.leak || 0) > 0 ? 'text-danger fw-bold' : 'text-body-secondary');
           make.textContent = '作り直す';
           clear.disabled = false;
         } catch (error) {
-          status.textContent = error.message;
-          status.className = 'fs-7 text-danger';
+          showNote(status, error.message, true);
         }
       };
       floor.run = run;
       // 部屋の真ん中だけ(段 24)
       floor.runCenters = async () => {
-        centerCell.textContent = '計算しています…';
+        showNote(centerCell, '計算しています…', false);
         try {
           await centersFloor(floor);
-          centerCell.textContent = centersText(floor);
+          showCenters(centerCell, floor);
         } catch (error) {
-          centerCell.textContent = error.message;
-          centerCell.className = 'fs-7 text-danger';
+          showNote(centerCell, error.message, true);
         }
       };
       make.addEventListener('click', async () => {
@@ -249,12 +270,12 @@
           await post({ floor: floor.floor, clear: true });
           floor.painted = null;
           floor.centers = null;
-          status.textContent = statusText(floor);
-          centerCell.textContent = centersText(floor);
+          showStatus(status, floor);
+          showCenters(centerCell, floor);
           clear.disabled = true;
           make.textContent = '作る';
         } catch (error) {
-          status.textContent = error.message;
+          showNote(status, error.message, true);
         }
         busy = false;
       });

@@ -8481,7 +8481,7 @@ function km_check_hardening(): void
     check_bool('ダッシュボード: 期限の線は関数の値を SVG の属性で書き、日付と残りの日数は字でも出す', str_contains($dashboard, 'km_app_map_release_elapsed_percent($publishedAt, $row[\'expiresAt\'])')
         && str_contains($dashboard, 'x1="<?= $row[\'elapsed\'] ?>%"') && str_contains($dashboard, 'page.index.mapExpires') && str_contains($dashboard, 'page.index.mapLeft') && !preg_match('/\sstyle=/', $dashboard));
     check_bool('ダッシュボード: 見取り図は学校の地図を配っているときだけ・公開の地図と同じ関数で色分けした床を出す', str_contains($dashboard, "in_array('kosen-main', array_column(\$mapReleases ?? [], 'slug'), true)")
-        && str_contains($dashboard, 'km_map_floor_image_endpoint(KM_MAP_FLOOR_INITIAL, $planPath)') && str_contains($dashboard, 'km_area_paint_url(KM_MAP_FLOOR_INITIAL, $planPlainUrl,'));
+        && str_contains($dashboard, "km_admin_floor_plan(\$pdo, KM_MAP_FLOOR_INITIAL)['url'] ?? null") && str_contains($file('src/admin/_inc/floor-plan.php'), 'km_area_paint_url($floorId, $plainUrl,') && str_contains($file('src/admin/_inc/floor-plan.php'), 'km_map_floor_image_endpoint($floorId,'));
     preg_match_all('/(?:data-i18n="|alt:)(page\.index\.[A-Za-z0-9]+)/', $dashboard, $dashKeys);
     $dashMissing = [];
     foreach (['ja', 'en'] as $lang) {
@@ -8520,6 +8520,42 @@ function km_check_hardening(): void
     preg_match('/\[data-bs-theme="light"\] \.app-main \{ --bs-link-color: (#[0-9a-f]{6}); --bs-link-color-rgb: (\d+), (\d+), (\d+);/', $lookCss, $lookLink);
     check('字の濃さ: リンクは水色の説明の帯の上でも 4.5 以上・rgb の値も同じ色', [true, $lookLink[1] ?? ''], [$lookLink !== [] && $lookRatio($lookLink[1], '#cff4fc') >= 4.5, $lookLink === [] ? null : sprintf('#%02x%02x%02x', $lookLink[2], $lookLink[3], $lookLink[4])]);
     check_bool('字の濃さ: code の字は本文の色・小さい字の中の札も 12px より小さくしない', str_contains($lookCss, '[data-bs-theme] { --bs-code-color: var(--bs-body-color); }') && str_contains($lookCss, '.badge { --bs-badge-font-size: max(0.75em, 0.75rem); }'));
+    // 段 77-2(2026-12-27): 地図の画面
+    defined('KM_ADMIN') || define('KM_ADMIN', true);
+    require_once dirname(__DIR__) . '/admin/_inc/floor-plan.php';
+    require_once dirname(__DIR__) . '/lib/map-check.php';
+    $planSvg = km_admin_floor_plan_svg(1600.0, 1200.0, [[0.0, 1200.0, 100.0, 1100.0]], [['x' => 800.0, 'y' => 900.0, 'title' => '<女WC>', 'href' => './map-editor.php?node=a&b'], ['x' => 1700.0, 'y' => 10.0, 'title' => '範囲の外']], '図');
+    check('見取り図の図: 上下を入れ替え(y=1200 が上の端)・範囲の外の点は出さない・名前とリンクは無害な字に', [true, true, 1, true, false], [
+        str_contains($planSvg, 'd="M0 0L100 100"'), str_contains($planSvg, 'cx="800" cy="300"'), substr_count($planSvg, '<circle'), str_contains($planSvg, 'href="./map-editor.php?node=a&amp;b" aria-label="&lt;女WC&gt;"'), str_contains($planSvg, 'style='),
+    ]);
+    $segNodes = ['w1' => ['floor' => '1', 'type' => 'wall', 'x' => 7, 'y' => 7], 'w2' => ['floor' => '1', 'type' => 'wall', 'x' => 8, 'y' => 8], 'a' => ['floor' => '1', 'x' => 1, 'y' => 2], 'b' => ['floor' => '1', 'x' => 3, 'y' => 4], 'c' => ['floor' => '2', 'x' => 5, 'y' => 6]];
+    check('見取り図の線: 網を置いた階は網・無い階は同じ階どうしの通路の線(壁の線は出さない)・壊れた番号は飛ばす', [[[10.0, 20.0, 30.0, 40.0]], [[1.0, 2.0, 3.0, 4.0]]], [
+        km_map_check_plan_segments($segNodes, [['a', 'b']], ['1' => ['points' => [[10, 20], [30, 40]], 'lines' => [[0, 1, 5], [0, 9, 5]], 'links' => []]], '1'),
+        km_map_check_plan_segments($segNodes, [['a', 'b'], ['b', 'c'], ['a', 'x'], ['w1', 'w2']], [], '1'),
+    ]);
+    $m77Editor = $file('src/admin/map-editor.php');
+    check('地図編集: モードのボタンの色は、消す・通行止めだけ赤(ほかは灰)・案内と結果は地図のすぐ上に 1 つだけ', [2, 0, 1, true], [
+        preg_match_all('/btn-outline-danger btn-sm km-mode/', $m77Editor), preg_match_all('/btn-outline-(primary|success|info|warning) btn-sm km-mode/', $m77Editor), substr_count($m77Editor, 'id="km-editor-status"'),
+        (int) strpos($m77Editor, 'id="km-floor-buttons"') < (int) strpos($m77Editor, 'id="km-editor-status"') && (int) strpos($m77Editor, 'id="km-editor-status"') < (int) strpos($m77Editor, 'id="km-align-exec"') && (int) strpos($m77Editor, 'id="km-align-exec"') < (int) strpos($m77Editor, '<div id="map">'),
+    ]);
+    $m77Street = $file('src/admin/street-view.php');
+    check_bool('ストリートビュー: 作り直す前に確かめる(リンクが在るときだけ)・3D のデータが無ければ作れない・階を替えても見取り図の所に居る', substr_count($m77Street, 'data-km-confirm="前のリンクは使えなくなります。作り直しますか?"') === 2
+        && str_contains($m77Street, "\$walkRelease === null ? ' disabled' : ''") && str_contains($m77Street, '#km-sv-floors">'));
+    $m77Qr = $file('src/admin/map-here-qr.php');
+    check_bool('現在地の QR: 上限を超えたら選ぶ画面でも印刷のページでも知らせる・何も選ばなければ理由を出す', str_contains($m77Qr, 'data-km-checked-max="<?= KM_HERE_QR_MAX ?>"') && str_contains($file('src/admin/assets/js/km-layout.js'), "label.classList.toggle('text-bg-danger', tooMany);")
+        && str_contains($m77Qr, '$chosenCount > KM_HERE_QR_MAX') && str_contains($m77Qr, '貼る場所を 1 つ以上選んでから'));
+    require_once dirname(__DIR__) . '/lib/here-qr.php';
+    check('現在地の QR: 候補に接続 ID も入れる(無ければ空。同じ名前の出入口を見分ける)', ['1号棟 出入り口', ''], array_column(km_here_qr_candidates([
+        ['id' => str_repeat('a', 32), 'floor' => '1', 'name' => '出入り口', 'type' => 'entrance', 'transfer' => ' 1号棟 出入り口 '], ['id' => str_repeat('b', 32), 'floor' => '1', 'name' => '部屋', 'type' => 'room'],
+    ], ['1' => '1F'])['1'], 'transfer'));
+    $m77Settings = $file('src/admin/map-settings.php');
+    check_bool('公開設定: 直し方のコマンドは 2 行に分かれる・氏名の設定は 0 件の間は畳む(保存を断ったときと、パスワードが無いときは開く)', str_contains($m77Settings, 'basename($configPath)) . "\n" ?>') && str_contains($m77Settings, "\$kmNamesOpen = \$occupantCount > 0 || \$errors !== [] ||"));
+    $m77Areas = $file('src/admin/assets/js/map-areas.js');
+    check_bool('色分け: 状態の文と色はいつも一緒に入れる(失敗の赤が残らない)・数には名前を付ける', !preg_match('/(status|centerCell)\.(textContent|className) =/', substr($m77Areas, (int) strpos($m77Areas, 'function showStatus(cell, floor)'))) && str_contains($m77Areas, 'function showStatus(cell, floor)') && str_contains($m77Areas, 'named(SHOWN_LABELS, SHOWN_KINDS, kinds)') && str_contains($m77Areas, 'named(CHECK_LABELS, CHECK_KINDS, kinds)'));
+    $m77Check = $file('src/admin/map-check.php');
+    check_bool('点検: 書き換えの道具 2 つは畳み、書いた後・断ったとき・下見のときだけ開く・英語の名前が無い行き先は「今やること」の件数に入れない', substr_count($m77Check, '<details class="card mb-3 km-fold" id="km-outdoor-rooms"<?=') === 1 && str_contains($m77Check, '$displayErrors !== [] || $displayPlan !== null ? \' open\'')
+        && str_contains($m77Check, 'id="km-check-no-english"') && !str_contains($m77Check, "['英語の名前が無い行き先',"));
+
     // スマホで、操作のボタンや見たい列が画面の外へ出ない(1 行を 1 枚のカードにする印)。外すとボタンが在ることに気付けない
     $lookCards = ['map-floors' => 1, 'map-areas' => 1, 'route-reports' => 1, 'qr-links' => 1, 'staff-requests' => 1, 'staff-nodes' => 2, 'login-keys' => 1, 'relay' => 2, 'profile' => 1, 'apk-inbox' => 2, 'tables' => 1, 'md-articles' => 2, 'ar-captures' => 1, 'test-mode' => 1, 'file-manager' => 1, 'users' => 1];
     check('狭い画面: 操作のある表は 1 件ずつのカードになる(印の数)', $lookCards, array_combine(array_keys($lookCards), array_map(static fn (string $p): int => preg_match_all('/<table class="[^"]*\bkm-table-cards\b/', $file("src/admin/{$p}.php")), array_keys($lookCards))));
@@ -14252,7 +14288,7 @@ function km_check_layout(): void
         && !str_contains($autoRouteJs, 'const dp = (from, to) => {'));
     check_bool('段 26-3: 管理画面は前室のつなぎを紫で描き、前室を通る部屋の一覧と、作り方が古い網の「作り直して」を出す',
         str_contains($autoPageJs, "ctx.strokeStyle = '#6f42c1';") && str_contains($autoPageJs, "const throughList = document.getElementById('km-auto-paths-through');")
-        && str_contains($autoPageJs, "if ((placed.algo || 1) < (placed.algoNow || auto.ALGO_VERSION)) return [base + '。作り方が新しくなりました。作り直してください'")
+        && str_contains($autoPageJs, "if ((placed.algo || 1) < (placed.algoNow || auto.ALGO_VERSION)) return ['作り方が新しくなりました。作り直してください。' + base,")
         && str_contains($autoAdminPage26, 'id="km-auto-paths-through"') && str_contains($autoAdminPage26, '前室を通るつなぎは紫')
         && ($autoAttached[0]['autoPaths']['algo'] ?? null) === 1 && ($autoAttached[0]['autoPaths']['algoNow'] ?? null) === KM_AUTO_PATHS_ALGO);
     /*
@@ -18632,7 +18668,7 @@ function km_check_event_setup(): void
     check_bool('点検の件数: 記録を読む(壊れた値は null)', km_map_check_last_parse('{"n":3,"at":1765500000}') === ['count' => 3, 'at' => 1765500000] && km_map_check_last_parse('') === null && km_map_check_last_parse('{"n":"3","at":1}') === null);
     check_bool('点検の件数: 節の地点の数 + 名前と階が同じ組の数', km_map_check_issue_total([['a', 'b', ['1', '2']], ['c', 'd', []]], [['x'], ['y']]) === 4);
     check_bool('点検の画面は開いたときに件数を残す', str_contains($read('admin/map-check.php'), 'km_map_check_last_write($pdo, km_map_check_issue_total($sections, $duplicates), time())'));
-    check_bool('地図編集: 道ノードと Wi-Fi は管理アプリでと一言(M-4)', str_contains($read('admin/map-editor.php'), '道ノード・Wi-Fi の測定・ストリートビューの写真は管理アプリで行います') && str_contains($jaDict, '道ノード・Wi-Fi の測定・ストリートビューの写真は管理アプリで行います'));
+    check_bool('地図編集: 道ノードと Wi-Fi は管理アプリでと一言(M-4)', str_contains($read('admin/map-editor.php'), '道ノード・Wi-Fi の測定・地点に付ける 360° 写真は管理アプリで行います') && str_contains($jaDict, '道ノード・Wi-Fi の測定・地点に付ける 360° 写真は管理アプリで行います'));
 
     /*
      * 段 38-2(2026-12-12。利用者の文書 K-1「英語にしても本文が日本語」→ 答え「切り替えは残して辞書を足す」)。

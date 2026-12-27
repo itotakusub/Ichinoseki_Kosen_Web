@@ -292,11 +292,11 @@
     // 段 33-4: 色分けの画像で作った網は、そう書いて扉の数も出す
     const base = `置いてある(${placed.at}・点 ${placed.points}・線 ${placed.lines}・地点 ${placed.links}`
       + (placed.paint ? `・色分けの画像・扉 ${(placed.doorSides || []).length}` : '') + ')';
-    if (!placed.fresh) return [base + '。地点か壁の線が変わったので作り直してください', 'text-warning-emphasis fw-bold'];
+    if (!placed.fresh) return ['地点か壁の線が変わったので作り直してください。' + base, 'text-warning-emphasis fw-bold'];
     // 段 32-3: 「扉は手で付けたものだけ」のチェックを変えた(色分けの画像で作った網は、いつも手の扉だけなので比べない)
-    if (!placed.paint && !floor.paint && !!placed.manualOnly !== !!floor.manualOnly) return [base + '。「扉は手で付けたものだけ」を変えたので作り直してください', 'text-warning-emphasis fw-bold'];
+    if (!placed.paint && !floor.paint && !!placed.manualOnly !== !!floor.manualOnly) return ['「扉は手で付けたものだけ」を変えたので作り直してください。' + base, 'text-warning-emphasis fw-bold'];
     // 作り方の版(段 26-3)。古い網は公開の地図でそのまま使うが、新しい作り方で作り直してもらう
-    if ((placed.algo || 1) < (placed.algoNow || auto.ALGO_VERSION)) return [base + '。作り方が新しくなりました。作り直してください', 'text-warning-emphasis fw-bold'];
+    if ((placed.algo || 1) < (placed.algoNow || auto.ALGO_VERSION)) return ['作り方が新しくなりました。作り直してください。' + base, 'text-warning-emphasis fw-bold'];
     return [base, ''];
   }
 
@@ -685,9 +685,9 @@
         const b = floor.built;
         const st = b.result.stats;
         // 色分けの画像で作った網の「扉」は画像の印の数(段 33-4)
-        made.textContent = `${st.points}・${st.lines}・${st.shortcuts}・${b.paint ? (b.result.doorMarks || []).length : st.doors}`;
+        made.textContent = `点 ${st.points}・線 ${st.lines}・近道 ${st.shortcuts}・扉 ${b.paint ? (b.result.doorMarks || []).length : st.doors}`;
         made.className = 'fs-7';
-        linked.textContent = `${ratio(b.counts.rooms)}・${ratio(b.counts.transfers)}・${ratio(b.counts.roads)}`;
+        linked.textContent = `部屋 ${ratio(b.counts.rooms)}・階段と出入口 ${ratio(b.counts.transfers)}・道 ${ratio(b.counts.roads)}`;
         const roomShare = b.counts.rooms[1] ? b.counts.rooms[0] / b.counts.rooms[1] : 1;
         const transfersAll = b.counts.transfers[0] === b.counts.transfers[1];
         linked.className = 'fs-7 ' + (roomShare >= 0.9 && transfersAll ? '' : 'text-danger fw-bold');
@@ -924,7 +924,10 @@
         input.dataset.key = key;
         input.dataset.orig = input.value;
         input.setAttribute('aria-label', `${DOOR_KIND[d.kind] || d.kind} ${doorCenter(d).join(', ')} の${label}`);
-        input.addEventListener('input', () => { doorSave.disabled = false; });
+        // 名前と接続 ID は終わりの字まで見えないと、同じ扉どうしかを見比べられない(段 77-2)。入りきらない物は、重ねると全文が出る
+        if (key !== 'nameEn') input.size = 34;
+        input.title = input.value;
+        input.addEventListener('input', () => { doorSave.disabled = false; input.title = input.value; });
         const cell = el('td');
         cell.append(input);
         return cell;

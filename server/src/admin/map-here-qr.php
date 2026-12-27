@@ -39,7 +39,7 @@ try {
     foreach ($pdo->query('SELECT id, label FROM km_map_floors ORDER BY sort_order, id')->fetchAll() as $row) {
         $floorLabels[(string) $row['id']] = (string) $row['label'];
     }
-    $nodes = $pdo->query('SELECT id, floor_id AS floor, name, type FROM km_map_nodes')->fetchAll();
+    $nodes = $pdo->query('SELECT id, floor_id AS floor, name, type, transfer_group_id AS transfer FROM km_map_nodes')->fetchAll();
     $candidates = km_here_qr_candidates($nodes, $floorLabels);
 } catch (Throwable $exception) {
     error_log('admin/map-here-qr.php: ' . $exception->getMessage());
@@ -48,6 +48,8 @@ try {
 
 $selected = km_here_qr_selected($_GET['ids'] ?? null, $candidates);
 $origin = km_site_url(null, '');
+// 上限で切った数(印刷のページで知らせる。黙って消さない。段 77-2)
+$chosenCount = is_array($_GET['ids'] ?? null) ? count(array_unique(array_filter($_GET['ids'], 'is_string'))) : 0;
 
 /*
  * ---- 印刷のページ(?print=1)----
@@ -61,8 +63,10 @@ if (($_GET['print'] ?? '') === '1' && $selected !== []) {
     $kmSheetClass = 'sheet' . ($kmBig ? ' big' : '') . (count($selected) === 1 ? ' one' : '');
     $byId = [];
     foreach ($candidates as $floor => $list) {
+        $sameNames = array_count_values(array_column($list, 'name'));
         foreach ($list as $node) {
-            $byId[$node['id']] = $node + ['floor' => $floor];
+            // 同じ階に「出入り口」が並ぶと、刷った紙をどこに貼るのか分からない。そのときだけ接続 ID を階の横に出す(紙にも出る。段 77-2)
+            $byId[$node['id']] = $node + ['floor' => $floor, 'mark' => $node['transfer'] !== '' && $sameNames[$node['name']] > 1 ? $node['transfer'] : ''];
         }
     }
     ?>
@@ -74,6 +78,7 @@ if (($_GET['print'] ?? '') === '1' && $selected !== []) {
     <style<?= km_csp_nonce_attr() ?>>
         body { margin: 0; font-family: "Noto Sans JP", sans-serif; color: #0f172a; background: #fff; }
         .bar { padding: 12px 16px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #cbd5e1; }
+        .cut { color: #b02a37; }
         .sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: 8mm; }
         .card { border: 1px dashed #94a3b8; padding: 5mm 4mm; text-align: center; break-inside: avoid; page-break-inside: avoid; }
         .card svg { width: 40mm; height: 40mm; }
@@ -99,7 +104,7 @@ if (($_GET['print'] ?? '') === '1' && $selected !== []) {
     <div class="bar">
         <button type="button" id="km-print">印刷する</button>
         <a href="./map-here-qr.php">選び直す</a>
-        <span><?= count($selected) ?> 個</span>
+        <?php if ($chosenCount > KM_HERE_QR_MAX): ?><strong class="cut">選んだ <?= $chosenCount ?> 個のうち、先頭の <?= count($selected) ?> 個だけを並べています(1 回に <?= KM_HERE_QR_MAX ?> 個まで)</strong><?php else: ?><span><?= count($selected) ?> 個</span><?php endif; ?>
     </div>
     <div class="<?= km_e($kmSheetClass) ?>">
         <?php foreach ($selected as $id): ?>
@@ -108,7 +113,7 @@ if (($_GET['print'] ?? '') === '1' && $selected !== []) {
                 <p class="title">📍 現在地の QR</p>
                 <?= str_replace('アクセスコードの QR', km_e('現在地 ' . $node['name']), km_qr_svg(km_qr_matrix($url, 'M'), 4, 2)) ?>
                 <p class="name"><?= km_e($node['name']) ?></p>
-                <p class="floor"><?= km_e($floorLabels[$node['floor']] ?? $node['floor']) ?></p>
+                <p class="floor"><?= km_e(($floorLabels[$node['floor']] ?? $node['floor']) . ($node['mark'] !== '' ? '(' . $node['mark'] . ')' : '')) ?></p>
                 <p class="hint">スマホのカメラで読むと、ここから行き先までの道順を出せます</p>
                 <?php /* NFC のシールに書く URL(画面だけ。印刷には出さない。docs/plan.md「位置を自動で取る方法」) */ ?>
                 <p class="url"><?= km_e($url) ?></p>
@@ -145,17 +150,21 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 (印刷のページの画面に URL を出します。印刷には出ません)。
               </div>
             </div>
+            <?php if (($_GET['print'] ?? '') === '1' && $selected === [] && $dbError === null): ?>
+              <div class="alert alert-warning" role="alert">貼る場所を 1 つ以上選んでから「印刷用に並べる」を押してください。</div>
+            <?php endif; ?>
             <form method="get" action="./map-here-qr.php">
               <input type="hidden" name="print" value="1">
               <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <button type="submit" class="btn btn-primary"><i class="bi bi-printer me-1" aria-hidden="true"></i>印刷用に並べる</button>
-                <span class="badge text-bg-primary" data-km-checked="#km-here-qr-list"></span>
+                <span class="badge text-bg-primary" data-km-checked="#km-here-qr-list" data-km-checked-max="<?= KM_HERE_QR_MAX ?>"></span>
                 <input type="search" class="form-control form-control-sm w-auto" data-km-filter="#km-here-qr-list" placeholder="名前で絞る" aria-label="名前で絞る">
                 <span class="text-body-secondary fs-7">出入口・階段・部屋・建物のうち、名前のある地点だけ並べています。</span>
               </div>
               <?php /* 階ごとに折りたたむ(段 53)。閉じても選んだ印は残る */ ?>
               <div class="row" id="km-here-qr-list">
                 <?php foreach ($candidates as $floor => $list): ?>
+                  <?php $sameNames = array_count_values(array_column($list, 'name')); // 同じ名前が並ぶ階では、接続 ID を添えて見分ける ?>
                   <div class="col-12 col-md-6 col-xl-4">
                     <details class="card mb-3 km-fold" id="km-here-qr-<?= km_e((string) $floor) ?>">
                       <summary class="card-header"><h3 class="card-title mb-0"><?= km_e($floorLabels[$floor] ?? $floor) ?> <span class="text-body-secondary fs-7">(<?= count($list) ?>)</span></h3> <span class="badge text-bg-primary" data-km-checked="#km-here-qr-<?= km_e((string) $floor) ?>"></span></summary>
@@ -163,7 +172,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <?php foreach ($list as $node): ?>
                           <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="ids[]" value="<?= km_e($node['id']) ?>" id="here-<?= km_e($node['id']) ?>">
-                            <label class="form-check-label" for="here-<?= km_e($node['id']) ?>"><?= km_e($node['name']) ?></label>
+                            <label class="form-check-label" for="here-<?= km_e($node['id']) ?>"><?= km_e($node['name']) ?><?php if ($node['transfer'] !== '' && $sameNames[$node['name']] > 1): ?> <span class="text-body-secondary fs-7">(<?= km_e($node['transfer']) ?>)</span><?php endif; ?></label>
                           </div>
                         <?php endforeach; ?>
                       </div>

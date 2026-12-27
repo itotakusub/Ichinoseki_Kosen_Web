@@ -132,15 +132,15 @@ try {
     $saved = (string) ($_GET['saved'] ?? '');
     $count = (int) ($_GET['count'] ?? 0);
     $notice = [
-        'replaced' => '画像を差し替えました。公開ページを開き直すと反映されます。',
-        'replaced_aspect' => '画像を差し替えました。**縦横の比が今の座標の範囲と違うので、画像が伸びて表示されます。**地点の位置を地図で確かめてください。',
+        'replaced' => '画像を差し替えました。公開ページを開き直すと反映されます。アプリの画像は変わりません。',
+        'replaced_aspect' => '画像を差し替えました。**縦横の比が今の座標の範囲と違うので、画像が伸びて表示されます。**地点の位置を地図で確かめてください。アプリの画像は変わりません。',
         'restored' => '元の画像に戻しました。',
         'updated' => '名前と並び順を保存しました。',
         'added' => '階を足しました。地点は「地図編集」で置いてください。',
         'deleted' => '階を消しました' . ((int) ($_GET['nodes'] ?? 0) > 0 ? '(中の地点 ' . (int) $_GET['nodes'] . ' 件と、その線も消しました)' : '') . '。',
         'builtins' => $count > 0 ? '組み込みの階を ' . $count . ' つ戻しました。' : '戻す組み込みの階はありませんでした(元の画像が見つからない階は戻せません)。',
         'zip_staged' => 'zip を読み込みました。下の表で当てる階を確かめてから「差し替える」を押してください。',
-        'zip_applied' => $count . ' つの階の画像を差し替えました。' . (isset($_GET['aspect']) ? '縦横の比が座標の範囲と違う階があります(' . (string) $_GET['aspect'] . ')。画像が伸びて表示されます。' : ''),
+        'zip_applied' => $count . ' つの階の画像を差し替えました。アプリの画像は変わりません。' . (isset($_GET['aspect']) ? '縦横の比が座標の範囲と違う階があります(' . (string) $_GET['aspect'] . ')。画像が伸びて表示されます。' : ''),
     ][$saved] ?? null;
 
     $floors = km_map_floors_admin($pdo);
@@ -198,10 +198,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php endif; ?>
 
             <div class="alert alert-info fs-7" role="note">
-              <strong>校舎の階</strong>は公開ページの右の階の並びに出ます。<strong>建物の中</strong>は、屋外でその建物を押すと「中へ」に出ます。
-              画像を差し替えても<strong>地点の座標はそのまま</strong>です(画像を今の座標の範囲に合わせて表示します。縦横の比が違うと伸びるので、プレビューで知らせます)。
+              <strong>画像を差し替えても、アプリには反映されません</strong>(アプリの画像はアプリの中に入っています。ここで足した階の地点は、アプリへの配信では「知らない階」として外れます)。
+              校舎の階は公開ページの右の階の並びに出ます。建物の中は、屋外でその建物を押すと「中へ」に出ます。
+              画像を差し替えても地点の座標はそのままです(画像を今の座標の範囲に合わせて表示します。縦横の比が違うと伸びるので、プレビューで知らせます)。
               地点と線の置き方は <a href="./map-editor.php">地図編集</a> で。
-              <strong>アプリには反映されません</strong>(アプリの画像はアプリの中に入っています。ここで足した階の地点は、アプリへの配信では「知らない階」として外れます)。
+
             </div>
 
             <div class="row">
@@ -210,7 +211,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="card-header"><h3 class="card-title">階(<?= count($floors) ?>)</h3></div>
                   <div class="card-body p-0">
                     <div class="table-responsive">
-                      <table class="table table-sm align-middle mb-0 km-table-cards">
+                      <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="40" data-km-more-mobile="6">
                         <thead>
                           <tr><th scope="col">画像</th><th scope="col">名前・id</th><th scope="col">種類</th><th scope="col">地点</th><th scope="col">画像の大きさ / 座標の範囲</th><th scope="col"></th></tr>
                         </thead>
@@ -335,7 +336,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <?php if ($editing['builtin'] && $editing['kind'] === 'campus'): ?>
                           <div class="form-text">組み込みの校舎の階は、右の階の並びの文字(外・1F…)は変わりません。名前は地図編集と案内の帯で使います。</div>
                         <?php endif; ?>
-                        <button type="submit" class="btn btn-primary btn-sm mt-2">保存</button>
+                        <button type="submit" class="btn btn-primary btn-sm mt-2">名前と並び順を保存</button>
                       </form>
 
                       <hr>

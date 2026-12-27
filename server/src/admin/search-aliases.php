@@ -139,8 +139,8 @@ try {
     $floorText = static fn (string $floor): string => $floorLabels[$floor] ?? $floor;
     if ($kind === 'node') {
         $typeLabels = ['room' => '部屋', 'facility' => '建物', 'entrance' => '出入口', 'stairs' => '階段'];
-        foreach ($pdo->query("SELECT id, floor_id AS floor, name, type FROM km_map_nodes WHERE type IN ('room', 'facility', 'entrance', 'stairs') AND name <> ''")->fetchAll() as $row) {
-            $rows[] = ['id' => (string) $row['id'], 'name' => (string) $row['name'], 'where' => $floorText((string) $row['floor']) . ' · ' . ($typeLabels[(string) $row['type']] ?? ''), 'sort' => (string) $row['floor']];
+        foreach ($pdo->query("SELECT id, floor_id AS floor, name, type, transfer_group_id AS transfer FROM km_map_nodes WHERE type IN ('room', 'facility', 'entrance', 'stairs') AND name <> ''")->fetchAll() as $row) {
+            $rows[] = ['id' => (string) $row['id'], 'name' => (string) $row['name'], 'where' => $floorText((string) $row['floor']) . ' · ' . ($typeLabels[(string) $row['type']] ?? ''), 'sort' => (string) $row['floor'], 'transfer' => trim((string) ($row['transfer'] ?? ''))];
         }
     } elseif ($kind === 'poi') {
         try {
@@ -231,6 +231,8 @@ try {
     $errors[] = km_admin_error_message($exception, 'データベースに接続できません。');
 }
 
+// 同じ階に同じ名前がある組(「出入り口」が 3 行並ぶと、どれか分からない)。**絞る前に数える**(絞って 1 行だけ残っても見分けられるように)。段 77-2
+$sameNames = array_count_values(array_map(static fn (array $row): string => $row['sort'] . "\0" . $row['name'], $rows));
 // 絞り込み(名前・読みのどちらかに含む)と、読みのある行だけ
 $needle = mb_strtolower($query);
 $rows = array_values(array_filter($rows, static function (array $row) use ($needle, $onlyFilled, $aliases, $englishNames, $kind): bool {
@@ -250,6 +252,8 @@ if (($_GET['export'] ?? '') === 'csv' && $errors === []) {
     exit;
 }
 $total = count($rows);
+// 切る前の、階ごとの数(見出しの「30 / 87 件」)。段 77-2
+$groupTotals = array_count_values(array_map(static fn (array $row): string => (string) $row['sort'], $rows));
 $rows = array_slice($rows, 0, KM_SEARCH_ALIAS_PAGE_ROWS);
 $done = isset($_GET['done']) ? (int) $_GET['done'] : null;
 $imported = isset($_GET['imported']) ? (int) $_GET['imported'] : null;
@@ -313,6 +317,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <button type="submit" class="btn btn-secondary">絞る</button>
               <span class="text-body-secondary fs-7"><?= km_e($total . ' 件' . ($total > KM_SEARCH_ALIAS_PAGE_ROWS ? '(先頭の ' . KM_SEARCH_ALIAS_PAGE_ROWS . ' 件を出しています。絞ってください)' : '')) ?></span>
+              <?php // 長い表の一番下まで送らなくても保存できるように(下の表のフォームを送る。段 77-2) ?>
+              <button type="submit" form="km-alias-form" class="btn btn-primary ms-auto"<?= $rows === [] ? ' disabled' : '' ?>><i class="bi bi-save me-1" aria-hidden="true"></i>変えた行を保存</button>
             </form>
             <details class="card mb-3 km-fold" id="km-alias-import"<?= $importPlan !== null ? ' open' : '' ?>>
               <summary class="card-header"><h3 class="card-title">CSV でまとめて(<?= km_e($kindLabels[$kind]) ?>)</h3></summary>
@@ -378,7 +384,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <?php endif; ?>
               </div>
             </details>
-            <form method="post" action="./search-aliases.php?<?= km_e(http_build_query(['kind' => $kind, 'filled' => $onlyFilled ? '1' : null])) ?>">
+            <form method="post" id="km-alias-form" action="./search-aliases.php?<?= km_e(http_build_query(['kind' => $kind, 'filled' => $onlyFilled ? '1' : null])) ?>">
               <?= km_csrf_field() ?>
               <input type="hidden" name="kind" value="<?= km_e($kind) ?>">
               <input type="hidden" name="q" value="<?= km_e($query) ?>">
@@ -398,7 +404,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <?php endif; ?>
               <?php foreach ($rowGroups as $groupKey => $groupRows): ?>
               <details class="card mb-3 km-fold"<?= $openAll || array_key_first($rowGroups) === $groupKey ? ' open' : '' ?>>
-                <summary class="card-header"><h3 class="card-title"><?= km_e($groupKey === '' ? $kindLabels[$kind] : $floorText((string) $groupKey)) ?></h3> <span class="text-body-secondary fs-7">(<?= count($groupRows) ?> 件)</span></summary>
+                <summary class="card-header"><h3 class="card-title"><?= km_e($groupKey === '' ? $kindLabels[$kind] : $floorText((string) $groupKey)) ?></h3> <span class="text-body-secondary fs-7">(<?= ($groupTotals[(string) $groupKey] ?? 0) > count($groupRows) ? count($groupRows) . ' / ' . $groupTotals[(string) $groupKey] : count($groupRows) ?> 件)</span></summary>
                 <div class="card-body p-0">
                   <div class="table-responsive">
                   <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="40" data-km-more-mobile="12">
@@ -408,7 +414,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <?php $current = implode('、', $aliases[$kind][$row['id']] ?? []); ?>
                         <tr>
                           <td><label for="alias-<?= km_e($row['id']) ?>"><?= km_e($row['name']) ?></label></td>
-                          <td class="text-body-secondary fs-7"><?= km_e($row['where']) ?></td>
+                          <td class="text-body-secondary fs-7"><?= km_e($row['where'] . (($row['transfer'] ?? '') !== '' && ($sameNames[$row['sort'] . "\0" . $row['name']] ?? 0) > 1 ? ' · ' . $row['transfer'] : '')) ?></td>
                           <td>
                             <input type="text" class="form-control form-control-sm" id="alias-<?= km_e($row['id']) ?>" name="a[<?= km_e($row['id']) ?>]" value="<?= km_e($current) ?>" maxlength="<?= KM_SEARCH_ALIAS_TEXT_MAX ?>">
                             <input type="hidden" name="o[<?= km_e($row['id']) ?>]" value="<?= km_e($current) ?>">
@@ -426,6 +432,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 </div>
               </details>
               <?php endforeach; ?>
+              <?php if ($total > count($rows)): ?>
+                <p class="text-body-secondary fs-7">ここまでが先頭の <?= count($rows) ?> 件です(全部で <?= (int) $total ?> 件)。続きは、上の欄で名前か読みを絞ると出ます。</p>
+              <?php endif; ?>
               <button type="submit" class="btn btn-primary"<?= $rows === [] ? ' disabled' : '' ?>><i class="bi bi-save me-1" aria-hidden="true"></i>変えた行を保存</button>
             </form>
 

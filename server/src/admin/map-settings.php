@@ -157,7 +157,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <span data-i18n="page.mapSettings.notWritableHint">
                   このままでは保存できません。ホストで次を実行してから、もう一度お試しください。
                 </span>
-                <pre class="mb-0 mt-2"><code>docker compose exec -u root web chown www-data config/<?= km_e(basename($configPath)) ?>
+                <pre class="mb-0 mt-2"><code>docker compose exec -u root web chown www-data config/<?= km_e(basename($configPath)) . "\n" ?>
 docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath)) ?></code></pre>
               </div>
             <?php endif; ?>
@@ -303,6 +303,15 @@ docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath))
                         (「<a href="./staff-nodes.php">教職員の地点</a>」で承認)。パスワード・お試しの閲覧リンク・テスト用アカウントでは開きません。
                         下の設定は Android アプリへの配信に効きます。
                       </div>
+                      <?php
+                      /*
+                       * 氏名はサーバーに置かないので、ふだんは畳んでおく(段 77-2)。**閉じていても欄は送られる**(保存の動きは変わらない)。
+                       * 氏名が入ったとき・保存を断ったとき・パスワードが要るのに無いときは開いて見せる
+                       */
+                      $kmNamesOpen = $occupantCount > 0 || $errors !== [] || ($config['mode'] === 'password' && $config['passwordHash'] === null);
+                      ?>
+                      <details class="km-fold mb-3"<?= $kmNamesOpen ? ' open' : '' ?>>
+                        <summary class="mb-2"><span data-i18n="page.mapSettings.nameFold">氏名の設定</span><?php if ($occupantCount === 0 && $dbError === null): ?> <span class="text-body-secondary fs-7" data-i18n="page.mapSettings.nameFoldNone">(いまは出る氏名がありません)</span><?php endif; ?></summary>
                       <div class="mb-3">
                         <div class="form-check">
                           <input
@@ -377,6 +386,7 @@ docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath))
                           </label>
                         </div>
                       </div>
+                      </details>
                       <div class="mb-3">
                         <label for="km-new-password" class="form-label" data-i18n="page.mapSettings.newPassword">
                           新しいパスワード
@@ -413,7 +423,7 @@ docker compose exec -u root web chmod 640 config/<?= km_e(basename($configPath))
                   <div class="card-body">
                     <p class="mb-2">
                       写真 <strong><?= (int) $panoramaCounts['photos'] ?></strong> 枚(地点 <?= (int) $panoramaCounts['nodes'] ?> か所)。
-                      写真を足す・外すのはアプリの管理版から。管理画面の「地図編集」では、地点の窓の「360° 写真を見る」でいつでも見られます。
+                      写真を足す・外すのは、<a href="./street-view.php">ストリートビューの点</a>か、アプリの管理版から。管理画面の「地図編集」では、地点の窓の「360° 写真を見る」でいつでも見られます。
                     </p>
                     <form method="post">
                       <?= km_csrf_field() ?>

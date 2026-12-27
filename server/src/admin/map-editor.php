@@ -145,7 +145,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 変更は操作するたびにすぐ保存されます。地点の追加・移動・名前と種類・削除、経路、整列は、
                 自分の直前の 20 手まで(7 日以内)「元に戻す」(Ctrl+Z)・「やり直す」(Ctrl+Y)で戻せます。
                 教職員の氏名・地図での見せ方・イベントの重ね合わせは戻せません。すべての操作は「タイムライン」に記録されます。
-                道ノード・Wi-Fi の測定・ストリートビューの写真は管理アプリで行います。
+                道ノード・Wi-Fi の測定・地点に付ける 360° 写真は管理アプリで行います。「ストリートビューの点」の写真は、その画面で足せます。
               </div>
             </div>
 
@@ -154,18 +154,18 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 いまどのイベントを編集しているのかを、常に見えるところに出す。
                 恒久データの編集と同じ画面なので、**取り違えると地図の正本を壊す**。
               -->
-              <div class="alert alert-warning d-flex align-items-center" role="alert">
-                <i class="bi bi-cone-striped me-2" aria-hidden="true"></i>
-                <div class="flex-grow-1">
+              <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="alert">
+                <i class="bi bi-cone-striped" aria-hidden="true"></i>
+                <div class="km-flex-text">
                   <strong>イベント「<?= km_e($kmEditEvent['name']) ?>」の重ね合わせを編集しています。</strong>
                   <div class="fs-7" data-i18n="page.mapEditor.eventNotice">
-                    ここでの通行止め・臨時の地点・臨時の名前・表示しない地点は、このイベント専用です。
-                    地図そのもの(場所や経路)は変わりません。
+                    「イベントの重ね合わせ」のボタン(通行止め・臨時の地点・臨時の名前・表示しない)は、このイベントだけに効きます。
+                    「地図そのもの」のボタンは地図の正本を変え、イベントが終わっても残ります。
                   </div>
                 </div>
                 <a class="btn btn-sm btn-outline-secondary" href="./map-events.php"
                    data-i18n="page.mapEditor.eventBack">イベント一覧へ</a>
-                <a class="btn btn-sm btn-outline-secondary ms-2" href="./map-editor.php"
+                <a class="btn btn-sm btn-outline-secondary" href="./map-editor.php"
                    data-i18n="page.mapEditor.eventExit">通常の編集に戻る</a>
               </div>
             <?php endif; ?>
@@ -183,27 +183,33 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <i class="bi bi-hand-index me-1" aria-hidden="true"></i>
                       <span data-i18n="page.mapEditor.modeNone">選択(編集しない)</span>
                     </button>
-                    <button type="button" class="btn btn-outline-primary btn-sm km-mode" data-km-mode="node">
+                    <?php /* イベントの編集中は、地図の正本を変えるモードだと分かるようにする(下の「イベントの重ね合わせ」と対。段 77-2) */ ?>
+                    <?php if ($kmEditEvent !== null): ?>
+                      <div class="fs-7 text-body-secondary mt-1" data-i18n="page.mapEditor.baseGroup">
+                        地図そのもの(イベントが終わっても残ります)
+                      </div>
+                    <?php endif; ?>
+                    <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="node">
                       <i class="bi bi-geo-alt me-1" aria-hidden="true"></i>
                       <span data-i18n="page.mapEditor.modeNode">場所を追加</span>
                     </button>
-                    <button type="button" class="btn btn-outline-primary btn-sm km-mode" data-km-mode="point">
+                    <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="point">
                       <i class="bi bi-circle me-1" aria-hidden="true"></i>
                       <span data-i18n="page.mapEditor.modePoint">通過点を追加</span>
                     </button>
-                    <button type="button" class="btn btn-outline-success btn-sm km-mode" data-km-mode="move">
+                    <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="move">
                       <i class="bi bi-arrows-move me-1" aria-hidden="true"></i>
                       <span data-i18n="page.mapEditor.modeMove">移動</span>
                     </button>
-                    <button type="button" class="btn btn-outline-success btn-sm km-mode" data-km-mode="edit">
+                    <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="edit">
                       <i class="bi bi-pencil me-1" aria-hidden="true"></i>
                       <span data-i18n="page.mapEditor.modeEdit">編集</span>
                     </button>
-                    <button type="button" class="btn btn-outline-info btn-sm km-mode" data-km-mode="edge">
+                    <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="edge">
                       <i class="bi bi-share me-1" aria-hidden="true"></i>
                       <span data-i18n="page.mapEditor.modeEdge">経路をつなぐ</span>
                     </button>
-                    <button type="button" class="btn btn-outline-warning btn-sm km-mode" data-km-mode="align">
+                    <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="align">
                       <i class="bi bi-rulers me-1" aria-hidden="true"></i>
                       <span data-i18n="page.mapEditor.modeAlign">整列</span>
                     </button>
@@ -221,11 +227,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <i class="bi bi-cone-striped me-1" aria-hidden="true"></i>
                         <span data-i18n="page.mapEditor.modeEventClosure">通行止め</span>
                       </button>
-                      <button type="button" class="btn btn-outline-warning btn-sm km-mode" data-km-mode="event-poi">
+                      <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="event-poi">
                         <i class="bi bi-shop me-1" aria-hidden="true"></i>
                         <span data-i18n="page.mapEditor.modeEventPoi">臨時の地点</span>
                       </button>
-                      <button type="button" class="btn btn-outline-warning btn-sm km-mode" data-km-mode="event-alias">
+                      <button type="button" class="btn btn-outline-secondary btn-sm km-mode" data-km-mode="event-alias">
                         <i class="bi bi-tag me-1" aria-hidden="true"></i>
                         <span data-i18n="page.mapEditor.modeEventAlias">臨時の名前</span>
                       </button>
@@ -240,11 +246,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <p id="km-editor-hint" class="fs-7 mb-2 text-body-secondary" data-i18n="page.mapEditor.hintNone">
                       モードを選んでください。
                     </p>
-                    <div id="km-align-controls" class="d-none">
-                      <button type="button" id="km-align-exec" class="btn btn-warning btn-sm w-100" data-i18n="page.mapEditor.alignExec">
-                        選んだ点を整列する
-                      </button>
-                    </div>
                   </div>
                 </div>
                 <!--end::Tools-->
@@ -255,7 +256,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <span data-i18n="page.mapEditor.nodeCount">登録済みの地点</span>:
                       <strong id="km-node-count"><?= (int) $nodeCount ?></strong>
                     </div>
-                    <div id="km-editor-status" class="mt-2 text-body-secondary"></div>
                     <?php /* 地点の札に出すもの(2026-10-23、利用者の指示「UUID と座標、先生の名前表示は ON-OFF で切り替え」)。
                              この画面の閲覧者の手元(localStorage)に覚える。map-editor.js が app.js の札を描き直す */ ?>
                     <hr class="my-2">
@@ -313,6 +313,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         ><?= km_e((string) $floor['label']) ?></button>
                       <?php endforeach; ?>
                     </div>
+                  </div>
+                  <?php /* 操作の案内と結果。**地図のすぐ上に置く**(左下の小さな字だと、スマホでは画面の外だった。段 77-2)。高さは変えない(操作中に地図がずれない) */ ?>
+                  <div id="km-editor-status" class="px-3 py-2 border-bottom fs-7 text-body-secondary" role="status" data-i18n="page.mapEditor.statusIdle">操作の案内と結果は、ここに出ます。</div>
+                  <?php /* 整列の実行。選ぶ地点も、結果の出る帯も地図のそばなので、ボタンもここに置く(整列のモードのときだけ出る) */ ?>
+                  <div id="km-align-controls" class="d-none px-3 py-2 border-bottom">
+                    <button type="button" id="km-align-exec" class="btn btn-warning btn-sm" data-i18n="page.mapEditor.alignExec">選んだ点を整列する</button>
                   </div>
                   <div class="card-body p-0">
                     <div id="km-map-editor-wrap">

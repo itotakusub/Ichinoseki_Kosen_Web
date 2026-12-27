@@ -83,6 +83,7 @@
 | 同時の編集の守り(段 53) | `src/lib/edit-guard.php`(`km_edit_hash`・`km_edit_save`・`KmEditConflict`)・断ったときの箱 `src/admin/_inc/partials/edit-conflict.php`。比べる値は各 lib の `KM_*_EDIT_KEYS`。地点は `src/admin/api/map-edit.php` の `$guarded` と `assets/js/map-editor.js` の `opened` |
 | 管理画面の長いページ・狭い画面(段 53) | `src/admin/assets/js/km-layout.js`(`km-table-cards`・`data-km-more`・`data-km-filter`・`km-fold`・`data-km-checked`)と `assets/css/km-admin.css` |
 | 管理画面の字の濃さ・色の決まり・スマホの表(段 77-1) | `src/admin/assets/css/km-admin.css` の「段 77-1」の塊(色は用事か異常があるときだけ・`code` は本文の色・表は `km-table-cards`・名前と操作の欄は `km-card-wide`)。比は `scripts/check.php` が色の値から計算して見る |
+| 見取り図に線と点を重ねる部品(段 77-2) | `src/admin/_inc/floor-plan.php`(`km_admin_floor_plan` = 絵の URL と座標の範囲、`km_admin_floor_plan_svg` = 重ねる SVG。純粋関数)・見た目は `assets/css/km-admin.css` の `.km-plan`。使う所: ダッシュボード・点検の「届かない地点」 |
 | 利用者の停止と再開(段 53) | `src/admin/users.php`・`src/lib/logto-management.php` の `km_logto_suspend_refusal`・`km_logto_user_set_suspended` |
 | 規約・ポリシーの目次(段 52) | `src/lib/legal.php` の `km_legal_toc`・外枠 `src/lib/legal-page.php`・見た目 `src/Main/document.css` |
 | 経路を出せないときの知らせと「近くまで案内」(段 49) | 理由と候補は `Main/app.js` の `runRoute`・`routeFailureMessage`・`nearbyReachable`、行けるかは `Main/dijkstra.js` の `reachableFrom`・`canReach`、画面は `Main/app-ui.js` の `showNotice`(詳細が開いていれば経路の節)。地図の余白は `app.js` の `mapFitPadding` と `drawPath` |
