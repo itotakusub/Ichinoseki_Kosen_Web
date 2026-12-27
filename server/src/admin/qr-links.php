@@ -146,11 +146,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <p class="text-body-secondary text-center my-4">まだリンクがありません。右のフォームから足してください。</p>
                     <?php else: ?>
                       <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 km-table-cards">
                           <tbody>
                             <?php foreach ($rows as $i => $row): ?>
                               <tr id="qr-link-<?= (int) $row['id'] ?>">
-                                <td>
+                                <td class="km-card-wide">
                                   <?php if ($row['isEnabled']): ?>
                                     <span class="badge text-bg-success">出す</span>
                                   <?php else: ?>
@@ -163,7 +163,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     <div class="fs-7 text-body-secondary km-pre-wrap"><?= km_e($row['description']) ?></div>
                                   <?php endif; ?>
                                 </td>
-                                <td class="text-end text-nowrap">
+                                <td class="text-end text-nowrap km-card-wide">
                                   <form method="post" class="d-inline">
                                     <?= km_csrf_field() ?>
                                     <input type="hidden" name="form_action" value="move">

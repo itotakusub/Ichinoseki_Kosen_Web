@@ -192,12 +192,12 @@
       const centerCell = el('td', 'fs-7', centersText(floor));
       const counts = el('td', 'fs-7 text-body-secondary', '—');
       const checks = el('td', 'fs-7 text-body-secondary', '—');
-      const preview = el('td');
+      const preview = el('td', 'km-card-wide');
       const thumb = el('canvas', 'border rounded');
       thumb.width = 0;
       thumb.height = 0;
       preview.append(thumb);
-      const actions = el('td', 'text-nowrap');
+      const actions = el('td', 'text-nowrap km-card-wide');
       const make = el('button', 'btn btn-sm btn-outline-primary me-1', floor.painted ? '作り直す' : '作る');
       make.type = 'button';
       const clear = el('button', 'btn btn-sm btn-outline-secondary', '外す');

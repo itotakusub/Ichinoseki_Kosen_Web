@@ -150,7 +150,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </p>
                 <?php else: ?>
                   <div class="table-responsive">
-                    <table class="table table-sm table-striped align-middle mb-0">
+                    <table class="table table-sm table-striped align-middle mb-0 km-table-cards">
                       <thead>
                         <tr>
                           <th data-i18n="page.arCaptures.colStarted">撮った日時</th>
@@ -171,7 +171,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <td class="text-end"><?= (int) $row['frames'] ?></td>
                             <td class="text-end"><?= (int) $row['depthFrames'] ?></td>
                             <td class="text-end"><?= km_e($mb($row['bytes'])) ?></td>
-                            <td class="text-end text-nowrap">
+                            <td class="text-end text-nowrap km-card-wide">
                               <a class="btn btn-sm btn-outline-primary" href="./ar-captures.php?download=<?= km_e(rawurlencode($row['uuid'])) ?>">
                                 <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
                                 <span data-i18n="page.arCaptures.download">zip を落とす</span>

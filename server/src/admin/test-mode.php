@@ -428,7 +428,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
                   <h4 class="fs-6 fw-bold mt-2">新しい順(100 件まで)</h4>
                   <div class="table-responsive">
-                    <table class="table table-sm table-striped fs-7 align-middle">
+                    <table class="table table-sm table-striped fs-7 align-middle km-table-cards">
                       <thead>
                         <tr><th>時刻</th><th>アカウント</th><th>来場者</th><th>種類</th><th>語・条件</th><th>場所</th><th>階</th></tr>
                       </thead>

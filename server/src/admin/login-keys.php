@@ -205,7 +205,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="card-header"><h3 class="card-title mb-0">キーの一覧</h3></div>
                   <div class="card-body p-0">
                     <div class="table-responsive">
-                      <table class="table table-hover align-middle mb-0" id="km-login-keys-table">
+                      <table class="table table-hover align-middle mb-0 km-table-cards" id="km-login-keys-table">
                         <thead>
                           <tr>
                             <th scope="col">名前</th>
@@ -221,7 +221,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <?php endif; ?>
                           <?php foreach ($rows as $row): ?>
                             <tr class="<?= $row['revokedAt'] !== null ? 'text-body-secondary' : '' ?>">
-                              <td>
+                              <td class="km-card-wide">
                                 <div class="fw-semibold"><?= km_e($row['name']) ?></div>
                                 <div class="small text-body-secondary">#<?= (int) $row['id'] ?> ・ …<?= km_e($row['hint']) ?> ・ <?= km_e(date('Y-m-d H:i', $row['createdAt'])) ?> に作成</div>
                               </td>
@@ -242,7 +242,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                 <?php endif; ?>
                               </td>
                               <td class="small text-nowrap"><?= $row['lastUsedAt'] !== null ? km_e(date('Y-m-d H:i', $row['lastUsedAt'])) : '—' ?></td>
-                              <td class="text-end text-nowrap">
+                              <td class="text-end text-nowrap km-card-wide">
                                 <?php if ($row['revokedAt'] === null): ?>
                                   <?php if ($row['pending']): ?>
                                     <form method="post" class="d-inline km-login-key-form" data-km-confirm="「<?= km_e($row['device'] ?? '(名前なし)') ?>」を承認しますか?(指紋・顔の無い端末です。承認すると、この端末を持つ人は指紋なしで入れます)">

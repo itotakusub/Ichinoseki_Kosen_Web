@@ -146,7 +146,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="card">
               <div class="card-body p-0">
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col">#</th>
@@ -170,7 +170,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <?= km_e(date('Y-m-d H:i', (int) $row['createdAtEpoch'])) ?>
                             <div class="text-body-secondary"><?= $row['platform'] === 'app' ? 'アプリ' : 'Web' ?></div>
                           </td>
-                          <td>
+                          <td class="km-card-wide">
                             <div class="fw-semibold"><?= km_e($nodeLabel((string) $row['fromId'])) ?> → <?= km_e($nodeLabel((string) $row['toId'])) ?></div>
                             <?php if ($row['vias'] !== []): ?>
                               <div class="small text-body-secondary">経由: <?= km_e(implode('・', array_map($nodeLabel, array_map('strval', $row['vias'])))) ?></div>
@@ -188,7 +188,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <?php // 管理者が書いた自由文なので data-i18n は付けずにそのまま出す ?>
                           <td class="small"><?= nl2br(km_e((string) $row['note'])) ?></td>
                           <td class="small"><?= km_e($reporterNames[(string) $row['reporterSub']] ?? '') ?></td>
-                          <td class="text-end text-nowrap">
+                          <td class="text-end text-nowrap km-card-wide">
                             <?php if ($url !== null): ?>
                               <a class="btn btn-sm btn-outline-primary" href="<?= km_e($url) ?>" target="_blank" rel="noopener">地図で開く</a>
                             <?php endif; ?>

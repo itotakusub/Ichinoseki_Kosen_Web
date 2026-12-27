@@ -53,23 +53,23 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <?php endif; ?>
 
             <!--begin::Filter-->
-            <div class="btn-group mb-3" role="group" aria-label="ログの種類で絞り込む" data-i18n-attr="aria-label:page.timeline.filterLabel" id="km-timeline-filter">
-              <button type="button" class="btn btn-outline-secondary active" data-km-filter="all" data-i18n="page.timeline.filterAll">
+            <div class="btn-group flex-wrap mb-3" role="group" aria-label="ログの種類で絞り込む" data-i18n-attr="aria-label:page.timeline.filterLabel" id="km-timeline-filter">
+              <button type="button" class="btn btn-outline-secondary text-nowrap flex-grow-0 active" data-km-filter="all" data-i18n="page.timeline.filterAll">
                 すべて
               </button>
-              <button type="button" class="btn btn-outline-secondary" data-km-filter="auth" data-i18n="page.timeline.filterAuth">
+              <button type="button" class="btn btn-outline-secondary text-nowrap flex-grow-0" data-km-filter="auth" data-i18n="page.timeline.filterAuth">
                 認証
               </button>
-              <button type="button" class="btn btn-outline-secondary" data-km-filter="table" data-i18n="page.timeline.filterTable">
+              <button type="button" class="btn btn-outline-secondary text-nowrap flex-grow-0" data-km-filter="table" data-i18n="page.timeline.filterTable">
                 テーブル
               </button>
-              <button type="button" class="btn btn-outline-secondary" data-km-filter="settings" data-i18n="page.timeline.filterSettings">
+              <button type="button" class="btn btn-outline-secondary text-nowrap flex-grow-0" data-km-filter="settings" data-i18n="page.timeline.filterSettings">
                 設定
               </button>
-              <button type="button" class="btn btn-outline-secondary" data-km-filter="content" data-i18n="page.timeline.filterContent">
+              <button type="button" class="btn btn-outline-secondary text-nowrap flex-grow-0" data-km-filter="content" data-i18n="page.timeline.filterContent">
                 コンテンツ
               </button>
-              <button type="button" class="btn btn-outline-secondary" data-km-filter="system" data-i18n="page.timeline.filterSystem">
+              <button type="button" class="btn btn-outline-secondary text-nowrap flex-grow-0" data-km-filter="system" data-i18n="page.timeline.filterSystem">
                 システム
               </button>
             </div>

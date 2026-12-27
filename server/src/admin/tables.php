@@ -160,7 +160,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <!-- /.card-header -->
                   <div class="card-body p-0">
                     <div class="table-responsive">
-                      <table class="table table-hover align-middle mb-0">
+                      <table class="table table-hover align-middle mb-0 km-table-cards">
                         <thead>
                           <tr>
                             <th scope="col" data-i18n="page.tables.colName">テーブル名</th>
@@ -181,11 +181,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <?php endif; ?>
                           <?php foreach ($tables as $table): ?>
                             <tr>
-                              <td><code><?= km_e((string) $table['name']) ?></code></td>
+                              <td class="km-card-wide"><code><?= km_e((string) $table['name']) ?></code></td>
                               <td><?= $table['row_count'] === null ? '—' : km_e((string) $table['row_count']) ?></td>
                               <td><?= km_e((string) ($table['engine'] ?? '—')) ?></td>
                               <td><?= km_e((string) ($table['updated_at'] ?? '—')) ?></td>
-                              <td class="text-end">
+                              <td class="text-end text-nowrap km-card-wide">
                                 <a
                                   href="./table-data.php?table=<?= rawurlencode((string) $table['name']) ?>"
                                   class="btn btn-sm btn-outline-secondary"

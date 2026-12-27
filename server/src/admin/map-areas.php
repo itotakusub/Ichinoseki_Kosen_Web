@@ -60,7 +60,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             </div>
             <div class="card mb-4">
               <div class="card-body p-0 table-responsive">
-                <table class="table table-sm table-hover align-middle mb-0">
+                <table class="table table-sm table-hover align-middle mb-0 km-table-cards">
                   <thead>
                     <tr>
                       <th>階</th>

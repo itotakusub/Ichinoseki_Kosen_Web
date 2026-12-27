@@ -117,7 +117,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <div class="card-body p-0">
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" data-i18n="page.staffRequests.colWho">申請した人</th>
@@ -136,7 +136,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php foreach ($rows as $row): ?>
                         <tr>
                           <?php // 利用者が入れた自由文なので data-i18n は付けずにそのまま出す(projects.php と同じ方針) ?>
-                          <td>
+                          <td class="km-card-wide">
                             <div class="fw-semibold"><?= km_e((string) ($row['name'] ?? '')) ?></div>
                             <div class="small text-body-secondary"><?= km_e((string) ($row['email'] ?? '')) ?></div>
                             <div class="small text-body-secondary"><code><?= km_e($row['userId']) ?></code></div>
@@ -147,7 +147,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                   data-i18n="page.staffRequests.status.<?= km_e($row['status']) ?>"><?= km_e($statusLabel[$row['status']] ?? $row['status']) ?></span>
                           </td>
                           <td class="text-nowrap small"><?= km_e(date('Y-m-d H:i', $row['createdAtEpoch'])) ?></td>
-                          <td class="text-end text-nowrap">
+                          <td class="text-end text-nowrap km-card-wide">
                             <?php if ($row['status'] === 'pending' && $enabled): ?>
                               <form method="post" class="d-inline" data-km-confirm="この人を教職員として承認しますか?一般には出さない地点が見えるようになります。" data-km-confirm-i18n="page.staffRequests.confirmApprove">
                                 <?= km_csrf_field() ?>

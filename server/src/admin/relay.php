@@ -192,7 +192,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <div class="card-body p-0">
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" data-i18n="page.relay.colWho">利用者</th>
@@ -207,7 +207,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php endif; ?>
                       <?php foreach ($users as $user): ?>
                         <tr>
-                          <td>
+                          <td class="km-card-wide">
                             <div class="fw-semibold"><?= km_e($user['name']) ?></div>
                             <div class="small text-body-secondary"><code><?= km_e($user['userId']) ?></code></div>
                           </td>
@@ -223,7 +223,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <?php endif; ?>
                           </td>
                           <td class="text-nowrap small"><?= km_e(date('Y-m-d H:i', $user['createdAtEpoch'])) ?></td>
-                          <td class="text-end text-nowrap">
+                          <td class="text-end text-nowrap km-card-wide">
                             <form method="post" class="d-inline" data-km-confirm="<?= $user['anywhere'] ? 'この人を「登録した IP だけ」に戻しますか?' : 'この人を「どこからでも」入れるようにしますか?登録していない IP(スマホの携帯回線など)からも入れます。' ?>" data-km-confirm-i18n="<?= $user['anywhere'] ? 'page.relay.confirmIpOnly' : 'page.relay.confirmAnywhere' ?>">
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="<?= $user['anywhere'] ? 'anywhere_off' : 'anywhere_on' ?>">
@@ -377,7 +377,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <div class="card-body p-0">
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" data-i18n="page.relay.colCidr">IP / CIDR</th>
@@ -395,7 +395,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <td><code><?= km_e($ip['cidr']) ?></code></td>
                           <td><?= km_e($ip['note']) ?></td>
                           <td class="text-nowrap small"><?= km_e(date('Y-m-d H:i', $ip['createdAtEpoch'])) ?></td>
-                          <td class="text-end">
+                          <td class="text-end km-card-wide">
                             <form method="post" class="d-inline" data-km-confirm="この IP を外しますか?" data-km-confirm-i18n="page.relay.confirmRemoveIp">
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="remove_ip">

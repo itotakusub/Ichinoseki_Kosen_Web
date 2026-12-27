@@ -88,10 +88,29 @@ details.km-fold > summary .card-title { float: none; display: inline; }
   .km-table-cards > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .km-table-cards > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.15rem 0.75rem; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--bs-border-color); }
   .km-table-cards > tbody > tr.table-active { background: var(--bs-tertiary-bg); }
-  .km-table-cards > tbody > tr > * { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; text-align: start !important; white-space: normal !important; }
+  /*
+   * 見出しとボタンの字を 1 字ずつ縦に折らない(2026-12-27)。文節の切れ目でだけ折る(auto-phrase。知らないブラウザは keep-all)。
+   * keep-all だけだと列の多い表が右へ広がって操作の列が隠れ、anywhere にすると列が縮んだままになる
+   */
+  .table > thead th { word-break: keep-all; word-break: auto-phrase; }
+  .btn { word-break: keep-all; word-break: auto-phrase; overflow-wrap: break-word; }
+  /* カードにしない表(記録の数の表)は、見出しの字と左右の余白を詰めて、なるべく枠の中に収める */
+  .table:not(.km-table-cards) > thead th { font-size: 0.75rem; }
+  .table:not(.km-table-cards) > * > tr > * { padding-inline: 0.25rem; }
+  .card-body.p-0 .table:not(.km-table-cards) > * > tr > *:first-child { padding-left: 0.75rem; }
+  .card-body.p-0 .table:not(.km-table-cards) > * > tr > *:last-child { padding-right: 0.75rem; }
+  /* 見出しの帯に並ぶボタンは、入りきらなければ次の行へ */
+  .card-header.d-flex { flex-wrap: wrap; row-gap: 0.5rem; }
+  /* padding の !important は、AdminLTE の「1 つ目の欄だけ左を 1.5rem 空ける」に勝つため(名前だけ右へずれていた) */
+  .km-table-cards > tbody > tr > * { display: block; padding: 0 !important; border: 0; min-width: 0; overflow-wrap: anywhere; text-align: start !important; white-space: normal !important; }
   .km-table-cards > tbody > tr > *:empty, .km-table-cards > tbody > tr > .km-card-none { display: none; }
   .km-table-cards > tbody > tr > [data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: 0.75rem; color: var(--bs-secondary-color); }
   .km-table-cards > tbody > tr > .km-card-wide, .km-table-cards > tbody > tr > [colspan] { grid-column: 1 / -1; }
+  /* 0 件の文は真ん中のまま・まだ作っていない見本(幅 0 の canvas)の欄は場所を取らない */
+  .km-table-cards > tbody > tr > .text-center[colspan] { text-align: center !important; }
+  .km-table-cards > tbody > tr > td:has(> canvas[width="0"]) { display: none; }
+  /* 縞は表のときだけ(カードでは欄ごとに灰の四角になる) */
+  .km-table-cards.table-striped > tbody > tr > * { --bs-table-bg-type: transparent; }
 }
 
 /* 訪問者の数の箱: 長い名前は折り返す(隣の箱へはみ出さない)。狭い画面では 2 つずつ並べ、絵は出さない */
@@ -100,10 +119,45 @@ details.km-fold > summary .card-title { float: none; display: inline; }
 
 /* 配布のタブの下の流れ(F010)。狭い画面では折り返す */
 .km-app-flow > span { white-space: nowrap; }
-@media (max-width: 991.98px) {
+.km-app-flow .badge { font-size: 0.8125rem; font-weight: 600; }
+@media (max-width: 1199.98px) {
   .km-app-flow > span { white-space: normal; }
   .km-app-flow > .km-app-flow-sep { display: none; }
 }
+
+/*
+ * 全部の画面の字の濃さ(2026-12-27、段 77-1)。AdminLTE の色のままだと、地との比が 4.5 に届かない所だけを直す。
+ * 決まり: **色は用事か異常があるときだけ。** 見るだけの値(code の字)は本文と同じ色にする(前はピンクで、警告に見えた)
+ * - 明るい配色: 枠だけのボタンの字(黄は 1.63、水色は 1.96 だった)・灰や水色の地の上のリンク(3.86)・赤い字(黒と見分けが付かなかった)
+ * - 暗い配色: 赤・青・緑・灰の字、明るすぎる札と地に溶ける札
+ * 比は scripts/check.php が計算して見る
+ */
+[data-bs-theme] { --bs-code-color: var(--bs-body-color); }
+/* 文の中の code は、色の代わりに薄い地で範囲を見せる。表の欄や記録の値(それだけで 1 つの物)には敷かない */
+:not(pre) > code { padding: 0.1em 0.3em; border-radius: 0.25rem; background: rgba(var(--bs-body-color-rgb), 0.07); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+td > code, dd > code, .timeline-item code { padding: 0; background: none; }
+[data-bs-theme="light"] { --bs-danger-text-emphasis: #b02a37; }
+/* 赤い知らせの帯の字は元の濃さのまま(長い文を読む所) */
+[data-bs-theme="light"] .alert-danger { --bs-alert-color: #58151c; --bs-alert-link-color: #58151c; }
+[data-bs-theme="light"] .app-main { --bs-link-color: #0a58ca; --bs-link-color-rgb: 10, 88, 202; --bs-link-hover-color: #084298; --bs-link-hover-color-rgb: 8, 66, 152; }
+[data-bs-theme="light"] .btn-outline-primary { --bs-btn-color: #0a58ca; --bs-btn-disabled-color: #0a58ca; }
+[data-bs-theme="light"] .btn-outline-secondary { --bs-btn-color: #565e64; --bs-btn-disabled-color: #565e64; }
+[data-bs-theme="light"] .btn-outline-success { --bs-btn-color: #146c43; --bs-btn-disabled-color: #146c43; }
+[data-bs-theme="light"] .btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-disabled-color: #b02a37; }
+[data-bs-theme="light"] .btn-outline-warning { --bs-btn-color: #7a5c00; --bs-btn-border-color: #b58900; --bs-btn-disabled-color: #7a5c00; --bs-btn-disabled-border-color: #b58900; }
+[data-bs-theme="light"] .btn-outline-info { --bs-btn-color: #087990; --bs-btn-border-color: #0aa2c0; --bs-btn-disabled-color: #087990; --bs-btn-disabled-border-color: #0aa2c0; }
+[data-bs-theme="dark"] .text-danger { color: #ea868f !important; }
+[data-bs-theme="dark"] .text-primary { color: #6ea8fe !important; }
+[data-bs-theme="dark"] .text-success { color: #75b798 !important; }
+[data-bs-theme="dark"] .text-secondary { color: var(--bs-secondary-color) !important; }
+[data-bs-theme="dark"] .badge.text-bg-light { color: var(--bs-body-color) !important; background-color: #495057 !important; }
+/* 小さい字の中の札も 12px より小さくしない(見出しの中の札は今までどおり、見出しに合わせて大きい) */
+.badge { --bs-badge-font-size: max(0.75em, 0.75rem); }
+.fs-7 .badge, .small .badge, .table .badge { --bs-badge-padding-y: 0.25em; }
+/* 長い名前の選択肢で、選ぶ欄がカードの外へ広がらない */
+.form-select { max-width: 100%; }
+/* 地図編集: 暗い配色で、いま選んでいる階の字(公開ページの白い字が明るい青の上に載っていた) */
+[data-bs-theme="dark"] #km-floor-buttons .floor-btn.active { color: #0f172a; }
 
 /*
  * 暗い配色の枠だけのボタン(F016)。Bootstrap の字の色は地との比が 3.3〜3.4 で薄いので、明るい方の色にする
@@ -175,7 +229,7 @@ details.km-fold > summary .card-title { float: none; display: inline; }
 .app-header .navbar-nav .nav-link { white-space: nowrap; }
 /* イベントのセットアップ(admin/event-setup.php)。手順の印は幅をそろえ、理由は小さく */
 .km-setup-mark { flex: 0 0 auto; width: 1.6rem; align-self: flex-start; margin-top: 0.15rem; }
-.km-setup-steps .list-group-item.active .km-setup-reason { color: inherit; opacity: 0.85; }
+.km-setup-steps .list-group-item.active .km-setup-reason { color: inherit; }
 .km-setup-reason { color: var(--bs-secondary-color); }
 /* 書き込みの権限が無いときに止めるためだけの fieldset。AdminLTE の枠と余白は付けない */
 #km-setup-step fieldset, #km-setup-finish fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }

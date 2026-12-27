@@ -8492,6 +8492,41 @@ function km_check_hardening(): void
         }
     }
     check('辞書: ダッシュボードの文言が日英の両方にある(「版」も)', [true, []], [in_array('page.index.mapRevision', $dashKeys[1], true), $dashMissing]);
+
+    /*
+     * 段 77-1(2026-12-27): 全部の画面の字の濃さ。**色の値から比を計算して** 4.5 に届くかを見る
+     * (黄色の枠だけのボタンが 1.63、水色が 1.96 で、ほとんど読めなかった)。地は、明るい配色 = 画面の灰、暗い配色 = カードの地
+     */
+    $lookCss = $file('src/admin/assets/css/km-admin.css');
+    $lookLum = static function (string $hex): float {
+        $f = static fn (int $v): float => ($v / 255) <= 0.03928 ? $v / 255 / 12.92 : (($v / 255 + 0.055) / 1.055) ** 2.4;
+        [$r, $g, $b] = array_map('hexdec', str_split(ltrim($hex, '#'), 2));
+        return 0.2126 * $f($r) + 0.7152 * $f($g) + 0.0722 * $f($b);
+    };
+    $lookRatio = static function (string $x, string $y) use ($lookLum): float {
+        $p = $lookLum($x);
+        $q = $lookLum($y);
+        return (max($p, $q) + 0.05) / (min($p, $q) + 0.05);
+    };
+    check('濃さの計算: 黒と白は 21・黄色 #ffc107 と白は 1.63', [21.0, 1.63], [round($lookRatio('#000000', '#ffffff'), 2), round($lookRatio('#ffc107', '#ffffff'), 2)]);
+    $lookWeak = [];
+    foreach (['light' => '#f8f9fa', 'dark' => '#212529'] as $lookTheme => $lookGround) {
+        preg_match_all('/\[data-bs-theme="' . $lookTheme . '"\] (\.btn-outline-[a-z]+|\.text-[a-z]+) \{ (?:--bs-btn-)?color: (#[0-9a-f]{6})/', $lookCss, $lookHits, PREG_SET_ORDER);
+        foreach ($lookHits as [, $lookName, $lookHex]) {
+            $lookWeak[$lookTheme . $lookName] = $lookRatio($lookHex, $lookGround) >= 4.5;
+        }
+    }
+    check('字の濃さ: 枠だけのボタン 6 色(明るい)と 4 色(暗い)・暗い配色の赤青緑の字が、どれも 4.5 以上', [13, []], [count($lookWeak), array_keys(array_filter($lookWeak, static fn (bool $ok): bool => !$ok))]);
+    preg_match('/\[data-bs-theme="light"\] \.app-main \{ --bs-link-color: (#[0-9a-f]{6}); --bs-link-color-rgb: (\d+), (\d+), (\d+);/', $lookCss, $lookLink);
+    check('字の濃さ: リンクは水色の説明の帯の上でも 4.5 以上・rgb の値も同じ色', [true, $lookLink[1] ?? ''], [$lookLink !== [] && $lookRatio($lookLink[1], '#cff4fc') >= 4.5, $lookLink === [] ? null : sprintf('#%02x%02x%02x', $lookLink[2], $lookLink[3], $lookLink[4])]);
+    check_bool('字の濃さ: code の字は本文の色・小さい字の中の札も 12px より小さくしない', str_contains($lookCss, '[data-bs-theme] { --bs-code-color: var(--bs-body-color); }') && str_contains($lookCss, '.badge { --bs-badge-font-size: max(0.75em, 0.75rem); }'));
+    // スマホで、操作のボタンや見たい列が画面の外へ出ない(1 行を 1 枚のカードにする印)。外すとボタンが在ることに気付けない
+    $lookCards = ['map-floors' => 1, 'map-areas' => 1, 'route-reports' => 1, 'qr-links' => 1, 'staff-requests' => 1, 'staff-nodes' => 2, 'login-keys' => 1, 'relay' => 2, 'profile' => 1, 'apk-inbox' => 2, 'tables' => 1, 'md-articles' => 2, 'ar-captures' => 1, 'test-mode' => 1, 'file-manager' => 1, 'users' => 1];
+    check('狭い画面: 操作のある表は 1 件ずつのカードになる(印の数)', $lookCards, array_combine(array_keys($lookCards), array_map(static fn (string $p): int => preg_match_all('/<table class="[^"]*\bkm-table-cards\b/', $file("src/admin/{$p}.php")), array_keys($lookCards))));
+    check_bool('狭い画面: 見出しとボタンは文節の切れ目でだけ折る(知らないブラウザは折らない)', substr_count($lookCss, 'word-break: keep-all; word-break: auto-phrase;') === 2);
+    $lookHeader = $file('src/admin/_inc/partials/header.php');
+    check_bool('通知の窓: 待っている数(問い合わせ・申請・アプリ)だけ黄色の札・操作の件数は灰のまま', array_reduce(['unreadForms', 'staffWaiting', 'apkWaiting'], static fn (bool $c, string $v): bool => $c && str_contains($lookHeader, "<?= (int) \${$v} > 0 ? 'badge text-bg-warning' : 'text-secondary fs-7' ?>"), true)
+        && !str_contains($lookHeader, '(int) $recentActions > 0'));
     $tasksLib = $file('src/lib/tasks.php');
     check_bool('サービス監視(monitor.php)はタスクマネージャーのサービスのタブへ転送するだけ', str_contains($file('src/admin/monitor.php'), "header('Location: ./taskmgr.php?tab=services', true, 301);")
         && !str_contains($file('src/admin/monitor.php'), 'km_tasks_by_topic') && !str_contains($file('src/admin/assets/i18n/ja.js'), '"page.monitor.'));

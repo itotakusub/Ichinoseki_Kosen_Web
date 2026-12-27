@@ -428,7 +428,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php else: ?>
                       <?php // 幅が足りない画面では表を横に流す(ページ全体を横スクロールさせない) ?>
                       <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
+                        <table class="table table-sm align-middle mb-0 km-table-cards">
                           <thead>
                             <tr>
                               <th scope="col" data-i18n="page.profile.activityWhen">日時</th>
@@ -457,7 +457,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                 <td class="text-nowrap fs-7">
                                   <?= km_e(date('Y-m-d H:i', (int) $entry['createdAtEpoch'])) ?>
                                 </td>
-                                <td class="fs-7">
+                                <td class="fs-7 km-card-wide">
                                   <i class="bi <?= km_e($look['icon']) ?> me-1" aria-hidden="true"></i>
                                   <?php // 2つの span の間に改行を残す。英語で "You" と動詞が繋がってしまうため ?>
                                   <span data-i18n="log.actor.you">あなた</span>

@@ -212,7 +212,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <h3 class="card-title mb-0" data-i18n="page.staffNodes.pendingTitle">確認待ちの変更</h3>              </div>
               <div class="card-body p-0">
                 <div class="table-responsive">
-                  <table class="table align-middle mb-0">
+                  <table class="table align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" data-i18n="page.staffNodes.colNode">地点</th>
@@ -234,7 +234,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <div class="small text-body-secondary"><code><?= km_e($edit['nodeId']) ?></code></div>
                           </td>
                           <td class="small"><?= km_e($whoLabel($edit['userId'])) ?><br><?= km_e(date('Y-m-d H:i', $edit['createdAtEpoch'])) ?></td>
-                          <td>
+                          <td class="km-card-wide">
                             <?php // 利用者が入れた自由文なので data-i18n は付けずにそのまま出す ?>
                             <?php foreach ($edit['changes'] as $field => $change): ?>
                               <?php
@@ -257,7 +257,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               </div>
                             <?php endforeach; ?>
                           </td>
-                          <td class="text-end text-nowrap">
+                          <td class="text-end text-nowrap km-card-wide">
                             <form method="post" class="d-inline" data-km-confirm="この変更を地図に反映しますか?(アプリへは「地図の公開」で配信されます)" data-km-confirm-i18n="page.staffNodes.confirmApprove">
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="approve">
@@ -312,7 +312,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
               <div class="card-body p-0 border-top">
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" data-i18n="page.staffNodes.colNode">地点</th>
@@ -348,7 +348,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <span class="badge text-bg-light">メモ: 許可なし</span>
                             <?php endif; ?>
                           </td>
-                          <td class="text-end">
+                          <td class="text-end km-card-wide">
                             <form method="post" class="d-inline" data-km-confirm="この割り当てを外しますか?確認待ちの変更も取り下げます。" data-km-confirm-i18n="page.staffNodes.confirmUnassign">
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="unassign">

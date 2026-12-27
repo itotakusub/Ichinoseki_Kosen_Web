@@ -249,7 +249,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                   <span class="badge text-bg-success" data-i18n="page.users.statusActive">有効</span>
                                 <?php endif; ?>
                               </td>
-                              <td class="text-end text-nowrap">
+                              <td class="text-end text-nowrap km-card-wide">
                                 <?php // 展示の PC 用の印(2026-10-15。admin/test-mode.php が受けて、ここへ戻す) ?>
                                 <?php $isTest = in_array($user['id'], $testSubs, true); ?>
                                 <form method="post" action="./test-mode.php" class="d-inline">

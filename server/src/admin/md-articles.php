@@ -385,19 +385,19 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </form>
                   <?php if ($rows !== []): ?>
                     <div class="table-responsive mb-4">
-                      <table class="table table-sm align-middle mb-0">
+                      <table class="table table-sm align-middle mb-0 km-table-cards">
                         <thead><tr><th scope="col">パス</th><th scope="col">種類</th><th scope="col">大きさ</th><th scope="col">メモ</th><th scope="col" class="text-end">操作</th></tr></thead>
                         <tbody>
                           <?php foreach ($rows as $path => $row): ?>
                             <tr>
-                              <td>
+                              <td class="km-card-wide">
                                 <a href="<?= km_e($pageUrl($editing['slug'], (string) $path, $entry)) ?>" target="_blank" rel="noopener"><?= km_e((string) $path) ?></a>
                                 <?php if ($entry !== null && ($path === $entry || $path === KM_MD_EN_DIR . $entry)): ?><span class="badge text-bg-primary ms-1">入口</span><?php endif; ?>
                               </td>
                               <td class="fs-7"><?= $row['kind'] === 'md' ? (km_md_is_en_path((string) $path) ? 'ページ(英語)' : 'ページ') : '画像' ?></td>
                               <td class="fs-7 text-body-secondary"><?= km_e(km_upload_format_size($row['bytes'])) ?><?= $row['width'] !== null ? ' · ' . (int) $row['width'] . '×' . (int) $row['height'] : '' ?></td>
                               <td class="fs-7<?= $row['notes'] !== [] ? ' text-danger' : ' text-body-secondary' ?>"><?= $row['notes'] !== [] ? count($row['notes']) . ' 件' : '—' ?></td>
-                              <td class="text-end">
+                              <td class="text-end km-card-wide">
                                 <form method="post" class="d-inline" data-km-confirm="「<?= km_e((string) $path) ?>」を消します。よろしいですか?">
                                   <?= km_csrf_field() ?>
                                   <input type="hidden" name="action" value="file_delete">
@@ -429,7 +429,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="card-header"><h3 class="card-title mb-0">ワークスペースの一覧</h3></div>
               <div class="card-body p-0">
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col">題 / URL の名前</th>
@@ -446,7 +446,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php endif; ?>
                       <?php foreach ($articles as $item): ?>
                         <tr>
-                          <td>
+                          <td class="km-card-wide">
                             <div class="fw-semibold"><?= km_e($item['title']) ?></div>
                             <div class="fs-7 text-body-secondary">/md/<?= km_e($item['slug']) ?>/<?= $item['entry'] !== '' ? ' · 入口 ' . km_e($item['entry']) : '' ?></div>
                           </td>
@@ -461,7 +461,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           </td>
                           <td class="fs-7"><?= (int) $item['imageCount'] ?> 枚 · <?= km_e(km_upload_format_size($item['imageBytes'])) ?></td>
                           <td class="fs-7 text-body-secondary"><?= km_e(substr($item['updatedAt'], 0, 16)) ?><?= $item['updatedBy'] !== '' ? ' / ' . km_e($item['updatedBy']) : '' ?></td>
-                          <td class="text-end text-nowrap">
+                          <td class="text-end text-nowrap km-card-wide">
                             <a class="btn btn-sm btn-outline-primary" href="<?= km_e(km_md_url($htmlOrigin, $item['slug'])) ?>" target="_blank" rel="noopener">開く</a>
                             <a class="btn btn-sm btn-outline-secondary" href="./md-articles.php?edit=<?= (int) $item['id'] ?>">編集</a>
                           </td>

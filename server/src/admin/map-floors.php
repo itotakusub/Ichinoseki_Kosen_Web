@@ -210,7 +210,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <div class="card-header"><h3 class="card-title">階(<?= count($floors) ?>)</h3></div>
                   <div class="card-body p-0">
                     <div class="table-responsive">
-                      <table class="table table-sm align-middle mb-0">
+                      <table class="table table-sm align-middle mb-0 km-table-cards">
                         <thead>
                           <tr><th scope="col">画像</th><th scope="col">名前・id</th><th scope="col">種類</th><th scope="col">地点</th><th scope="col">画像の大きさ / 座標の範囲</th><th scope="col"></th></tr>
                         </thead>
@@ -243,7 +243,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                   <div><span class="badge text-bg-warning">縦横の比が違う(伸びて表示)</span></div>
                                 <?php endif; ?>
                               </td>
-                              <td class="text-nowrap">
+                              <td class="text-nowrap km-card-wide">
                                 <a class="btn btn-sm btn-outline-primary" href="./map-floors.php?edit=<?= km_e(rawurlencode($floor['id'])) ?>#floor-edit">差し替え・編集</a>
                               </td>
                             </tr>
@@ -269,7 +269,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <?php if ($editing !== null): ?>
                   <div class="card mb-4 card-primary card-outline" id="floor-edit">
                     <div class="card-header">
-                      <h3 class="card-title">「<?= km_e($editing['label']) ?>」(<code><?= km_e($editing['id']) ?></code>)</h3>
+                      <h3 class="card-title">「<?= km_e($editing['label']) ?>」(id <code><?= km_e($editing['id']) ?></code>)</h3>
                       <div class="card-tools"><a class="btn btn-sm btn-outline-secondary" href="./map-floors.php">閉じる</a></div>
                     </div>
                     <div class="card-body">

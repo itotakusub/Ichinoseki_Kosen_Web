@@ -194,7 +194,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </span>
                 </div>
                 <div class="card-body p-0 table-responsive">
-                  <table class="table table-sm mb-0 text-nowrap">
+                  <table class="table table-sm mb-0 text-nowrap km-table-cards">
                     <thead>
                       <tr>
                         <th data-i18n="page.apkInbox.colSlot">枠</th>
@@ -239,7 +239,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <span class="text-danger"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i> <span data-i18n="page.apkInbox.otherKey">今と違う鍵</span></span>
                             <?php endif; ?>
                           </td>
-                          <td class="text-wrap">
+                          <td class="text-wrap km-card-wide">
                             <?php if ($f['problems'] === []): ?>
                               <span class="text-success" data-i18n="page.apkInbox.passed">通過</span>
                             <?php else: ?>
@@ -293,7 +293,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="card mb-4">
               <div class="card-header"><h3 class="card-title" data-i18n="page.apkInbox.recent">最近の届け</h3></div>
               <div class="card-body p-0 table-responsive">
-                <table class="table table-sm table-hover mb-0 text-nowrap">
+                <table class="table table-sm table-hover mb-0 text-nowrap km-table-cards">
                   <thead>
                     <tr>
                       <th>#</th>

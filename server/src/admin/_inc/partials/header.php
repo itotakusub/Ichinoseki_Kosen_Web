@@ -138,7 +138,7 @@ $notifyBadge = ($unreadForms ?? 0) + ($staffWaiting ?? 0) + ($apkWaiting ?? 0);
                 <a href="./mailbox.php" class="dropdown-item">
                   <i class="bi bi-envelope me-2"></i>
                   <span data-i18n="nav.notifications.unreadForms">未読の問い合わせ</span>
-                  <span class="float-end text-secondary fs-7">
+                  <span class="float-end <?= (int) $unreadForms > 0 ? 'badge text-bg-warning' : 'text-secondary fs-7' ?>">
                     <?= $unreadForms === null ? '&mdash;' : (int) $unreadForms ?>
                   </span>
                 </a>
@@ -146,7 +146,7 @@ $notifyBadge = ($unreadForms ?? 0) + ($staffWaiting ?? 0) + ($apkWaiting ?? 0);
                 <a href="./staff-requests.php" class="dropdown-item">
                   <i class="bi bi-person-badge me-2"></i>
                   <span data-i18n="nav.notifications.staffWaiting">教職員の申請(未処理)</span>
-                  <span class="float-end text-secondary fs-7">
+                  <span class="float-end <?= (int) $staffWaiting > 0 ? 'badge text-bg-warning' : 'text-secondary fs-7' ?>">
                     <?= $staffWaiting === null ? '&mdash;' : (int) $staffWaiting ?>
                   </span>
                 </a>
@@ -154,7 +154,7 @@ $notifyBadge = ($unreadForms ?? 0) + ($staffWaiting ?? 0) + ($apkWaiting ?? 0);
                 <a href="./apk-inbox.php" class="dropdown-item">
                   <i class="bi bi-inbox me-2"></i>
                   <span data-i18n="nav.notifications.apkWaiting">公開を待つアプリ</span>
-                  <span class="float-end text-secondary fs-7">
+                  <span class="float-end <?= (int) $apkWaiting > 0 ? 'badge text-bg-warning' : 'text-secondary fs-7' ?>">
                     <?= $apkWaiting === null ? '&mdash;' : (int) $apkWaiting ?>
                   </span>
                 </a>

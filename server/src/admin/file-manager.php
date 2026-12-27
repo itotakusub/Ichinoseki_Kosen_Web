@@ -187,7 +187,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <!-- /.card-header -->
               <div class="card-body p-0">
                 <div class="table-responsive">
-                  <table class="table table-hover align-middle mb-0">
+                  <table class="table table-hover align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" data-i18n="page.fileManager.colName">ファイル名</th>
@@ -207,7 +207,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php endif; ?>
                       <?php foreach ($files as $file): ?>
                         <tr>
-                          <td>
+                          <td class="km-card-wide">
                             <i class="bi <?= km_e(km_file_icon((string) $file['extension'])) ?> me-2" aria-hidden="true"></i>
                             <?php // 元のファイル名は利用者由来なのでエスケープして表示するだけ ?>
                             <?= km_e((string) $file['originalName']) ?>
@@ -232,7 +232,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               / <?= km_e((string) $file['uploadedBy']) ?>
                             <?php endif; ?>
                           </td>
-                          <td class="text-end text-nowrap">
+                          <td class="text-end text-nowrap km-card-wide">
                             <a href="./api/file-download.php?id=<?= (int) $file['id'] ?>" class="btn btn-sm btn-outline-secondary">
                               <i class="bi bi-download me-1" aria-hidden="true"></i>
                               <span data-i18n="common.download">ダウンロード</span>
