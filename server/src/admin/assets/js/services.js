@@ -44,7 +44,6 @@
       roleKey: 'svc.webHttp.role',
       url: urlOf('web-http', `http://${HOST}:8080`),
       icon: 'bi-globe',
-      accent: 'text-bg-primary',
       containers: ['km-nginx-proxy'],
       openable: true,
       status: 'unknown',
@@ -56,7 +55,6 @@
       roleKey: 'svc.webHttps.role',
       url: urlOf('web-https', `https://${HOST}:9443`),
       icon: 'bi-shield-lock-fill',
-      accent: 'text-bg-success',
       containers: ['km-nginx-proxy'],
       openable: true,
       status: 'unknown',
@@ -68,7 +66,6 @@
       roleKey: 'svc.logtoCore.role',
       url: urlOf('logto-core', `https://${HOST}:3001`),
       icon: 'bi-key-fill',
-      accent: 'text-bg-warning',
       containers: ['km-logto'],
       openable: true,
       status: 'unknown',
@@ -81,7 +78,6 @@
       // Console は SSH のトンネルを張ってから http://localhost:3002 で開く(2026-11-02。設定の画面に開き方)
       url: urlOf('logto-admin', 'http://localhost:3002'),
       icon: 'bi-sliders',
-      accent: 'text-bg-warning',
       containers: ['km-logto'],
       openable: false,
       status: 'unknown',
@@ -100,7 +96,6 @@
       roleKey: urlOf('mailpit', null) ? 'svc.mailpit.role' : 'svc.mailSmtp.role',
       url: urlOf('mailpit', null),
       icon: 'bi-envelope-at',
-      accent: 'text-bg-primary',
       // 本番は mailserver、ローカルは Mailpit(居る方を出す)
       containers: ['km-mailserver', 'km-mailpit'],
       openable: Boolean(urlOf('mailpit', null)),
@@ -113,7 +108,6 @@
       roleKey: 'svc.mariadb.role',
       url: `${HOST}:${portOf('mariadb', 3306)}`,
       icon: 'bi-database-fill',
-      accent: 'text-bg-secondary',
       containers: ['km-mariadb'],
       // TCP 直接続なのでブラウザからは開けない
       openable: false,
@@ -140,11 +134,15 @@
       t(`svc.status.${status}`),
     )}</span>`;
 
-  // ダッシュボード用: AdminLTE の info-box をそのまま使った一覧
+  /*
+   * ダッシュボード用: AdminLTE の info-box をそのまま使った一覧。
+   * アイコンの地の色は**止まっているときだけ赤**(2026-12-27)。サービスごとに色を変えていた頃は、
+   * 動いているサービスが黄色で、警告に見えた
+   */
   const compactCard = (service) => `
     <div class="col-12 col-sm-6 col-xl-4">
       <div class="info-box">
-        <span class="info-box-icon ${service.accent} shadow-sm">
+        <span class="info-box-icon ${service.status === 'down' ? 'text-bg-danger' : 'text-bg-secondary'} shadow-sm">
           <i class="bi ${service.icon}"></i>
         </span>
         <div class="info-box-content">

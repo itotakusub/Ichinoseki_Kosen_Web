@@ -46,10 +46,41 @@ try {
     $mapConfig = km_app_map_config();
     $mapReleases = km_app_map_release_status($mapConfig);
     foreach ($mapReleases as $i => $row) {
-        $mapReleases[$i]['paused'] = km_app_map_is_paused((array) ($mapConfig['maps'][$row['slug']] ?? []));
+        $map = (array) ($mapConfig['maps'][$row['slug']] ?? []);
+        $paused = km_app_map_is_paused($map);
+        // 配った日 = 配信ファイルを書いた日(_inc/todo.php と同じ見方)。読めなければ線は出さず、字だけにする
+        $publishedAt = km_app_map_release_file_info($mapConfig, $map)['modifiedAt'];
+        $mapReleases[$i]['paused'] = $paused;
+        $mapReleases[$i]['publishedAt'] = $publishedAt;
+        $mapReleases[$i]['elapsed'] = km_app_map_release_elapsed_percent($publishedAt, $row['expiresAt']);
+        $mapReleases[$i]['tone'] = $paused ? 'off' : ($row['unknown'] || $row['expired'] ? 'danger' : ($row['warn'] ? 'warn' : 'ok'));
     }
 } catch (Throwable $exception) {
+    $mapReleases = null;
     error_log('admin/index.php map releases failed: ' . $exception->getMessage());
+}
+
+/*
+ * 地図のカードに出す 1 階の見取り図(2026-12-27)。学校の地図(kosen-main)を配っているときだけ。
+ * 公開の地図と同じ、色分けした床を出す(URL の作り方は lib/map-data.php と同じ関数。色分けが無ければ線だけの床)。
+ * 読めなくても期限の線は出す
+ */
+$mapPlanUrl = null;
+if ($pdo !== null && in_array('kosen-main', array_column($mapReleases ?? [], 'slug'), true)) {
+    try {
+        require_once dirname(__DIR__) . '/lib/map-data.php';
+        require_once dirname(__DIR__) . '/lib/map-floors.php';
+        require_once dirname(__DIR__) . '/lib/area-paint.php';
+        $planStatement = $pdo->prepare('SELECT svg_path FROM km_map_floors WHERE id = ?');
+        $planStatement->execute([KM_MAP_FLOOR_INITIAL]);
+        $planPath = $planStatement->fetchColumn();
+        if (is_string($planPath) && $planPath !== '') {
+            $planPlainUrl = km_map_floor_image_endpoint(KM_MAP_FLOOR_INITIAL, $planPath);
+            $mapPlanUrl = km_area_paint_url(KM_MAP_FLOOR_INITIAL, $planPlainUrl, km_area_paint_records($pdo)[KM_MAP_FLOOR_INITIAL] ?? null) ?? $planPlainUrl;
+        }
+    } catch (Throwable $exception) {
+        error_log('admin/index.php floor plan failed: ' . $exception->getMessage());
+    }
 }
 
 /*
@@ -140,21 +171,22 @@ require __DIR__ . '/_inc/partials/page-header.php';
             </div>
             <!--end::Placeholder Notice-->
 
+            <?php /* 見るだけの数は色を付けない(km-tile)。色が付くのは手を動かす用事があるとき = 申請が 1 件以上のときだけ(2026-12-27) */ ?>
             <!--begin::Row-->
             <div class="row">
               <!--begin::Col-->
               <div class="col-lg-3 col-6">
                 <!--begin::Small Box Widget 1-->
-                <div class="small-box text-bg-primary">
+                <div class="small-box km-tile">
                   <div class="inner">
-                    <!-- services.js が読み込み時に実際の件数で置き換える。ここは JS 前の初期値 -->
-                    <h3 data-km-services-count>8</h3>
+                    <!-- services.js が読み込み時に実際の件数を入れる。それまでは「まだ分からない」の線(違う数を一瞬見せない) -->
+                    <h3 data-km-services-count>&mdash;</h3>
                     <p data-i18n="page.index.tileServices">監視対象サービス</p>
                   </div>
                   <i class="bi bi-hdd-network small-box-icon" aria-hidden="true"></i>
                   <a
                     href="./taskmgr.php?tab=services"
-                    class="small-box-footer link-light link-underline-opacity-0 link-underline-opacity-50-hover"
+                    class="small-box-footer link-body-emphasis link-underline-opacity-0 link-underline-opacity-50-hover"
                   >
                     <span data-i18n="common.details">詳細</span>
                     <i class="bi bi-link-45deg"></i>
@@ -166,7 +198,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <!--begin::Col-->
               <div class="col-lg-3 col-6">
                 <!--begin::Small Box Widget 2-->
-                <div class="small-box text-bg-success">
+                <div class="small-box km-tile">
                   <div class="inner">
                     <h3><?= $userCount === null ? '&mdash;' : (int) $userCount ?></h3>
                     <p data-i18n="page.index.tileUsers">登録ユーザー</p>
@@ -174,7 +206,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <i class="bi bi-people small-box-icon" aria-hidden="true"></i>
                   <a
                     href="./users.php"
-                    class="small-box-footer link-light link-underline-opacity-0 link-underline-opacity-50-hover"
+                    class="small-box-footer link-body-emphasis link-underline-opacity-0 link-underline-opacity-50-hover"
                   >
                     <span data-i18n="common.details">詳細</span>
                     <i class="bi bi-link-45deg"></i>
@@ -186,7 +218,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <!--begin::Col-->
               <div class="col-lg-3 col-6">
                 <!--begin::Small Box Widget 3-->
-                <div class="small-box text-bg-warning">
+                <div class="small-box <?= (int) $staffWaiting > 0 ? 'text-bg-warning' : 'km-tile' ?>">
                   <div class="inner">
                     <h3><?= $staffWaiting === null ? '&mdash;' : (int) $staffWaiting ?></h3>
                     <p data-i18n="page.index.tileStaff">教職員の申請(未処理)</p>
@@ -194,7 +226,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <i class="bi bi-person-badge small-box-icon" aria-hidden="true"></i>
                   <a
                     href="./staff-requests.php"
-                    class="small-box-footer link-light link-underline-opacity-0 link-underline-opacity-50-hover"
+                    class="small-box-footer <?= (int) $staffWaiting > 0 ? 'link-dark' : 'link-body-emphasis' ?> link-underline-opacity-0 link-underline-opacity-50-hover"
                   >
                     <span data-i18n="common.details">詳細</span>
                     <i class="bi bi-link-45deg"></i>
@@ -206,7 +238,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <!--begin::Col-->
               <div class="col-lg-3 col-6">
                 <!--begin::Small Box Widget 4-->
-                <div class="small-box text-bg-danger">
+                <div class="small-box km-tile">
                   <div class="inner">
                     <h3><?= $eventCount === null ? '&mdash;' : (int) $eventCount ?></h3>
                     <p data-i18n="page.index.tileEvents">24時間の操作</p>
@@ -214,7 +246,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <i class="bi bi-clock-history small-box-icon" aria-hidden="true"></i>
                   <a
                     href="./timeline.php"
-                    class="small-box-footer link-light link-underline-opacity-0 link-underline-opacity-50-hover"
+                    class="small-box-footer link-body-emphasis link-underline-opacity-0 link-underline-opacity-50-hover"
                   >
                     <span data-i18n="common.details">詳細</span>
                     <i class="bi bi-link-45deg"></i>
@@ -276,27 +308,61 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php elseif ($mapReleases === []): ?>
                       <p class="text-body-secondary m-3" data-i18n="page.index.mapEmpty">いま配っている地図はありません。</p>
                     <?php else: ?>
-                    <ul class="list-group list-group-flush">
-                      <?php foreach ($mapReleases as $row): ?>
-                      <li class="list-group-item d-flex align-items-center gap-2 flex-wrap">
-                        <code><?= km_e($row['slug']) ?></code>
-                        <span class="text-body-secondary fs-7">版 <?= (int) $row['revision'] ?></span>
-                        <span class="flex-grow-1"></span>
-                        <?php if ($row['paused']): ?>
-                          <span class="badge text-bg-secondary" data-i18n="page.index.mapPaused">停止中</span>
-                        <?php elseif ($row['unknown']): ?>
-                          <span class="badge text-bg-danger" data-i18n="page.index.mapUnknown">期限が読めません</span>
-                        <?php elseif ($row['expired']): ?>
-                          <span class="badge text-bg-danger" data-i18n="page.index.mapExpired">期限切れ</span>
-                        <?php else: ?>
-                          <span class="badge <?= $row['warn'] ? 'text-bg-warning' : 'text-bg-success' ?>">
-                            <?= km_e(substr((string) $row['expiresAt'], 0, 16)) ?>
-                            (<span data-i18n="page.index.mapLeft">あと</span> <?= (int) $row['daysLeft'] ?> <span data-i18n="page.index.mapDays">日</span>)
-                          </span>
-                        <?php endif; ?>
-                      </li>
-                      <?php endforeach; ?>
-                    </ul>
+                    <?php
+                    /*
+                     * 配った日から期限までの 1 本の線(2026-12-27)。色の付いた所が残りの日数、丸が今日。
+                     * 位置は SVG の属性(x1 / cx)で書く(CSP で style 属性が使えないため)。
+                     * 日付と「あと何日」は字でも出すので、線は読み上げない(aria-hidden)
+                     */
+                    ?>
+                    <div class="km-map-card<?= $mapPlanUrl !== null ? ' km-map-card-plan' : '' ?>">
+                      <ul class="km-map-releases">
+                        <?php foreach ($mapReleases as $row): ?>
+                        <li data-km-map-release="<?= km_e($row['tone']) ?>">
+                          <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <code><?= km_e($row['slug']) ?></code>
+                            <span class="text-body-secondary fs-7"><span data-i18n="page.index.mapRevision">版</span> <?= (int) $row['revision'] ?></span>
+                            <span class="flex-grow-1"></span>
+                            <?php if ($row['paused']): ?>
+                              <span class="badge text-bg-secondary" data-i18n="page.index.mapPaused">停止中</span>
+                            <?php elseif ($row['unknown']): ?>
+                              <span class="badge text-bg-danger" data-i18n="page.index.mapUnknown">期限が読めません</span>
+                            <?php elseif ($row['expired']): ?>
+                              <span class="badge text-bg-danger" data-i18n="page.index.mapExpired">期限切れ</span>
+                            <?php else: ?>
+                              <span class="<?= $row['warn'] ? 'badge text-bg-warning' : 'km-map-left' ?>"><span data-i18n="page.index.mapLeft">あと</span> <?= (int) $row['daysLeft'] ?> <span data-i18n="page.index.mapDays">日</span></span>
+                            <?php endif; ?>
+                          </div>
+                          <?php if ($row['elapsed'] !== null): ?>
+                          <svg class="km-map-line km-map-line-<?= km_e($row['tone']) ?>" height="36" aria-hidden="true" focusable="false">
+                            <line class="km-map-line-track" x1="0" x2="100%" y1="26" y2="26" />
+                            <circle class="km-map-line-start" cx="0" cy="26" r="4" />
+                            <?php if (!$row['expired']): ?>
+                            <line class="km-map-line-rest" x1="<?= $row['elapsed'] ?>%" x2="100%" y1="26" y2="26" />
+                            <?php endif; ?>
+                            <circle class="km-map-line-end" cx="100%" cy="26" r="6" />
+                            <?php if (!$row['expired']): ?>
+                            <circle class="km-map-line-now" cx="<?= $row['elapsed'] ?>%" cy="26" r="8" />
+                            <text class="km-map-line-text" x="<?= $row['elapsed'] ?>%" y="12" text-anchor="<?= $row['elapsed'] < 8 ? 'start' : ($row['elapsed'] > 92 ? 'end' : 'middle') ?>" data-i18n="page.index.mapToday">今日</text>
+                            <?php endif; ?>
+                          </svg>
+                          <?php endif; ?>
+                          <div class="d-flex justify-content-between gap-3 flex-wrap text-body-secondary fs-7">
+                            <?php if ($row['publishedAt'] !== null): ?>
+                            <span><span data-i18n="page.index.mapPublished">配った日</span> <?= km_e((new DateTimeImmutable($row['publishedAt']))->format('Y-m-d')) ?></span>
+                            <?php endif; ?>
+                            <?php if ($row['expiresAt'] !== null): ?>
+                            <span class="ms-auto"><span data-i18n="page.index.mapExpires">期限</span> <?= km_e((new DateTimeImmutable($row['expiresAt']))->format('Y-m-d H:i')) ?></span>
+                            <?php endif; ?>
+                          </div>
+                        </li>
+                        <?php endforeach; ?>
+                      </ul>
+                      <?php /* 狭い画面では期限を先に読めるよう、見取り図は後ろ。広い画面では CSS で左に並べる */ ?>
+                      <?php if ($mapPlanUrl !== null): ?>
+                      <img class="km-map-plan" src="<?= km_e($mapPlanUrl) ?>" width="1600" height="1200" loading="lazy" alt="1 階の見取り図" data-i18n-attr="alt:page.index.mapPlanAlt" />
+                      <?php endif; ?>
+                    </div>
                     <?php endif; ?>
                   </div>                  <!-- /.card-body -->
                 </div>

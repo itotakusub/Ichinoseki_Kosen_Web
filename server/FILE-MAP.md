@@ -95,6 +95,7 @@
 | ログイン API キー(段 27-2b。管理アプリに Logto なしで入る・生体認証必須・既定 OFF) | 仕組み `lib/login-keys.php`(表 `km_login_keys`・`km_login_key_nonces`・`km_login_key_tokens`。ON/OFF は km_settings の `login_keys_enabled`)・口 `api/login-key.php`(challenge・bind・login・logout。外れは錠 login-key)・管理画面 `admin/login-keys.php`・札(`kmt_`)は `logto_guard.php` の `logto_principal()` の頭で分ける。アプリは `auth/logto/LoginKeyAuth.kt`(Keystore の EC 鍵と BiometricPrompt)・`LogtoAuthManager`・`MainActivity` |
 | 管理画面の外枠 | `admin/_inc/`(partials は左のメニューなど) |
 | ダッシュボードの「今やること」(段 37-5) | `admin/index.php`・数え方 `admin/_inc/todo.php`(各画面と同じ関数を呼ぶ。書き込みの権限がある人だけ・0 件は出さない)・セットアップの印は `admin/_inc/event-setup-status.php` の `km_event_setup_collect`(`event-setup.php` と同じ) |
+| ダッシュボードの数の箱の色・地図の期限の線(2026-12-27) | `admin/index.php`・見た目は `admin/assets/css/km-admin.css` の `.km-tile` と `.km-map-*`・線の位置は `lib/app-map.php` の `km_app_map_release_elapsed_percent`・サービスのアイコンの色は `admin/assets/js/services.js` の `compactCard`(止まっているときだけ赤) |
 | 管理画面のメニューの検索 Ctrl+K(段 37-5) | 一覧と別名 `admin/_inc/partials/sidebar.php`(`$groups` から作る `$menuIndex`)・引く `admin/assets/js/menu-search.js`(試験 `scripts/js/menu-search.test.js`)・文言 `admin/assets/i18n/*.js` の `side.search*` |
 | 自己検査 | `src/scripts/check.php`(文言を見ている検査があるので、直したら合わせる)。認証とリンクの守りが**本当に断るか**は `src/scripts/guards.test.php`(組 `guards` が別のプロセスで流す。段 73)。試験が守りの壊れに気づくかは `scripts/kowasu_shiken.py`(写しを 12 か所壊して流す。この PC だけ・1〜2 分。書き方を変えたら ITEMS も直す) |
 | JS の試験 | `src/scripts/js/*.test.js`(node で流す) |

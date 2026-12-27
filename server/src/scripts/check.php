@@ -2486,6 +2486,14 @@ function km_check_app_map(): string
 
     check('猶予は14日', 14, KM_APP_MAP_EXPIRY_WARN_DAYS);
 
+    // ダッシュボードの線(2026-12-27)。配った日から期限までのうち、いまがどこか
+    $elapsed = static fn (?string $from, ?string $to): ?float => km_app_map_release_elapsed_percent($from, $to, $now);
+    check('線の位置: 配った日と期限の真ん中なら 50', 50.0, $elapsed('2026-08-20T12:00:00+09:00', '2026-09-09T12:00:00+09:00'));
+    check('線の位置: 時刻帯が違っても同じ時刻で比べる', 50.0, $elapsed('2026-08-20T03:00:00+00:00', '2026-09-09T12:00:00+09:00'));
+    check('線の位置: 期限を過ぎていれば 100・配った日より前なら 0', [100.0, 0.0], [$elapsed('2026-08-01T00:00:00+09:00', '2026-08-27T20:22:04+09:00'), $elapsed('2026-08-31T00:00:00+09:00', '2026-09-30T00:00:00+09:00')]);
+    check('線の位置: 配った日か期限が読めない・期限が配った日以前なら線を出さない', [null, null, null, null],
+        [$elapsed(null, '2026-09-09T12:00:00+09:00'), $elapsed('2026-08-20T12:00:00+09:00', null), $elapsed('2026-08-20T12:00:00+09:00', 'いつか'), $elapsed('2026-09-09T12:00:00+09:00', '2026-09-09T12:00:00+09:00')]);
+
     /*
      * 配信ファイルの要約。**「期限が切れているか」だけでは上げ間違いに気づけない。**
      * 設定の revision は書き換わったのに実体が古いまま、という形が実際に疑われている。
@@ -8463,6 +8471,27 @@ function km_check_hardening(): void
      */
     check_bool('ダッシュボードはタスクを出さず、アプリへ配っている地図の状態を出す', !str_contains($dashboard, 'km_tasks_all(') && !str_contains($dashboard, 'page.index.next1')
         && str_contains($dashboard, 'km_app_map_release_status(') && str_contains($dashboard, 'page.index.mapTitle'));
+    // 色は用事か異常があるときだけ(2026-12-27)。0 件の申請が黄色、ふつうの操作の数が赤で、警告に見えていた
+    $dashServices = $file('src/admin/assets/js/services.js');
+    check_bool('ダッシュボード: 数の箱は色を付けず、申請が 1 件以上のときだけ黄色(黄色の上は濃い字)', substr_count($dashboard, 'class="small-box km-tile"') === 3
+        && str_contains($dashboard, "class=\"small-box <?= (int) \$staffWaiting > 0 ? 'text-bg-warning' : 'km-tile' ?>\"") && str_contains($dashboard, "(int) \$staffWaiting > 0 ? 'link-dark' : 'link-body-emphasis'")
+        && !preg_match('/small-box text-bg-|small-box-footer link-light/', $dashboard));
+    check_bool('ダッシュボード: サービスの数は JS が入れるまで「—」(違う数を一瞬見せない)', str_contains($dashboard, '<h3 data-km-services-count>&mdash;</h3>'));
+    check_bool('ダッシュボード: サービスのアイコンの色は止まっているときだけ赤', str_contains($dashServices, "service.status === 'down' ? 'text-bg-danger' : 'text-bg-secondary'") && !str_contains($dashServices, 'accent'));
+    check_bool('ダッシュボード: 期限の線は関数の値を SVG の属性で書き、日付と残りの日数は字でも出す', str_contains($dashboard, 'km_app_map_release_elapsed_percent($publishedAt, $row[\'expiresAt\'])')
+        && str_contains($dashboard, 'x1="<?= $row[\'elapsed\'] ?>%"') && str_contains($dashboard, 'page.index.mapExpires') && str_contains($dashboard, 'page.index.mapLeft') && !preg_match('/\sstyle=/', $dashboard));
+    check_bool('ダッシュボード: 見取り図は学校の地図を配っているときだけ・公開の地図と同じ関数で色分けした床を出す', str_contains($dashboard, "in_array('kosen-main', array_column(\$mapReleases ?? [], 'slug'), true)")
+        && str_contains($dashboard, 'km_map_floor_image_endpoint(KM_MAP_FLOOR_INITIAL, $planPath)') && str_contains($dashboard, 'km_area_paint_url(KM_MAP_FLOOR_INITIAL, $planPlainUrl,'));
+    preg_match_all('/(?:data-i18n="|alt:)(page\.index\.[A-Za-z0-9]+)/', $dashboard, $dashKeys);
+    $dashMissing = [];
+    foreach (['ja', 'en'] as $lang) {
+        foreach (array_unique($dashKeys[1]) as $key) {
+            if (!str_contains($file("src/admin/assets/i18n/{$lang}.js"), '"' . $key . '":')) {
+                $dashMissing[] = $lang . ':' . $key;
+            }
+        }
+    }
+    check('辞書: ダッシュボードの文言が日英の両方にある(「版」も)', [true, []], [in_array('page.index.mapRevision', $dashKeys[1], true), $dashMissing]);
     $tasksLib = $file('src/lib/tasks.php');
     check_bool('サービス監視(monitor.php)はタスクマネージャーのサービスのタブへ転送するだけ', str_contains($file('src/admin/monitor.php'), "header('Location: ./taskmgr.php?tab=services', true, 301);")
         && !str_contains($file('src/admin/monitor.php'), 'km_tasks_by_topic') && !str_contains($file('src/admin/assets/i18n/ja.js'), '"page.monitor.'));

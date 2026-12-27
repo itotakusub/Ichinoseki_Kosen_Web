@@ -485,6 +485,25 @@ function km_app_map_release_status(array $config, ?DateTimeImmutable $now = null
 }
 
 /**
+ * 配った日から期限までのうち、いまがどこか(0〜100)。ダッシュボードの線の位置(admin/index.php。2026-12-27)。
+ *
+ * **純粋関数。** 配った日か期限が読めない・期限が配った日以前なら null(線を出さず、字だけにする)。
+ * 期限を過ぎていれば 100、配った日より前(時計のずれ)なら 0 に丸める。
+ */
+function km_app_map_release_elapsed_percent(?string $publishedAt, ?string $expiresAt, ?DateTimeImmutable $now = null): ?float
+{
+    $start = km_app_map_parse_iso((string) $publishedAt);
+    $end = km_app_map_parse_iso((string) $expiresAt);
+    if ($start === null || $end === null || $end <= $start) {
+        return null;
+    }
+    $now ??= new DateTimeImmutable('now');
+    $ratio = ($now->getTimestamp() - $start->getTimestamp()) / ($end->getTimestamp() - $start->getTimestamp());
+
+    return round(max(0.0, min(1.0, $ratio)) * 100, 1);
+}
+
+/**
  * 配信を止める / 再開する。**純粋関数**(新しい設定を返すだけ)。
  *
  * ## 止めると何が起きるか
