@@ -963,28 +963,28 @@ server {
         proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
     }
 
-    # HTML 展開サイトの道具のページの口(2026-11-05。lib/html-host.php)。上げる zip は 20MB まで(PHP の KM_HTML_MAX_UPLOAD_BYTES)。
+    # HTML 展開サイトの道具のページの口(2026-11-05。lib/html-host.php)。上げる zip は 40MB まで(PHP の KM_HTML_MAX_UPLOAD_BYTES)。
     # multipart の分の余裕を足す。回数は km_html(POST だけ)で数える
     location = /api/html-host.php {
-        client_max_body_size 21m;
+        client_max_body_size 41m;
         limit_req zone=km_html burst=20 nodelay;
         include /etc/nginx/km/proxy-web.conf;
         proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
     }
 
-    # Web Code Editor の同期の口(2026-11-08。lib/editor-projects.php)。1 回の zip は 20MB まで(KM_EDITOR_MAX_UPLOAD_BYTES)。
+    # Web Code Editor の同期の口(2026-11-08。lib/editor-projects.php)。1 回の zip は 40MB まで(KM_EDITOR_MAX_UPLOAD_BYTES)。
     # multipart の分の余裕を足す。回数は km_editor(POST だけ)で数える
     location = /api/editor.php {
-        client_max_body_size 21m;
+        client_max_body_size 41m;
         limit_req zone=km_editor burst=20 nodelay;
         include /etc/nginx/km/proxy-web.conf;
         proxy_set_header X-Forwarded-Port ${KM_APP_PORT};
     }
 
-    # /code/ から Markdown の記事を書く口(段 22-2・2026-11-25。lib/md-articles.php)。本文は 1MB・画像は 1 枚 10MB まで。
+    # /code/ から Markdown の記事を書く口(段 22-2・2026-11-25。lib/md-articles.php)。本文は 1MB・画像は 1 枚 20MB まで。
     # multipart の分の余裕を足す。回数は km_md(POST だけ)で数える
     location = /api/md-publish.php {
-        client_max_body_size 11m;
+        client_max_body_size 21m;
         limit_req zone=km_md burst=60 nodelay;
         include /etc/nginx/km/proxy-web.conf;
         proxy_set_header X-Forwarded-Port ${KM_APP_PORT};

@@ -312,7 +312,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <?php else: ?>
                           <input
                             type="text"
-                            class="form-control"
+                            class="form-control bg-body-tertiary"
                             id="km-account-username"
                             value="<?= km_e((string) ($account['username'] ?? '')) ?>"
                             readonly

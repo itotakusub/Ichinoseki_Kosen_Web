@@ -182,7 +182,7 @@
         chip('text-bg-warning', '訪問(多いほど濃い)'),
         chip('text-bg-danger', 'BAN 中の IP の国'),
         chip('text-bg-dark', '国ごと拒否'),
-        el('span', 'text-white-50', typeof window.jsVectorMap === 'function' ? '' : '(地図の部品を読めませんでした)'),
+        el('span', '', typeof window.jsVectorMap === 'function' ? '' : '(地図の部品を読めませんでした)'),
       );
     };
 
@@ -196,12 +196,12 @@
       const line = (text, cls = '') => lines.push(el('div', cls, text));
       const b = data.bans;
       if (data.bansError) {
-        line(`BAN の様子を読めませんでした(${data.bansError})`, 'text-warning');
+        line(`BAN の様子を読めませんでした(${data.bansError})`, 'badge text-bg-warning text-wrap text-start');
       } else if (!b) {
-        line('BAN の様子はまだ届いていません(ホストの cron が 1 分ごとに書きます。配備の直後は 1 分ほど待って「読み直す」)', 'text-white-50');
+        line('BAN の様子はまだ届いていません(ホストの cron が 1 分ごとに書きます。配備の直後は 1 分ほど待って「読み直す」)');
       } else {
         const age = Math.round(Date.now() / 1000 - Number(b.generatedAt || 0));
-        line(`ホストの集計: ${new Date(Number(b.generatedAt || 0) * 1000).toLocaleString()}${age > STALE_SEC ? '(古い —— cron が止まっているかもしれません)' : ''}`, age > STALE_SEC ? 'text-warning' : 'text-white-50');
+        line(`ホストの集計: ${new Date(Number(b.generatedAt || 0) * 1000).toLocaleString()}${age > STALE_SEC ? '(古い —— cron が止まっているかもしれません)' : ''}`, age > STALE_SEC ? 'badge text-bg-warning text-wrap text-start' : '');
         const g = b.geoblock || {};
         const names = (list) => (list || []).map((c) => helpers.countryName(String(c).toUpperCase())).join('・');
         if (!g.configured) {

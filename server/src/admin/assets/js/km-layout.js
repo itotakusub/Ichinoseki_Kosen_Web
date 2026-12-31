@@ -63,6 +63,11 @@
     // 直している行・URL の # の行が隠れる側に在れば、初めから全部出す
     const wanted = window.location.hash.length > 1 ? document.getElementById(window.location.hash.slice(1)) : null;
     if ((wanted && box.contains(wanted) && wanted !== box) || box.querySelector('.table-active')) all = true;
+    // 開いたあとに # のリンクで隠れた行へ飛んだときも、出してからそこへ送る(段 77-3。スケジュールの「地図に無い番号」)
+    window.addEventListener('hashchange', () => {
+      const row = window.location.hash.length > 1 ? document.getElementById(window.location.hash.slice(1)) : null;
+      if (row && row !== box && box.contains(row) && row.classList.contains('km-more-hidden')) { open(); row.scrollIntoView(); }
+    });
     apply();
     narrow.addEventListener('change', apply);
     document.addEventListener(LANG_CHANGED, apply);
@@ -108,6 +113,11 @@
     // 絞り込みの Enter で、外側のフォーム(印刷など)を送らない
     input.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
     if (input.value !== '') apply();
+    // 絞り込みで隠れている行へ # のリンクで飛んだら、絞り込みを消してから送る(押しても何も起きなかった。段 77-3)
+    window.addEventListener('hashchange', () => {
+      const row = window.location.hash.length > 1 ? document.getElementById(window.location.hash.slice(1)) : null;
+      if (row && root.contains(row) && row.classList.contains('km-filter-hidden')) { input.value = ''; apply(); row.scrollIntoView(); }
+    });
   });
   // # で折りたたみの中へ飛んだら開く
   const openHash = () => {

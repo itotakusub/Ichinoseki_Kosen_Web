@@ -146,7 +146,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <span class="ms-auto text-body-secondary fs-7">
                   <span data-i18n="page.ranking.hiddenCount">外した語</span>: <?= (int) $hiddenCount ?>
                 </span>
-                <button type="submit" form="km-ranking-publish-form" class="btn btn-sm btn-primary" id="km-ranking-publish">
+                <button type="submit" form="km-ranking-publish-form" class="btn btn-sm btn-primary" id="km-ranking-publish"<?= $queries === [] ? ' disabled' : '' ?>>
                   <i class="bi bi-megaphone me-1" aria-hidden="true"></i>
                   <span data-i18n="page.ranking.publish">選んだ語で今月の一覧を公開</span>
                 </button>
@@ -229,7 +229,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
             const publish = document.getElementById('km-ranking-publish-form');
             if (publish) {
               publish.addEventListener('submit', (event) => {
-                if (!window.confirm(t('page.ranking.confirmPublish', 'publish?'))) {
+                // 箱は form 属性でつながっていて form の外にあるので、FormData で数える。0 語でも公開はできる(一覧を空にする)が、先に言う
+                const count = new FormData(publish).getAll('publish[]').length;
+                const question = count === 0 ? t('page.ranking.confirmPublishNone', 'publish an empty list?') : t('page.ranking.confirmPublish', 'publish?').replace('{n}', String(count));
+                if (!window.confirm(question)) {
                   event.preventDefault();
                 }
               });

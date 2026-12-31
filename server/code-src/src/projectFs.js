@@ -33,13 +33,14 @@ function notFound(what) {
 const ja = () => (globalThis.__kmCodeLang ?? 'ja') === 'ja';
 const REASONS = {
   type: ['この種類のファイルは置けません(使える拡張子は HTML・CSS・JS・TS・JSON・Markdown・画像・Python・Java など)', 'This file type is not allowed in a project'],
-  bytes: ['1 つのプロジェクトは 20MB までです', 'A project can be up to 20 MB'],
+  bytes: ['1 つのプロジェクトは 100MB までです', 'A project can be up to 100 MB'],
+  file: ['1 つのファイルは 35MB までです', 'A file can be up to 35 MB'],
   files: ['1 つのプロジェクトのファイルは 500 個までです', 'A project can have up to 500 files'],
 };
 function refuse(code, path) {
   const [jaText, enText] = REASONS[code] ?? ['使えない名前です(先頭の .・.. ・記号・長すぎる名前など)', 'This name cannot be used'];
   const where = path ? `: ${path}` : '';
-  return FileSystemProviderError.create(`${ja() ? jaText : enText}${where}`, code === 'bytes' ? FileSystemProviderErrorCode.FileExceedsStorageQuota : FileSystemProviderErrorCode.Unknown);
+  return FileSystemProviderError.create(`${ja() ? jaText : enText}${where}`, code === 'bytes' || code === 'file' ? FileSystemProviderErrorCode.FileExceedsStorageQuota : FileSystemProviderErrorCode.Unknown);
 }
 
 const relPath = (resource) => relOf(resource.path);

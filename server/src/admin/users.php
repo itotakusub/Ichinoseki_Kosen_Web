@@ -209,7 +209,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             </tr>
                           <?php endif; ?>
                           <?php foreach ($users as $user): ?>
-                            <?php $isAdmin = in_array('kosenmap-admin', $user['roles'], true); ?>
                             <tr>
                               <td>
                                 <img
@@ -223,8 +222,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               </td>
                               <td><?= $user['email'] !== '' ? km_e($user['email']) : '—' ?></td>
                               <td>
-                                <?php if ($user['roles'] === []): ?>
-                                  <span class="badge text-bg-secondary" data-i18n="common.noData">データなし</span>
+                                <?php if (!$user['rolesOk']): // 取れなかったのを「無い」と言わない(段 77-4) ?>
+                                  <span class="badge text-bg-warning" data-i18n="page.users.rolesFailed">取得できません</span>
+                                <?php elseif ($user['roles'] === []): ?>
+                                  <span class="text-body-secondary" data-i18n="page.users.noRole">ロールなし</span>
                                 <?php else: ?>
                                   <?php foreach ($user['roles'] as $role): ?>
                                     <span class="badge <?= $role === 'kosenmap-admin' ? 'text-bg-danger' : 'text-bg-primary' ?>">
@@ -258,7 +259,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                   <input type="hidden" name="sub" value="<?= km_e($user['id']) ?>">
                                   <input type="hidden" name="label" value="<?= km_e($user['name']) ?>">
                                   <input type="hidden" name="return" value="users">
-                                  <button type="submit" class="btn btn-sm <?= $isTest ? 'btn-warning' : 'btn-outline-warning' ?>"
+                                  <button type="submit" class="btn btn-sm <?= $isTest ? 'btn-warning' : 'btn-outline-secondary' ?>"
                                           title="<?= $isTest ? 'テスト用の印を外す' : 'テスト用にする(展示の PC。操作を記録する)' ?>">
                                     <?= $isTest ? 'テスト用 ✓' : 'テスト用にする' ?>
                                   </button>
@@ -292,7 +293,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <!-- /.card-body -->
                   <div class="card-footer">
                     <span class="text-body-secondary fs-7" data-i18n="page.users.footer">
-                      Logto の role: kosenmap-admin / kosenmap-user
+                      50 人まで出します。見つからないときは、上の欄で名前・メールから探してください。
                     </span>
                   </div>
                 </div>

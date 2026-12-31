@@ -110,7 +110,7 @@ function km_event_setup_steps(array $f): array
             (int) ($event['poiCount'] ?? 0),
             (int) ($event['aliasCount'] ?? 0),
             !empty($event['onlyEventNodes']) ? '・イベントの地点だけ' : '',
-            !empty($event['hideOccupantNames']) ? '・教職員名を隠す' : ''
+            !empty($f['namesExist']) && !empty($event['hideOccupantNames']) ? '・教職員名を隠す' : '' // 氏名が 0 件の間は、設定の欄も出していない(段 77-3)
         ));
     }
 
@@ -203,7 +203,7 @@ function km_event_setup_steps(array $f): array
 function km_event_setup_collect(PDO $pdo, ?array $event, string $now): array
 {
     $lib = dirname(__DIR__, 2) . '/lib';
-    foreach (['map-events', 'event-schedule', 'stalls', 'posters', 'notices', 'map-switches', 'test-mode', 'map-access', 'app-map'] as $name) {
+    foreach (['map-events', 'event-schedule', 'stalls', 'posters', 'notices', 'map-switches', 'test-mode', 'map-access', 'app-map', 'occupant-policy'] as $name) {
         require_once $lib . '/' . $name . '.php';
     }
 
@@ -232,6 +232,7 @@ function km_event_setup_collect(PDO $pdo, ?array $event, string $now): array
     $steps = km_event_setup_steps([
         'event' => $event,
         'now' => $now,
+        'namesExist' => km_occupant_names_exist($pdo),
         'scheduleInWindow' => count($inWindow),
         'schedulePublic' => count(array_filter($inWindow, static fn (array $s): bool => $s['isPublic'])),
         'stalls' => count($stalls),

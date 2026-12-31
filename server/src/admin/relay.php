@@ -231,7 +231,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <?php if ($user['anywhere']): ?>
                                 <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.relay.makeIpOnly">IP だけにする</button>
                               <?php else: ?>
-                                <button type="submit" class="btn btn-sm btn-outline-warning" data-i18n="page.relay.makeAnywhere">どこからでも可にする</button>
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.relay.makeAnywhere">どこからでも可にする</button>
                               <?php endif; ?>
                             </form>
                             <form method="post" class="d-inline" data-km-confirm="<?= $wide ? 'この人の通すポートを TCP の 80・443 だけに戻しますか?' : 'この人に「中継 VPN の通すポートと上限」の設定を効かせますか?' ?>" data-km-confirm-i18n="<?= $wide ? 'page.relay.confirmPortsOff' : 'page.relay.confirmPortsOn' ?>">
@@ -241,7 +241,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <?php if ($wide): ?>
                                 <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.relay.makePortsOff">ポートを戻す</button>
                               <?php else: ?>
-                                <button type="submit" class="btn btn-sm btn-outline-info" data-i18n="page.relay.makePortsOn">ポートを広げる</button>
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.relay.makePortsOn">ポートを広げる</button>
                               <?php endif; ?>
                             </form>
                             <form method="post" class="d-inline" data-km-confirm="この人を外しますか?中継の Cookie が切れると(長くても 30 分)使えなくなります。" data-km-confirm-i18n="page.relay.confirmRemove">

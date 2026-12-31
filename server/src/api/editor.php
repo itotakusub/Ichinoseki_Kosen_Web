@@ -17,7 +17,7 @@ declare(strict_types=1);
  *   GET  action=blob    project・h → 中身(application/octet-stream・attachment)。数が多いので GET にして nginx の回数(POST だけ)に数えない
  *
  * 止められたアカウント・テスト用アカウント(展示の PC)は使えない(api/html-host.php と同じ守り)。
- * 本文は nginx の km_editor で 21MB まで・書き込みの回数を絞る
+ * 本文は nginx の km_editor で 41MB まで・書き込みの回数を絞る
  */
 
 require_once __DIR__ . '/../api_bootstrap.php';
@@ -127,6 +127,7 @@ if ($action === 'state') {
             'projects' => KM_EDITOR_MAX_PROJECTS,
             'ownerBytes' => KM_EDITOR_MAX_OWNER_BYTES,
             'projectBytes' => KM_EDITOR_MAX_PROJECT_BYTES,
+            'fileBytes' => KM_EDITOR_MAX_FILE_BYTES,
             'files' => KM_EDITOR_MAX_FILES,
             'uploadBytes' => KM_EDITOR_MAX_UPLOAD_BYTES,
         ],

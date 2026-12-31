@@ -1,8 +1,8 @@
 # ファイルの一覧 — Website
 
-台本 `scripts/file-map.ps1` が作る(2026-12-27 14:29)。**手で直さない**(直すのは各ファイルの先頭の注記)。
+台本 `scripts/file-map.ps1` が作る(2026-12-31 14:12)。**手で直さない**(直すのは各ファイルの先頭の注記)。
 手で書いた案内(全体の流れ・何を直すときにどこを見るか)は FILE-MAP.md。
-ファイルの数: 802(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
+ファイルの数: 803(除いた場所: vendor・node_modules・uploads・cache・組み立てた assets・控え・Old ほか)
 
 ## ./
 
@@ -523,6 +523,7 @@
 - `event-setup-status.php` — イベントのセットアップ(admin/event-setup.php。2026-11-03)の 10 の手順と、それぞれの印。
 - `floor-plan.php` — 見取り図に、線と点を重ねて出す部品(2026-12-27、段 77-2)。
 - `guard.php` — 管理画面のアクセス制御。
+- `release-line.php` — 地図の配信の「配った日から期限まで」の 1 本の線(2026-12-27。ダッシュボードで作り、段 77-3 で部品にした)。
 - `todo.php` — ダッシュボードの「今やること」(2026-12-11、段 37-5 の A1。受け取った UI 改善案の「管理 A1」)。
 
 ## src/admin/_inc/partials/

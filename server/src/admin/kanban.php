@@ -25,12 +25,15 @@ $KM_PAGE = [
  * (decision のタスクは projects.php 側で扱う)。
  */
 $tasksByLane = array_fill_keys(KM_TASK_LANES, []);
+$decisionCount = 0; // 列は作らないが、在ることは言う(いちばん見てほしいものが抜けて見えるため。段 77-5)
 $dbError = null;
 try {
     foreach (km_tasks_all(km_db()) as $task) {
         $lane = (string) $task['status'];
         if (isset($tasksByLane[$lane])) {
             $tasksByLane[$lane][] = $task;
+        } elseif ($lane === 'decision') {
+            $decisionCount++;
         }
     }
 } catch (Throwable $exception) {
@@ -67,8 +70,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
               </div>
             <?php endif; ?>
 
-            <div class="d-flex align-items-center gap-2 mb-3">
-              <a href="./projects.php" class="btn btn-sm btn-outline-secondary">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+              <a href="./projects.php" class="btn btn-sm btn-outline-secondary text-nowrap">
                 <i class="bi bi-list-check me-1" aria-hidden="true"></i>
                 <span data-i18n="page.kanban.openProjects">一覧で編集する</span>
               </a>
@@ -88,6 +91,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <option value="<?= km_e($value) ?>"<?= $topicFilter === $value ? ' selected' : '' ?> data-i18n="page.projects.topic.<?= km_e($value) ?>"><?= km_e($label) ?></option>
                 <?php endforeach; ?>
               </select>
+              <?php if ($decisionCount > 0): ?>
+                <a href="./projects.php" class="badge text-bg-warning text-decoration-none"><span data-i18n="page.projects.status.decision">要判断</span> <?= $decisionCount ?> <span data-i18n="page.kanban.decisionRest">件は一覧で見る</span></a>
+              <?php endif; ?>
               <span id="km-kanban-status" class="text-body-secondary fs-7"></span>
             </div>
 
@@ -176,6 +182,14 @@ require __DIR__ . '/_inc/partials/page-header.php';
               }
             };
 
+            // 保存できなかったときは赤い字で(カードは動いたままなので、保存できたと思い違えないように)
+            const setStatus = (text, bad = false) => {
+              statusEl.textContent = text;
+              statusEl.classList.toggle('text-danger-emphasis', bad);
+              statusEl.classList.toggle('fw-bold', bad);
+              statusEl.classList.toggle('text-body-secondary', !bad);
+            };
+
             // 移動したレーンの中身を、表示されている順にそのまま送る。
             // サーバー側は受け取った順を sort_order にするので、画面と保存内容が必ず一致する。
             const persist = async (lane, attempt = 0) => {
@@ -185,26 +199,26 @@ require __DIR__ . '/_inc/partials/page-header.php';
               const ids = Array.from(lane.querySelectorAll('[data-km-task-id]'))
                 .map((el) => Number(el.dataset.kmTaskId));
 
-              statusEl.textContent = t('page.kanban.saving', '保存中...');
+              setStatus(t('page.kanban.saving', '保存中...'));
               try {
                 const { res, body } = await postWithTimeout('./api/task-move.php', { status: lane.dataset.kmLane, ids });
                 if (res.status === 429) {
                   if (attempt + 1 >= RETRY_MAX) {
-                    statusEl.textContent = t('page.kanban.busy', '混み合っていて保存できませんでした。少し待ってからもう一度動かしてください');
+                    setStatus(t('page.kanban.busy', '混み合っていて保存できませんでした。少し待ってからもう一度動かしてください'), true);
                     return;
                   }
-                  statusEl.textContent = t('page.kanban.busyRetry', '混み合っています。少し待ってから保存し直します...');
+                  setStatus(t('page.kanban.busyRetry', '混み合っています。少し待ってから保存し直します...'));
                   retryTimers.set(lane, setTimeout(() => persist(lane, attempt + 1), waitAfter429(res)));
                   return;
                 }
-                statusEl.textContent = body?.success
+                setStatus(body?.success
                   ? t('page.kanban.saved', '保存しました')
-                  : (body?.error || t('page.kanban.saveError', '保存に失敗しました'));
+                  : (body?.error || t('page.kanban.saveError', '保存に失敗しました')), !body?.success);
               } catch (error) {
-                statusEl.textContent = error?.name === 'AbortError'
+                setStatus(error?.name === 'AbortError'
                   // 届いている場合もあるので「失敗」とは言い切らない
                   ? t('page.kanban.timeout', '応答がありませんでした。保存されたか分からないので、ページを読み込み直して確かめてください')
-                  : t('page.kanban.saveError', '保存に失敗しました');
+                  : t('page.kanban.saveError', '保存に失敗しました'), true);
               }
             };
 

@@ -147,7 +147,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div data-i18n="page.fileManager.notice">
-                アップロードしたファイルは直接の URL では公開されず、この画面からのダウンロードでのみ
+                アップロードしたファイルは直接の URL では公開されず、この画面からか、ここで作る共有リンクを知っている人だけが
                 取り出せます。保存名はランダムに付け直され、元の名前は表示にだけ使われます。
               </div>
             </div>
@@ -258,7 +258,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <?= km_csrf_field() ?>
                               <input type="hidden" name="action" value="delete" />
                               <input type="hidden" name="id" value="<?= (int) $file['id'] ?>" />
-                              <button type="submit" class="btn btn-sm btn-outline-danger">
+                              <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="「<?= km_e((string) $file['originalName']) ?>」を削除">
                                 <i class="bi bi-trash" aria-hidden="true"></i>
                               </button>
                             </form>

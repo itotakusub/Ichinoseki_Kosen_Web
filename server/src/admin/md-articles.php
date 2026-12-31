@@ -386,7 +386,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php if ($rows !== []): ?>
                     <div class="table-responsive mb-4">
                       <table class="table table-sm align-middle mb-0 km-table-cards">
-                        <thead><tr><th scope="col">パス</th><th scope="col">種類</th><th scope="col">大きさ</th><th scope="col">メモ</th><th scope="col" class="text-end">操作</th></tr></thead>
+                        <thead><tr><th scope="col">パス</th><th scope="col">種類</th><th scope="col">大きさ</th><th scope="col">出せないもの</th><th scope="col" class="text-end">操作</th></tr></thead>
                         <tbody>
                           <?php foreach ($rows as $path => $row): ?>
                             <tr>
@@ -456,7 +456,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <td class="fs-7">
                             <?= (int) $item['pages'] ?><?= $item['hasEn'] ? '(英語あり)' : '' ?>
                             <?php if ($item['pagesWithNotes'] > 0): ?>
-                              <div class="text-danger">メモのあるページ <?= (int) $item['pagesWithNotes'] ?></div>
+                              <div class="text-danger">出せないものがあるページ <?= (int) $item['pagesWithNotes'] ?></div>
                             <?php endif; ?>
                           </td>
                           <td class="fs-7"><?= (int) $item['imageCount'] ?> 枚 · <?= km_e(km_upload_format_size($item['imageBytes'])) ?></td>

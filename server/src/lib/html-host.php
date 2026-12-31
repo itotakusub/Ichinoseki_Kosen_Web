@@ -47,9 +47,9 @@ require_once __DIR__ . '/site.php';
 require_once __DIR__ . '/zip-read.php';
 
 /** 1 回に上げる zip の大きさ(道具のページがまとめた zip。nginx の client_max_body_size はこれ + 1MB) */
-const KM_HTML_MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
-/** 展開した中身の合計 */
-const KM_HTML_MAX_TOTAL_BYTES = 40 * 1024 * 1024;
+const KM_HTML_MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
+/** 展開した中身の合計(まるごとメモリに載るので、memory_limit 128M に収まる量) */
+const KM_HTML_MAX_TOTAL_BYTES = 60 * 1024 * 1024;
 const KM_HTML_MAX_FILES = 1000;
 /** サーバーのサイトが残す版の数。11 版目を保存すると一番古い版を消す(利用者の指示) */
 const KM_HTML_MAX_VERSIONS = 10;

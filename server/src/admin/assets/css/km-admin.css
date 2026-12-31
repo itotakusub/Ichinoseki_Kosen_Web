@@ -58,6 +58,18 @@
 .km-plan-marks a:focus-visible { outline: none; }
 /* 狭い画面では図が小さくなるので、点は大きめに(指で押せるように) */
 @media (max-width: 767.98px) { .km-plan-dot { r: 2.4%; } }
+/* 順位の丸(チャートの「よく行かれた場所」。段 77-5)。赤は「直す所」なので使わない。図が小さいときは、番号が読める大きさまで広げる */
+.km-plan-ranks { container-type: inline-size; width: 100%; }
+.km-plan-rank circle { fill: #2563eb; stroke: #fff; stroke-width: 4; }
+.km-plan-rank text { fill: #fff; font-size: 30px; font-weight: 700; }
+@container (max-width: 30rem) { .km-plan-rank > g { transform: scale(1.9); } }
+.km-rank-list { list-style: none; padding: 0; columns: 22rem 2; column-gap: 2rem; }
+.km-rank-list li { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.375rem 0; border-bottom: 1px solid var(--bs-border-color); break-inside: avoid; }
+.km-rank-no { min-width: 1.75rem; text-align: right; color: var(--bs-secondary-color); }
+.km-rank-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+
+/* プロジェクト状況の進みの数。桁が違っても棒の左端がそろう幅 */
+.km-task-percent { min-width: 2.75rem; }
 
 /* 横にボタンの並ぶ知らせの文。狭い画面では文が 1 行を使い、ボタンは次の行へ(文が細長い柱にならない) */
 .km-flex-text { flex: 1 1 16rem; min-width: 0; }
@@ -78,20 +90,6 @@
 
 /* チャートの棒グラフは大きくなりすぎないように上限を持たせる */
 .km-chart-bar { max-width: 480px; }
-
-/*
- * ドーナツ。比率だけが動くので、割合は CSS 変数 --km-donut で受け取る。
- * 値は charts.php のインライン script(nonce 付き)が data 属性から設定する。
- */
-.km-donut {
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  background: conic-gradient(
-    var(--bs-danger) 0% var(--km-donut, 0%),
-    var(--bs-primary) var(--km-donut, 0%) 100%
-  );
-}
 
 /*
  * 狭い画面と長いページ(2026-12-19、段 53。動きは assets/js/km-layout.js)

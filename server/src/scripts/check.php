@@ -8479,7 +8479,7 @@ function km_check_hardening(): void
     check_bool('ダッシュボード: サービスの数は JS が入れるまで「—」(違う数を一瞬見せない)', str_contains($dashboard, '<h3 data-km-services-count>&mdash;</h3>'));
     check_bool('ダッシュボード: サービスのアイコンの色は止まっているときだけ赤', str_contains($dashServices, "service.status === 'down' ? 'text-bg-danger' : 'text-bg-secondary'") && !str_contains($dashServices, 'accent'));
     check_bool('ダッシュボード: 期限の線は関数の値を SVG の属性で書き、日付と残りの日数は字でも出す', str_contains($dashboard, 'km_app_map_release_elapsed_percent($publishedAt, $row[\'expiresAt\'])')
-        && str_contains($dashboard, 'x1="<?= $row[\'elapsed\'] ?>%"') && str_contains($dashboard, 'page.index.mapExpires') && str_contains($dashboard, 'page.index.mapLeft') && !preg_match('/\sstyle=/', $dashboard));
+        && str_contains($dashboard, 'km_admin_release_line($row[\'elapsed\'], $row[\'tone\'], $row[\'expired\'])') && str_contains($dashboard, 'page.index.mapExpires') && str_contains($dashboard, 'page.index.mapLeft') && !preg_match('/\sstyle=/', $dashboard));
     check_bool('ダッシュボード: 見取り図は学校の地図を配っているときだけ・公開の地図と同じ関数で色分けした床を出す', str_contains($dashboard, "in_array('kosen-main', array_column(\$mapReleases ?? [], 'slug'), true)")
         && str_contains($dashboard, "km_admin_floor_plan(\$pdo, KM_MAP_FLOOR_INITIAL)['url'] ?? null") && str_contains($file('src/admin/_inc/floor-plan.php'), 'km_area_paint_url($floorId, $plainUrl,') && str_contains($file('src/admin/_inc/floor-plan.php'), 'km_map_floor_image_endpoint($floorId,'));
     preg_match_all('/(?:data-i18n="|alt:)(page\.index\.[A-Za-z0-9]+)/', $dashboard, $dashKeys);
@@ -8528,6 +8528,11 @@ function km_check_hardening(): void
     check('見取り図の図: 上下を入れ替え(y=1200 が上の端)・範囲の外の点は出さない・名前とリンクは無害な字に', [true, true, 1, true, false], [
         str_contains($planSvg, 'd="M0 0L100 100"'), str_contains($planSvg, 'cx="800" cy="300"'), substr_count($planSvg, '<circle'), str_contains($planSvg, 'href="./map-editor.php?node=a&amp;b" aria-label="&lt;女WC&gt;"'), str_contains($planSvg, 'style='),
     ]);
+    $rankSvg = km_admin_floor_plan_svg(600.0, 400.0, [], [['x' => 100.0, 'y' => 100.0, 'title' => '1 位 <食堂>', 'rank' => 1, 'weight' => 1.0], ['x' => 110.0, 'y' => 100.0, 'title' => '2 位', 'rank' => 2, 'weight' => 0.25], ['x' => 700.0, 'y' => 1.0, 'title' => '範囲の外', 'rank' => 3, 'weight' => 0.1]], '図');
+    check('見取り図の順位の丸: 1 位を最後に描く・多いほど大きい・階の範囲に合わせて縮める・範囲の外は出さない・名前は無害な字', [[35.0, 44.0], ['2', '1'], 2, true, true, false], [
+        array_map('floatval', preg_match_all('/<circle r="([\d.]+)"/', $rankSvg, $rm) ? $rm[1] : []), preg_match_all('/central">(\d+)</', $rankSvg, $rm) ? $rm[1] : [], substr_count($rankSvg, 'scale(0.375)'),
+        str_contains($rankSvg, 'translate(100 300)'), str_contains($rankSvg, '&lt;食堂&gt;'), str_contains($rankSvg, 'style=') || str_contains($rankSvg, 'km-plan-dot'),
+    ]);
     $segNodes = ['w1' => ['floor' => '1', 'type' => 'wall', 'x' => 7, 'y' => 7], 'w2' => ['floor' => '1', 'type' => 'wall', 'x' => 8, 'y' => 8], 'a' => ['floor' => '1', 'x' => 1, 'y' => 2], 'b' => ['floor' => '1', 'x' => 3, 'y' => 4], 'c' => ['floor' => '2', 'x' => 5, 'y' => 6]];
     check('見取り図の線: 網を置いた階は網・無い階は同じ階どうしの通路の線(壁の線は出さない)・壊れた番号は飛ばす', [[[10.0, 20.0, 30.0, 40.0]], [[1.0, 2.0, 3.0, 4.0]]], [
         km_map_check_plan_segments($segNodes, [['a', 'b']], ['1' => ['points' => [[10, 20], [30, 40]], 'lines' => [[0, 1, 5], [0, 9, 5]], 'links' => []]], '1'),
@@ -8556,8 +8561,77 @@ function km_check_hardening(): void
     check_bool('点検: 書き換えの道具 2 つは畳み、書いた後・断ったとき・下見のときだけ開く・英語の名前が無い行き先は「今やること」の件数に入れない', substr_count($m77Check, '<details class="card mb-3 km-fold" id="km-outdoor-rooms"<?=') === 1 && str_contains($m77Check, '$displayErrors !== [] || $displayPlan !== null ? \' open\'')
         && str_contains($m77Check, 'id="km-check-no-english"') && !str_contains($m77Check, "['英語の名前が無い行き先',"));
 
+    // 段 77-3(2026-12-27): 会期とアプリの画面
+    require_once dirname(__DIR__) . '/admin/_inc/release-line.php';
+    $toneRow = static fn (bool $expired, bool $unknown, bool $warn): array => ['expired' => $expired, 'unknown' => $unknown, 'warn' => $warn];
+    check('期限の線: 色は 止めている > 切れた・読めない > 近い > ふつう の順で決まる', ['off', 'danger', 'danger', 'warn', 'ok'], [
+        km_admin_release_tone(true, $toneRow(true, false, true)), km_admin_release_tone(false, $toneRow(true, false, true)), km_admin_release_tone(false, $toneRow(false, true, true)), km_admin_release_tone(false, $toneRow(false, false, true)), km_admin_release_tone(false, $toneRow(false, false, false)),
+    ]);
+    $lineLive = km_admin_release_line(39.2, 'ok', false);
+    check('期限の線: 位置は SVG の属性・端に近いと「今日」の字を寄せる・切れていれば残りの線と今日を出さない・style は使わない', [true, true, 'start', 'end', 0, false], [
+        str_contains($lineLive, 'cx="39.2%"'), str_contains($lineLive, 'x1="39.2%" x2="100%"'), preg_match('/text-anchor="(\w+)"/', km_admin_release_line(3.0, 'ok', false), $la) ? $la[1] : '', preg_match('/text-anchor="(\w+)"/', km_admin_release_line(97.5, 'warn', false), $la) ? $la[1] : '',
+        substr_count(km_admin_release_line(100.0, 'danger', true), 'km-map-line-now') + substr_count(km_admin_release_line(100.0, 'danger', true), 'km-map-line-rest'), str_contains($lineLive, 'style='),
+    ]);
+    check('期限の線の文言(今日・あと・日・配った日・期限切れ)が日英にある', [], array_values(array_filter(['ja|mapToday', 'en|mapToday', 'ja|mapPublished', 'en|mapPublished', 'ja|mapExpired', 'en|mapExpired'], static fn (string $k): bool => !str_contains($file('src/admin/assets/i18n/' . strtok($k, '|') . '.js'), '"page.index.' . substr($k, 3) . '":'))));
+    $m77Publish = $file('src/admin/map-publish.php');
+    check_bool('地図の配信: 期限は読める形で、読めない値でも画面は落ちない・コードが 0 個なら赤い札', str_contains($m77Publish, "km_app_map_parse_iso((string) (\$meta['expiresAt'] ?? ''))?->format('Y-m-d H:i')") && str_contains($m77Publish, '<span class="badge text-bg-danger" data-i18n="page.mapPublish.codeNone">0 個・'));
+    check_bool('地図の配信: 期限が切れた・読めない配信を「配信中」と言わない(端末には配られない)', preg_match('/pausedYes">停止中.{0,80}elseif \(\$term === null \|\| \$term\[\'unknown\'\]\).{0,260}mapUnknown.{0,120}elseif \(\$term\[\'expired\'\]\).{0,200}mapExpired.{0,120}else.{0,120}pausedNo">配信中/su', $m77Publish) === 1);
+    check_bool('「全部に✓」: 箱を毎回探す(台本が表より前に置かれる画面でも効く)', str_contains($file('src/admin/assets/js/poster-bulk.js'), "const allBoxes = () => Array.from(document.querySelectorAll('[data-km-bulk-all]'));")
+        && str_contains($file('src/admin/assets/js/poster-bulk.js'), "if (box.matches('[data-km-bulk-all]'))"));
+    // 画面の鍵が辞書に無いと、英語の画面に日本語が残る(2026-12-27 に 4 つ見つかった)
+    $keyDict = array_map(static fn (string $lang): array => preg_match_all('/^\s*"([\w.]+)":/m', $file('src/admin/assets/i18n/' . $lang . '.js'), $km) ? array_flip($km[1]) : [], ['ja' => 'ja', 'en' => 'en']);
+    $keyMissing = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(new RecursiveDirectoryIterator(dirname(__DIR__) . '/admin', FilesystemIterator::SKIP_DOTS), static fn (SplFileInfo $f): bool => $f->getFilename() !== 'vendor')) as $keyFile) {
+        if ($keyFile->getExtension() !== 'php' || !preg_match_all('/data-i18n(?:-html)?="([\w.]+)"/', (string) file_get_contents($keyFile->getPathname()), $km)) {
+            continue;
+        }
+        foreach (array_unique($km[1]) as $key) {
+            if (!isset($keyDict['ja'][$key], $keyDict['en'][$key])) {
+                $keyMissing[] = $keyFile->getFilename() . ' ' . $key;
+            }
+        }
+    }
+    // 段 77-4(2026-12-31): 公開ページと人
+    $m77Guest = $file('src/admin/guest-links.php');
+    check_bool('お試しリンク: 停止中・ロック中は「発行する」を押せず、理由を出す(サーバーでも断る)', str_contains($m77Guest, '$canIssue = $guestEnabled && !$guestReadonly;')
+        && str_contains($m77Guest, "<?= \$canIssue ? '' : ' disabled' ?>>") && str_contains($m77Guest, 'data-i18n="page.guestLinks.createBlocked"'));
+    check_bool('ユーザー: ロールを取れなかったのを「ロールなし」と言わない', str_contains($file('src/lib/logto-management.php'), '$rolesOk = false;')
+        && preg_match('/if \(!\$user\[\'rolesOk\'\]\).{0,220}rolesFailed.{0,120}elseif \(\$user\[\'roles\'\] === \[\]\).{0,120}noRole/su', $file('src/admin/users.php')) === 1);
+    check_bool('教職員氏名の件数: 0 件の間はカードを出さない', str_contains($file('src/admin/staff-nodes.php'), '<?php if ($occupantWith > 0): ?>'));
+    // 段 77-5(2026-12-31): 記録と運用
+    $eom = (int) strtotime('2026-12-31 12:00:00');
+    check('チャートの月: 31 日でも 6 か月ぶんが抜けずに並ぶ(月の初めから数える)', [['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'], true], [
+        array_map(static fn (int $i): string => date('Y-m', (int) strtotime("first day of -{$i} month", $eom)), [5, 4, 3, 2, 1, 0]), str_contains($file('src/admin/charts.php'), 'strtotime("first day of -{$i} month")'),
+    ]);
+    require_once dirname(__DIR__) . '/lib/admin-log.php';
+    check('タイムラインで赤くする記録は、どれも文言のある操作', [], array_values(array_diff(KM_ADMIN_LOG_ALERT_ACTIONS, array_keys(KM_ADMIN_LOG_ACTION_LABELS))));
+    check_bool('タイムライン: 件数の上限で切れたら言う・絞って 0 件なら言う', str_contains($file('src/admin/timeline.php'), 'count($entries) >= $entryLimit') && str_contains($file('src/admin/timeline.php'), "getElementById('km-timeline-none')?.classList.toggle('d-none', shown > 0)"));
+    check_bool('失敗の知らせは赤く、ふだんは灰に戻す(訪問者・タスクマネージャー・かんばん)', array_product(array_map(static fn (string $f): int => (int) (str_contains($file($f), "classList.toggle('text-danger-emphasis', bad)") && str_contains($file($f), "classList.toggle('text-body-secondary', !bad)")),
+        ['src/admin/assets/js/visitors.js', 'src/admin/assets/js/taskmgr.js', 'src/admin/kanban.php'])) === 1);
+    check_bool('ランキングの語: 1 語も選ばずに公開すると空になると先に聞く(日英)', str_contains($file('src/admin/ranking.php'), "getAll('publish[]').length") && str_contains($file('src/admin/assets/i18n/ja.js'), '"page.ranking.confirmPublishNone":') && str_contains($file('src/admin/assets/i18n/en.js'), '"page.ranking.confirmPublishNone":'));
+    check('管理画面の文言の鍵(data-i18n)が、すべて日英の辞書にある', [true, []], [count($keyDict['ja']) > 1500, $keyMissing]);
+    // 取り返しのつかない・公開の地図を変える操作は、押す前に確かめる
+    check_bool('確かめの窓: 配布中の APK を消す・イベントを有効/無効にする', str_contains($file('src/admin/downloads.php'), 'data-km-confirm-i18n="page.downloads.revertConfirm"')
+        && str_contains($file('src/admin/map-events.php'), "\$event['isEnabled'] ? 'page.eventSetup.s8ConfirmDisable' : 'page.mapEvents.confirmEnable'"));
+    /*
+     * 氏名の欄は、氏名が 1 件も無い間は出さない(利用者の答え 2026-12-27)。**欄を隠しても今の設定を送る** ——
+     * 送らないと、イベントを直しただけで「期間中は氏名を隠す」が外れる。読めないときは「在る」とみなして出す
+     */
+    require_once dirname(__DIR__) . '/lib/occupant-policy.php';
+    $namePdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $nameSeen = [@km_occupant_names_exist($namePdo)];
+    $namePdo->exec('CREATE TABLE km_map_nodes (id TEXT, occupant_name TEXT)');
+    $nameSeen[] = km_occupant_names_exist($namePdo);
+    $namePdo->exec("INSERT INTO km_map_nodes VALUES ('a', NULL), ('b', '架空 一')");
+    $nameSeen[] = km_occupant_names_exist($namePdo);
+    check('氏名が在るか: 表を読めなければ「在る」・全部 NULL なら「無い」・1 件でもあれば「在る」', [true, false, true], $nameSeen);
+    check_bool('氏名の欄: 0 件の間は出さないが、イベントの「隠す」の設定は見えない欄で送る', str_contains($file('src/admin/map-events.php'), "<?php if (\$editing === null || \$editing['hideOccupantNames']): ?><input type=\"hidden\" name=\"hide_occupant_names\" value=\"on\">")
+        && str_contains($file('src/admin/event-setup.php'), "<?php if (\$event['hideOccupantNames']): ?><input type=\"hidden\" name=\"hide_occupant_names\" value=\"on\">") && substr_count($file('src/admin/map-sync.php'), '<?php if ($occupantsInDb > 0): ?>') === 2);
+    check_bool('画面の案内に、もう無い server フォルダを書かない', !preg_match('~<code>server</code>|\bserver/(guide-llm|scripts|docs)~', $file('src/admin/event-setup.php') . $file('src/admin/assets/i18n/ja.js') . $file('src/admin/assets/i18n/en.js') . (string) preg_replace('~/\*.*?\*/|//[^\n]*~s', '', $file('src/admin/guide-chat.php'))));
+
     // スマホで、操作のボタンや見たい列が画面の外へ出ない(1 行を 1 枚のカードにする印)。外すとボタンが在ることに気付けない
-    $lookCards = ['map-floors' => 1, 'map-areas' => 1, 'route-reports' => 1, 'qr-links' => 1, 'staff-requests' => 1, 'staff-nodes' => 2, 'login-keys' => 1, 'relay' => 2, 'profile' => 1, 'apk-inbox' => 2, 'tables' => 1, 'md-articles' => 2, 'ar-captures' => 1, 'test-mode' => 1, 'file-manager' => 1, 'users' => 1];
+    $lookCards = ['backups' => 4, 'map-floors' => 1, 'map-areas' => 1, 'route-reports' => 1, 'qr-links' => 1, 'staff-requests' => 1, 'staff-nodes' => 2, 'login-keys' => 1, 'relay' => 2, 'profile' => 1, 'apk-inbox' => 2, 'tables' => 1, 'md-articles' => 2, 'ar-captures' => 1, 'test-mode' => 1, 'file-manager' => 1, 'users' => 1,
+        'posters' => 1, 'stalls' => 1, 'map-events' => 1, 'event-setup' => 1, 'map-publish' => 1];
     check('狭い画面: 操作のある表は 1 件ずつのカードになる(印の数)', $lookCards, array_combine(array_keys($lookCards), array_map(static fn (string $p): int => preg_match_all('/<table class="[^"]*\bkm-table-cards\b/', $file("src/admin/{$p}.php")), array_keys($lookCards))));
     check_bool('狭い画面: 見出しとボタンは文節の切れ目でだけ折る(知らないブラウザは折らない)', substr_count($lookCss, 'word-break: keep-all; word-break: auto-phrase;') === 2);
     $lookHeader = $file('src/admin/_inc/partials/header.php');
@@ -8780,7 +8854,7 @@ function km_check_hardening(): void
         'チュートリアルの終わりの知らせ: ポスター → お知らせとチュートリアル' => ['src/admin/notices.php', 'src/admin/posters.php', "\$formAction === 'tutorial_end'"],
         '地点の URL: ポスター → 地点の読み・別名・URL' => ['src/admin/search-aliases.php', 'src/admin/posters.php', "\$formAction === 'link_save'"],
         '部屋のいいね: ポスター → チャート' => ['src/admin/charts.php', 'src/admin/posters.php', "=== 'likes_reset'"],
-        '教職員氏名の登録状況: チャート → 教職員の地点' => ['src/admin/staff-nodes.php', 'src/admin/charts.php', 'data-km-donut='],
+        '教職員氏名の件数: チャート → 教職員の地点' => ['src/admin/staff-nodes.php', 'src/admin/charts.php', 'data-km-occupant-count'],
         'アプリへ配信中の地図(停止・再開・削除): ダウンロード → 地図の配信' => ['src/admin/map-publish.php', 'src/admin/downloads.php', "isset(\$_POST['map_action'])"],
         'イベント中の記録: テスト用アカウント → イベントモード' => ['src/admin/map-events.php', 'src/admin/test-mode.php', 'KM_EVENT_COLLECT_SETTING'],
         '管理アプリのイベントの取り込み: イベントモード → アプリの地図を取り込む' => ['src/admin/map-sync.php', 'src/admin/map-events.php', 'event-import.php'],
@@ -16646,7 +16720,7 @@ function km_check_md_pages(): void
     } else {
         $nginx = (string) @file_get_contents($nginxRoot . '/nginx/default.conf.template');
         check_bool('nginx: 書く口は 11MB まで・km_md(POST だけ)・変化の印は html の帯(km_api)と別の km_md_rev', str_contains($nginx, 'limit_req_zone $km_write_key zone=km_md:10m rate=120r/m;')
-            && str_contains($nginx, "location = /api/md-publish.php {\n        client_max_body_size 11m;\n        limit_req zone=km_md burst=60 nodelay;")
+            && str_contains($nginx, "location = /api/md-publish.php {\n        client_max_body_size 21m;\n        limit_req zone=km_md burst=60 nodelay;")
             && str_contains($nginx, 'limit_req_zone $binary_remote_addr zone=km_md_rev:10m rate=600r/m;')
             && str_contains($nginx, "location ^~ /_md/rev/ {\n        limit_req zone=km_md_rev burst=200 nodelay;")
             && strpos($nginx, 'location ^~ /_md/rev/ {') > strpos($nginx, 'server_name ${KM_HTML_DOMAIN} ${KM_SHARE_DOMAIN};')
@@ -16700,7 +16774,7 @@ function km_check_md_workspace(): void
         array_keys(km_md_ws_normalize([['name' => 'en/README.md', 'bytes' => 'a']])['files']),
         array_keys(km_md_ws_normalize([['name' => 'x/y/a.md', 'bytes' => '1'], ['name' => 'x/y/b/c.md', 'bytes' => '2']])['files']),
     ]);
-    check('整える: 大文字小文字だけ違う同じ名前・md の 1MB 超え・画像の 10MB 超え・使えるものが無い・抜け出しは断る', [true, true, true, true, true], [
+    check('整える: 大文字小文字だけ違う同じ名前・md の 1MB 超え・画像の 20MB 超え・使えるものが無い・抜け出しは断る', [true, true, true, true, true], [
         $rejected(static fn () => km_md_ws_normalize([['name' => 'A.md', 'bytes' => '1'], ['name' => 'a.md', 'bytes' => '2']])),
         $rejected(static fn () => km_md_ws_normalize([['name' => 'a.md', 'bytes' => str_repeat('a', KM_MD_SOURCE_MAX_BYTES + 1)]])),
         $rejected(static fn () => km_md_ws_normalize([['name' => 'a.png', 'bytes' => str_repeat('a', KM_MD_IMAGE_MAX_BYTES + 1)]])),
@@ -17139,8 +17213,8 @@ function km_check_html_host(): void
         && str_contains($htmlServer, 'proxy_set_header X-KM-Html-Uri $request_uri;') && str_contains($htmlServer, 'limit_conn km_conn 100;'));
     check_bool('nginx: html の server は X-Frame-Options を付けない・札をログに残さない', $htmlServer !== '' && !str_contains($htmlServer, 'X-Frame-Options') && str_contains($htmlServer, 'km_no_query'));
     check_bool('nginx: 本体では html-view.php と html-host/ を 404', preg_match('#location = /html-view\.php \{\s*return 404;#', $nginx) === 1 && preg_match('#location \^~ /html-host/ \{\s*return 404;#', $nginx) === 1);
-    check_bool('nginx: 上げる口は 21m と km_html(PHP の上限 20MB より大きい)', preg_match('#location = /api/html-host\.php \{\s*client_max_body_size 21m;\s*limit_req zone=km_html burst=20 nodelay;#', $nginx) === 1
-        && str_contains($nginx, 'zone=km_html:10m') && KM_HTML_MAX_UPLOAD_BYTES < 21 * 1024 * 1024);
+    check_bool('nginx: 上げる口は 41m と km_html(PHP の上限 40MB より大きい)', preg_match('#location = /api/html-host\.php \{\s*client_max_body_size 41m;\s*limit_req zone=km_html burst=20 nodelay;#', $nginx) === 1
+        && str_contains($nginx, 'zone=km_html:10m') && KM_HTML_MAX_UPLOAD_BYTES < 41 * 1024 * 1024);
     check_bool('compose: nginx に KM_HTML_DOMAIN をいつも渡す・web に KM_HTML_URL', str_contains((string) file_get_contents($repo . '/compose.yaml'), 'KM_HTML_DOMAIN: ${KM_HTML_DOMAIN:-html.${KM_DOMAIN:-192.168.3.29}}')
         && str_contains((string) file_get_contents($repo . '/compose.vps.yaml'), 'KM_HTML_DOMAIN: ${KM_HTML_DOMAIN:-html.${KM_DOMAIN}}')
         && str_contains((string) file_get_contents($repo . '/compose.vps.yaml'), 'KM_HTML_URL: ${KM_HTML_URL:-https://${KM_HTML_DOMAIN:-html.${KM_DOMAIN}}}'));
@@ -17676,7 +17750,7 @@ function km_check_editor(): void
     check_bool('editor-run.html は本体のオリジンを meta に入れる({{KM_PARENT}})', str_contains($read($src . '/html-host/editor-run.html'), '{{KM_PARENT}}') && str_contains($view, '{{KM_PARENT}}'));
     $run = $read($src . '/html-host/editor-run.js');
     check_bool('中の枠は sandbox="allow-scripts" だけ(allow-same-origin を付けない)', str_contains($run, "setAttribute('sandbox', 'allow-scripts')") && !str_contains($run, 'allow-same-origin'));
-    check_bool('受けるのは親の窓からだけ・形と 32,000,000 字を確かめる(段 10。画像を data: で中に入れる)', str_contains($run, 'event.source === window.parent') && str_contains($run, 'MAX_CHARS = 32000000')
+    check_bool('受けるのは親の窓からだけ・形と 64,000,000 字を確かめる(段 10。画像を data: で中に入れる)', str_contains($run, 'event.source === window.parent') && str_contains($run, 'MAX_CHARS = 64000000')
         && str_contains($run, "data.type !== 'km-editor-run'"));
     check_bool('親へ送る宛先は本体のオリジン(* にしない)', str_contains($run, 'window.parent.postMessage(message, parentOrigin)') && !preg_match('#parent\.postMessage\([^)]*\'\*\'#', $run));
     check_bool('中の枠からの知らせは、いまの枠・いまの回だけを回す', str_contains($run, 'event.source === frame.contentWindow') && str_contains($run, 'data.runId !== currentRun'));
@@ -17750,11 +17824,13 @@ function km_check_editor(): void
         $editorError(static fn () => km_editor_clean_manifest(['A.html' => ['h' => $h, 's' => 1], 'a.html' => ['h' => $h, 's' => 1]])),
         $editorError(static fn () => km_editor_clean_manifest('x')),
     ]);
-    check('目録: 1 プロジェクト 20MB・500 ファイルを超えたら断る', ['error', 'error'], [
-        $editorError(static fn () => km_editor_clean_manifest(['a.html' => ['h' => $h, 's' => KM_EDITOR_MAX_PROJECT_BYTES + 1]])),
+    check('目録: 1 プロジェクト 100MB・1 ファイル 35MB・500 ファイルを超えたら断る(100MB ちょうどは通る)', ['error', 'error', 'ok', 'error'], [
+        $editorError(static fn () => km_editor_clean_manifest(['a.png' => ['h' => $h, 's' => KM_EDITOR_MAX_FILE_BYTES + 1]])),
+        $editorError(static fn () => km_editor_clean_manifest(['a.png' => ['h' => $h, 's' => 30 << 20], 'b.png' => ['h' => $h, 's' => 30 << 20], 'c.png' => ['h' => $h, 's' => 30 << 20], 'd.png' => ['h' => $h, 's' => (10 << 20) + 1]])),
+        is_array(km_editor_clean_manifest(['a.png' => ['h' => $h, 's' => 35 << 20], 'b.png' => ['h' => $h, 's' => 35 << 20], 'c.png' => ['h' => $h, 's' => 30 << 20]])) ? 'ok' : 'x',
         $editorError(static fn () => km_editor_clean_manifest(array_fill_keys(array_map(static fn (int $i): string => 'f' . $i . '.txt', range(0, KM_EDITOR_MAX_FILES)), ['h' => $h, 's' => 0]))),
     ]);
-    check('上限は 1 人 30・200MB、1 つ 20MB・500(画面の model.js と同じ)', [30, 200, 20, 500], [KM_EDITOR_MAX_PROJECTS, KM_EDITOR_MAX_OWNER_BYTES >> 20, KM_EDITOR_MAX_PROJECT_BYTES >> 20, KM_EDITOR_MAX_FILES]);
+    check('上限は 1 人 30・500MB、1 つ 100MB・1 ファイル 35MB・500。1 回の本文 40MB は 1 ファイルより大きい', [30, 500, 100, 35, 500, 40], [KM_EDITOR_MAX_PROJECTS, KM_EDITOR_MAX_OWNER_BYTES >> 20, KM_EDITOR_MAX_PROJECT_BYTES >> 20, KM_EDITOR_MAX_FILE_BYTES >> 20, KM_EDITOR_MAX_FILES, KM_EDITOR_MAX_UPLOAD_BYTES >> 20]);
     check('段 11: エディタだけの拡張子(.py・.ipynb・.ps1)は置ける・.exe は断る', ['ok', 'ok', 'ok', 'error'], [
         is_array(km_editor_clean_manifest(['src/main.py' => ['h' => $h, 's' => 1]])) ? 'ok' : 'x',
         is_array(km_editor_clean_manifest(['n.ipynb' => ['h' => $h, 's' => 1]])) ? 'ok' : 'x',
@@ -17821,8 +17897,8 @@ function km_check_editor(): void
     check_bool('段 10: プロジェクトは IndexedDB km-editor(使えなければメモリ)', str_contains($db, "const DB_NAME = 'km-editor'") && str_contains($db, 'class MemoryStore'));
     check_bool('段 10: 段 9 の書きかけ(km-editor-v1)は消さずに移す(印だけ付ける)', str_contains($migrate, "MIGRATED_KEY = 'km-editor-v1-migrated'") && !str_contains($migrate, 'removeItem') && !str_contains($migrate, 'clearSaved'));
     $model = $read($root . '/editor-src/src/project/model.js');
-    check_bool('段 10: パスの決まり(.. ・先頭の / ・ドライブ名・制御文字を断る)と上限 20MB・500', str_contains($model, "throw new PathError('parent'") && str_contains($model, "throw new PathError('absolute'")
-        && str_contains($model, "throw new PathError('control'") && str_contains($model, 'PROJECT_MAX_BYTES = 20 * 1024 * 1024') && str_contains($model, 'PROJECT_MAX_FILES = 500'));
+    check_bool('段 10: パスの決まり(.. ・先頭の / ・ドライブ名・制御文字を断る)と上限 100MB・500', str_contains($model, "throw new PathError('parent'") && str_contains($model, "throw new PathError('absolute'")
+        && str_contains($model, "throw new PathError('control'") && str_contains($model, 'PROJECT_MAX_BYTES = 100 * 1024 * 1024') && str_contains($model, 'PROJECT_MAX_FILES = 500'));
     $keys = $read($root . '/editor-src/src/keybindings.js');
     check_bool('段 10: ショートカットはブラウザのキー(Ctrl+W・T・N・Tab)と編集のキー(Ctrl+Z・C・V)を断る', str_contains($keys, "'Ctrl+W'") && str_contains($keys, "'Ctrl+T'") && str_contains($keys, "'Ctrl+N'")
         && str_contains($keys, "'Ctrl+Tab'") && str_contains($keys, "'Ctrl+Z'") && str_contains($keys, "'Ctrl+V'"));
@@ -17849,7 +17925,7 @@ function km_check_editor(): void
     check_bool('配備: 殻・manifest・editor-run を必ず入れ、editor-src は入れない', str_contains($deploy, "'./src/editor/index.php'") && str_contains($deploy, "'./src/editor/.vite/manifest.json'")
         && str_contains($deploy, "'./src/html-host/editor-run.js'") && str_contains($deploy, "'./editor-src/'"));
     check_bool('配備: 古い組み立ては retired/editor-assets/ へ(1 世代)', str_contains($deploy, 'retired/editor-assets'));
-    check_bool('nginx: /api/editor.php は 21m・km_editor(POST だけ数える)', (bool) preg_match('#location = /api/editor\.php \{\s+client_max_body_size 21m;\s+limit_req zone=km_editor burst=20 nodelay;#', $nginx)
+    check_bool('nginx: /api/editor.php は 41m・km_editor(POST だけ数える)', (bool) preg_match('#location = /api/editor\.php \{\s+client_max_body_size 41m;\s+limit_req zone=km_editor burst=20 nodelay;#', $nginx)
         && str_contains($nginx, 'limit_req_zone $km_write_key zone=km_editor:10m rate=30r/m;'));
 }
 
@@ -18841,6 +18917,7 @@ function km_check_event_setup(): void
         'releases' => ['kosen-event' => ['revision' => 4, 'expiresAt' => date(DATE_ATOM, (int) strtotime($event['endsAt'])), 'expired' => false, 'paused' => false]]] + $facts;
     check('準備中(無効): 8 と 9 が !・9 は「先に 8」', ['o-oo---!!!', '先に 8 で有効にしてください(有効なイベントだけが配る地図に入ります)'],
         [$states($preparing), km_event_setup_steps($preparing)[9]['reason']]);
+    check('手順 2 の「教職員名を隠す」は、氏名が 1 件でも在るときだけ言う(0 件の間は設定の欄も無い。段 77-3)', [false, true], array_map(static fn (bool $has): bool => str_contains(km_event_setup_steps(['namesExist' => $has] + $preparing)[2]['reason'], '教職員名を隠す'), [false, true]));
     $enabled = ['event' => ['isEnabled' => true] + $event, 'appWindowIds' => [5]] + $preparing;
     check('有効にして配った(期限 = 会期の終わり): ! が無い', 'o-oo---ooo', $states($enabled));
     check('開催中は 8 が「いま地図に出ています」', '有効・いま地図に出ています', km_event_setup_steps(['event' => ['isActive' => true] + $enabled['event']] + $enabled)[8]['reason']);

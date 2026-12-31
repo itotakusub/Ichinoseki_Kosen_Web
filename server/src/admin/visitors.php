@@ -106,11 +106,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
             <div class="row">
               <?php
-              $tile = static function (string $key, string $icon, string $color, string $labelKey, string $label): void {
+              // 箱はふだん灰。危険・怪しいは、1 件以上のときだけ visitors.js が色を付ける(段 77-5)
+              $tile = static function (string $key, string $icon, string $labelKey, string $label): void {
                   ?>
                   <div class="col-6 col-lg-4 col-xl-3">
                     <div class="info-box km-vs-tile">
-                      <span class="info-box-icon text-bg-<?= km_e($color) ?> shadow-sm"><i class="bi <?= km_e($icon) ?>"></i></span>
+                      <span class="info-box-icon text-bg-secondary shadow-sm"><i class="bi <?= km_e($icon) ?>"></i></span>
                       <div class="info-box-content">
                         <span class="info-box-text" data-i18n="<?= km_e($labelKey) ?>"><?= km_e($label) ?></span>
                         <span class="info-box-number" data-km-vs="<?= km_e($key) ?>">—</span>
@@ -120,13 +121,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </div>
                   <?php
               };
-              $tile('visits', 'bi-eye', 'primary', 'page.visitors.visits', '訪問');
-              $tile('ips', 'bi-pc-display', 'success', 'page.visitors.ips', '送り元(IP)');
-              $tile('foreign', 'bi-globe2', 'danger', 'page.visitors.foreign', '外国から');
-              $tile('signed', 'bi-person-badge', 'info', 'page.visitors.signed', 'お試し・ログイン・アプリ');
-              $tile('danger', 'bi-exclamation-octagon', 'danger', 'page.visitors.danger', '危険な送り元');
-              $tile('suspect', 'bi-exclamation-triangle', 'warning', 'page.visitors.suspect', '怪しい送り元');
-              $tile('cfWaf', 'bi-shield-x', 'secondary', 'page.visitors.cfWaf', 'Cloudflare で止めた');
+              $tile('visits', 'bi-eye', 'page.visitors.visits', '訪問');
+              $tile('ips', 'bi-pc-display', 'page.visitors.ips', '送り元(IP)');
+              $tile('foreign', 'bi-globe2', 'page.visitors.foreign', '外国から');
+              $tile('signed', 'bi-person-badge', 'page.visitors.signed', 'お試し・ログイン・アプリ');
+              $tile('danger', 'bi-exclamation-octagon', 'page.visitors.danger', '危険な送り元');
+              $tile('suspect', 'bi-exclamation-triangle', 'page.visitors.suspect', '怪しい送り元');
+              $tile('cfWaf', 'bi-shield-x', 'page.visitors.cfWaf', 'Cloudflare で止めた');
               ?>
             </div>
 
@@ -283,8 +284,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   ['page.visitors.colAttackKind', '種類'],
                   ['page.visitors.colIp', 'IP'],
                   ['page.visitors.colPlace', '場所'],
+                  ['page.visitors.colAttackStatus', '状態・処置'], // 防げたかが先に見えるように、長い URL より前(段 77-5)
                   ['page.visitors.colAttackUrl', 'ホスト・URL'],
-                  ['page.visitors.colAttackStatus', '状態・処置'],
                   ['page.visitors.colUa', '端末'],
               ], 'col-12', false, static function (): void {
                   ?>

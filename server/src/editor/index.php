@@ -256,7 +256,7 @@ if ($entry === null) {
                 <button type="button" class="wce-btn" id="wce-import-pick-folder" data-i18n="import.pickFolder">フォルダを選ぶ</button>
             </div>
             <div class="wce-drop" id="wce-import-drop" data-i18n="import.drop">ここへ ZIP・ファイル・フォルダを落としても読み込めます。</div>
-            <p class="wce-help" data-i18n="import.help">この端末の中で読みます(サーバーには送りません)。隠しファイル・__MACOSX は除きます。1 プロジェクト 20MB・500 ファイルまで。</p>
+            <p class="wce-help" data-i18n="import.help">この端末の中で読みます(サーバーには送りません)。隠しファイル・__MACOSX は除きます。1 プロジェクト 100MB・1 ファイル 35MB・500 ファイルまで。</p>
             <div class="wce-dialog-actions">
                 <button type="button" class="wce-btn" data-close data-i18n="dialog.close">閉じる</button>
             </div>

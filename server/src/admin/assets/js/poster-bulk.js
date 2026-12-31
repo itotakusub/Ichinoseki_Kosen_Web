@@ -14,7 +14,8 @@
   if (!toolbar) return;
 
   const items = () => Array.from(document.querySelectorAll('[data-km-bulk-item]'));
-  const allBoxes = Array.from(document.querySelectorAll('[data-km-bulk-all]'));
+  // **毎回探す**: ポスターの画面では、この台本が表より前に置かれる。先に集めると箱が 0 個のままで、「全部に✓」が効かなかった(段 77-3)
+  const allBoxes = () => Array.from(document.querySelectorAll('[data-km-bulk-all]'));
   const count = toolbar.querySelector('[data-km-bulk-count]');
   const needsCheck = Array.from(toolbar.querySelectorAll('[data-km-bulk-needs-check]'));
 
@@ -23,20 +24,19 @@
     const checked = list.filter((box) => box.checked).length;
     if (count) count.textContent = String(checked);
     needsCheck.forEach((button) => { button.disabled = checked === 0; });
-    allBoxes.forEach((box) => {
+    allBoxes().forEach((box) => {
       box.checked = list.length > 0 && checked === list.length;
       box.indeterminate = checked > 0 && checked < list.length;
     });
   };
 
-  allBoxes.forEach((box) => {
-    box.addEventListener('change', () => {
+  document.addEventListener('change', (event) => {
+    const box = event.target;
+    if (!(box instanceof HTMLInputElement)) return;
+    if (box.matches('[data-km-bulk-all]')) {
       items().forEach((item) => { item.checked = box.checked; });
       refresh();
-    });
-  });
-  document.addEventListener('change', (event) => {
-    if (event.target instanceof HTMLInputElement && event.target.matches('[data-km-bulk-item]')) {
+    } else if (box.matches('[data-km-bulk-item]')) {
       refresh();
     }
   });

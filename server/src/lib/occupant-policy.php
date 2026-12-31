@@ -16,6 +16,20 @@ declare(strict_types=1);
  * 列(km_map_nodes.occupant_name)とアプリの形(occupantName)は残す。無くすと、古いアプリと地図が読めなくなる。
  */
 
+/**
+ * サーバーに氏名が 1 件でも在るか(2026-12-27、段 77-3)。管理画面は、0 件の間は氏名の欄を出さない(選んでも何も変わらないため)。
+ * **読めないときは「在る」とみなす**(隠して見落とすより、出しておく)
+ */
+function km_occupant_names_exist(PDO $pdo): bool
+{
+    try {
+        return $pdo->query('SELECT 1 FROM km_map_nodes WHERE occupant_name IS NOT NULL LIMIT 1')->fetchColumn() !== false;
+    } catch (Throwable $exception) {
+        error_log('km_occupant_names_exist: ' . $exception->getMessage());
+        return true;
+    }
+}
+
 /** 画面に出す断りの文 */
 const KM_OCCUPANT_REFUSED = '教職員の氏名は、サーバーに置かないことにしました(空にすることはできます)。';
 

@@ -212,6 +212,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     data-bs-toggle="modal"
                                     data-bs-target="#km-row-edit"
                                     data-km-row="<?= km_e((string) json_encode($row, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>"
+                                    aria-label="#<?= km_e((string) $row['id']) ?> を編集"
                                   >
                                     <i class="bi bi-pencil" aria-hidden="true"></i>
                                   </button>
@@ -220,7 +221,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     <input type="hidden" name="action" value="delete" />
                                     <input type="hidden" name="table" value="<?= km_e($tableName) ?>" />
                                     <input type="hidden" name="id" value="<?= km_e((string) $row['id']) ?>" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="#<?= km_e((string) $row['id']) ?> を削除">
                                       <i class="bi bi-trash" aria-hidden="true"></i>
                                     </button>
                                   </form>

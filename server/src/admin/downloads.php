@@ -78,8 +78,10 @@ try {
 }
 
 $dist = [];
+$distReadable = false;
 try {
     $dist = km_dist_all(km_db());
+    $distReadable = true;
 } catch (Throwable $exception) {
     error_log('downloads.php failed: ' . $exception->getMessage());
     $errors[] = 'データベースに接続できないため、配布物の状態を読み込めません。';
@@ -180,8 +182,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           type="submit"
                           name="do_delete"
                           value="1"
-                          class="btn btn-outline-secondary btn-sm ms-auto"
+                          class="btn btn-outline-danger btn-sm ms-auto"
                           formnovalidate
+                          data-km-confirm="登録を取り消して、置いてある APK も消します。これから入れる人・更新する人に配られなくなります。よろしいですか?"
+                          data-km-confirm-i18n="page.downloads.revertConfirm"
                           data-i18n="page.downloads.revertButton"
                         >登録を取り消す</button>
                       <?php endif; ?>
@@ -305,6 +309,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <p class="fs-7 text-body-secondary" data-i18n="page.downloads.apkAdminHint">
                       管理アプリの自動アップデートが取りに来ます。ダウンロードには管理者のログインが要り、公開ページには出しません。
                     </p>
+                    <?php if ($distReadable && !isset($dist['apk_admin'])): // 読めないときに「無い」と言い切らない ?>
+                      <p class="fs-7 mb-2" data-i18n="page.downloads.apkAdminNotReady">まだ置かれていません。管理アプリの自動更新は届きません。</p>
+                    <?php endif; ?>
                     <?php $renderCurrent($dist['apk_admin'] ?? null); ?>
                     <?php $renderUploadForm('apk_admin', $dist['apk_admin'] ?? null); ?>
                   </div>

@@ -470,7 +470,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php endforeach; ?>
                     </ul>
                     <p class="fs-7 text-body-secondary">
-                      位置は Website の地図の座標(画素)、区画・扉・区画の印はアプリの見取り図の画素です。経路と地点の「消える」は、下の「上げた地図に無い地点と経路を消す」を選んだときだけ起きます。
+                      位置は Website の地図の座標(画素)、区画・扉・区画の印はアプリの見取り図の画素です。経路と地点の「上げた地図に無い」は、下の「上げた地図に無い地点と経路を消す」を選んだときだけ消えます。
                       区画・扉と企画の番号は取り込みで表ごと入れ替わるので、上げた地図に無い地点の指定も消えます。教職員の氏名は値を出しません。
                     </p>
                     <?php if ((int) $details['truncated'] > 0): ?>
@@ -501,7 +501,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           <tbody>
                             <?php foreach ($detailRowsBySection[$section] as $row): ?>
                               <tr data-km-details-row data-floor="<?= km_e($row['floor']) ?>" class="<?= $row['kind'] === 'removed' ? 'table-danger' : ($row['kind'] === 'added' ? 'table-success' : '') ?>">
-                                <td class="text-nowrap"><?= km_e($detailKinds[$row['kind']] ?? $row['kind']) ?></td>
+                                <td class="text-nowrap"><?= km_e($row['kind'] === 'removed' && in_array($section, ['node', 'edge'], true) ? '上げた地図に無い' : ($detailKinds[$row['kind']] ?? $row['kind'])) ?></td>
                                 <td class="text-nowrap"><?= km_e($row['floor']) ?></td>
                                 <td>
                                   <?php if ($row['id'] !== '' && $section !== 'edge' && isset($existing[$row['id']])): ?>
@@ -524,6 +524,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 </div>
               </div>
 
+              <?php // 氏名はサーバーに置かない(上げた地図の氏名は置く前に抜く)。この Website に 1 件も無い間は、氏名のカードと「上書きする」を出さない(段 77-3) ?>
+              <?php if ($occupantsInDb > 0): ?>
               <div class="card mb-4">
                 <div class="card-header">
                   <h3 class="card-title" data-i18n="page.mapSync.occupantTitle">教職員氏名</h3>
@@ -584,6 +586,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <?php endif; ?>
                 </div>
               </div>
+              <?php endif; ?>
 
               <div class="card mb-4">
                 <div class="card-body">
@@ -619,6 +622,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <?php endif; ?>
                     </div>
 
+                    <?php if ($occupantsInDb > 0): ?>
                     <div class="form-check mb-3">
                       <input class="form-check-input" type="checkbox" value="1"
                              id="overwrite_occupant" name="overwrite_occupant">
@@ -631,6 +635,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         アプリ側で氏名を消したことを反映したいときだけ選んでください。
                       </div>
                     </div>
+                    <?php endif; ?>
 
                     <button type="submit" class="btn btn-danger">
                       <span data-i18n="page.mapSync.applyButton">取り込む</span>

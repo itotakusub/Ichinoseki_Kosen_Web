@@ -5,10 +5,10 @@
  *   ito4.jp/editor/(親)── postMessage ──▶ ここ(sandbox="allow-scripts"。オリジンなし)
  *                                             └─ <iframe sandbox="allow-scripts" srcdoc=利用者の文書>
  *
- * 受けるもの(親から):  {type: 'km-editor-run', runId: 整数, doc: 文字列(32,000,000 字まで)}
+ * 受けるもの(親から):  {type: 'km-editor-run', runId: 整数, doc: 文字列(64,000,000 字まで)}
  * 送るもの(親へ):      {type: 'km-editor-ready'}・{type: 'km-editor-console', runId, level, text, path, line, col}
  *                       ・{type: 'km-editor-nav', runId, path}(プロジェクトの中の HTML へのリンクが押された。段 10)
- *   上限は段 10(2026-11-08)で 2,000,000 → 32,000,000 字(画像を data: URL で中に入れるため。1 プロジェクト 20MB)
+ *   上限は段 10(2026-11-08)で 2,000,000 → 32,000,000 字(画像を data: URL で中に入れるため。12-31 に 64,000,000 字へ)
  *
  * 守り:
  * - 受けるのは**親の窓から**だけ(event.source === window.parent)。形・型・長さを確かめ、違えば捨てる
@@ -19,7 +19,7 @@
 (function () {
     'use strict';
 
-    var MAX_CHARS = 32000000;
+    var MAX_CHARS = 64000000;
     var LEVELS = ['log', 'info', 'warn', 'error', 'debug'];
     var parentOrigin = '';
     var meta = document.querySelector('meta[name="km-parent"]');

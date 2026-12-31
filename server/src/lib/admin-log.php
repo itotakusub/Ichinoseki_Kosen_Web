@@ -30,14 +30,17 @@ require_once __DIR__ . '/map-rate-limit.php';
  */
 const KM_ADMIN_LOG_CATEGORIES = ['auth', 'table', 'settings', 'system', 'content'];
 
-/** category ごとの見た目。キーは km_admin_log.category と timeline のフィルター値に対応する。 */
+/** category ごとのアイコン(色は付けない。赤は下の KM_ADMIN_LOG_ALERT_ACTIONS だけ)。キーは km_admin_log.category と timeline のフィルター値に対応する。 */
 const KM_ADMIN_LOG_ICONS = [
-    'auth' => ['icon' => 'bi-box-arrow-in-right', 'accent' => 'text-bg-primary'],
-    'table' => ['icon' => 'bi-table', 'accent' => 'text-bg-success'],
-    'settings' => ['icon' => 'bi-sliders', 'accent' => 'text-bg-warning'],
-    'system' => ['icon' => 'bi-hdd-network', 'accent' => 'text-bg-secondary'],
-    'content' => ['icon' => 'bi-pencil-square', 'accent' => 'text-bg-info'],
+    'auth' => ['icon' => 'bi-box-arrow-in-right'],
+    'table' => ['icon' => 'bi-table'],
+    'settings' => ['icon' => 'bi-sliders'],
+    'system' => ['icon' => 'bi-hdd-network'],
+    'content' => ['icon' => 'bi-pencil-square'],
 ];
+
+/** 断った・確かめられなかった記録。タイムラインで赤くする(段 77-5。ふつうの操作に埋もれないように) */
+const KM_ADMIN_LOG_ALERT_ACTIONS = ['admin.denied', 'admin.write_denied', 'gate.denied', 'account.suspended_blocked', 'map.unlock_failed', 'webhook.signature_failed'];
 
 /**
  * 操作の文言。日本語を原文として PHP 側に持ち、辞書(log.action.*)は対訳を持つだけ

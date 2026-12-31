@@ -175,10 +175,10 @@
       const tr = document.createElement('tr');
       const where = [];
       if (r.kinds.ua.length) {
-        where.push(badge('UA', 'text-bg-danger'));
+        where.push(badge('UA', 'text-bg-light border'));
       }
       if (r.kinds.url.length) {
-        where.push(badge('URL', 'text-bg-warning'));
+        where.push(badge('URL', 'text-bg-light border'));
       }
       tr.append(
         cell(r.at ? new Date(r.at).toLocaleString() : r.time, [], 'text-nowrap'),
@@ -186,8 +186,8 @@
         cell(labelOf([...new Set([...r.kinds.ua, ...r.kinds.url])]), where, 'text-nowrap'),
         cell(r.ip, [], 'text-nowrap'),
         cell(placeText(ctx, r)),
-        clipped(cell, `${r.method && r.method !== 'GET' ? `${r.method} ` : ''}${r.host}${r.url}`),
         cell(r.status, [], 'text-nowrap'),
+        clipped(cell, `${r.method && r.method !== 'GET' ? `${r.method} ` : ''}${r.host}${r.url}`),
         clipped(cell, r.ua),
       );
       return tr;

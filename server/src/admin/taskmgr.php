@@ -48,9 +48,10 @@ $metrics = [
 ];
 
 /** 並べ替えのできる見出し。押すと taskmgr.js が並べ替える */
-$sortHead = static function (string $table, string $key, string $i18n, string $label, bool $end = false): void {
+$sortHead = static function (string $table, string $key, string $i18n, string $label, bool $end = false, string $class = ''): void {
     ?>
-    <th scope="col"<?= $end ? ' class="text-end"' : '' ?>>
+    <?php $class = trim(($end ? 'text-end ' : '') . $class); ?>
+    <th scope="col"<?= $class !== '' ? ' class="' . $class . '"' : '' ?>>
       <button type="button" class="km-tm-sort" data-km-tm-sort="<?= km_e($table) ?>:<?= km_e($key) ?>">
         <span data-i18n="<?= km_e($i18n) ?>"><?= km_e($label) ?></span><i class="bi km-tm-sort-icon" aria-hidden="true"></i>
       </button>
@@ -126,9 +127,9 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <tr>
                           <?php
                           $sortHead('processes', 'name', 'page.taskmgr.colName', '名前');
-                          $sortHead('processes', 'pid', 'page.taskmgr.colPid', 'PID', true);
-                          $sortHead('processes', 'user', 'page.taskmgr.colUser', 'ユーザー');
-                          $sortHead('processes', 'status', 'page.taskmgr.colStatus', '状態');
+                          $sortHead('processes', 'pid', 'page.taskmgr.colPid', 'PID', true, 'd-none d-md-table-cell');
+                          $sortHead('processes', 'user', 'page.taskmgr.colUser', 'ユーザー', false, 'd-none d-md-table-cell');
+                          $sortHead('processes', 'status', 'page.taskmgr.colStatus', '状態', false, 'd-none d-md-table-cell');
                           $sortHead('processes', 'cpu', 'page.taskmgr.cpu', 'CPU', true);
                           $sortHead('processes', 'mem', 'page.taskmgr.mem', 'メモリ', true);
                           $sortHead('processes', 'threads', 'page.taskmgr.colThreads', 'スレッド', true);

@@ -6,7 +6,7 @@
  * フォルダの中の md と画像が、同じ相対パスでワークスペースのファイルになる。サーバーの決まり(lib/md-articles.php)に合わせる:
  *   - slug は英小文字・数字・ハイフンで 64 字まで(両端はハイフン以外)
  *   - 使うのは .md・.markdown と PNG・JPEG・GIF・WebP。先頭が . の段(.obsidian/ など)と __MACOSX は使わない
- *   - パスは 255 字・16 段まで。md は 1MB・画像は 10MB まで
+ *   - パスは 255 字・16 段まで。md は 1MB・画像は 20MB まで
  *   - md の中身は BOM を外し改行を LF にしたもの。その sha256 がぶつかりの印
  */
 
@@ -17,7 +17,7 @@ export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 
 /** ワークスペースに上げられる画像(拡張子 → 種類) */
 export const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
-export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+export const IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 export const MD_MAX_BYTES = 1024 * 1024;
 const IMAGE_NAME_MAX = 100;
 const PATH_MAX = 255;

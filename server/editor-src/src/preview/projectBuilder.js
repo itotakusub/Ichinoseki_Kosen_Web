@@ -18,7 +18,7 @@
 import { assembleDocument, escapeScriptText, escapeStyleText, lineOf } from './htmlBuilder.js';
 import { isHtml, resolveRef } from '../project/model.js';
 
-export const PROJECT_PREVIEW_MAX_CHARS = 32_000_000;
+export const PROJECT_PREVIEW_MAX_CHARS = 64_000_000;
 /** fetch で返せるようにする大きさ(これより大きい画像などは表に入れない。文書が大きくなりすぎないように) */
 const FETCH_BINARY_MAX = 1024 * 1024;
 

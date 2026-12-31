@@ -152,7 +152,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                               <tr id="qr-link-<?= (int) $row['id'] ?>">
                                 <td class="km-card-wide">
                                   <?php if ($row['isEnabled']): ?>
-                                    <span class="badge text-bg-success">出す</span>
+                                    <span class="badge text-bg-success">出している</span>
                                   <?php else: ?>
                                     <span class="badge text-bg-secondary">止めている</span>
                                   <?php endif; ?>

@@ -401,6 +401,10 @@
     get refreshing() {
       return refreshing;
     },
+    /** 直前の確かめが失敗したか(全部「不明」になっている) */
+    get failed() {
+      return consecutiveFailures > 0;
+    },
   };
 
   const boot = () => {

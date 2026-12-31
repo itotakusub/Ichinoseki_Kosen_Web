@@ -244,7 +244,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <?php
           // 追加と編集でほぼ同じフォームなので、1つの無名関数から2回出す(projects.php と同じ作り)。
           $eventForm = static function (string $id, string $action, string $titleKey, string $titleText)
-              use ($badgeLabels, $yearMonth, $firstOfMonth) {
+              use ($badgeLabels, $yearMonth, $firstOfMonth, $today, $todayNum) {
               ?>
               <div class="modal fade" id="<?= km_e($id) ?>" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
@@ -265,7 +265,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                         <div class="mb-3">
                           <label class="form-label" for="<?= km_e($id) ?>-date" data-i18n="page.calendar.fieldDate">日付</label>
                           <input type="date" class="form-control" id="<?= km_e($id) ?>-date" name="event_date"
-                                 value="<?= km_e($firstOfMonth->format('Y-m-d')) ?>" required />
+                                 value="<?= km_e(($todayNum > 0 ? $today : $firstOfMonth)->format('Y-m-d')) // 今月なら今日・ほかの月なら 1 日 ?>" required />
                         </div>
                         <div class="mb-3">
                           <label class="form-label" for="<?= km_e($id) ?>-label" data-i18n="page.calendar.fieldLabel">予定</label>

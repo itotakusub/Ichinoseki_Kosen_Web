@@ -5,6 +5,7 @@ declare(strict_types=1);
 define('KM_ADMIN', true);
 require __DIR__ . '/_inc/guard.php';
 require_once dirname(__DIR__) . '/lib/db.php';
+require_once dirname(__DIR__) . '/lib/occupant-policy.php';
 require_once dirname(__DIR__) . '/lib/admin-log.php';
 require_once dirname(__DIR__) . '/lib/map-events.php';
 require_once dirname(__DIR__) . '/lib/event-schedule.php';
@@ -401,11 +402,16 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <label class="form-check-label" for="km-setup-only"><strong data-i18n="page.eventSetup.s2Only">期間中はイベントの地点だけを出す</strong>
                               <span class="d-block fs-7 text-body-secondary" data-i18n="page.eventSetup.s2OnlyHint">企画の番号がある地点・臨時の地点・トイレ・階段・出入口だけを出します(経路は通れます)。</span></label>
                           </div>
+                          <?php if (!km_occupant_names_exist($pdo)): ?>
+                            <?php // 氏名が 0 件の間は欄を出さない。今の設定は送る(送らないと、保存したときに「隠す」が外れる。段 77-3) ?>
+                            <?php if ($event['hideOccupantNames']): ?><input type="hidden" name="hide_occupant_names" value="on"><?php endif; ?>
+                          <?php else: ?>
                           <div class="form-check mb-3">
                             <input class="form-check-input" type="checkbox" id="km-setup-hide" name="hide_occupant_names" <?= $event['hideOccupantNames'] ? 'checked' : '' ?>>
                             <label class="form-check-label" for="km-setup-hide"><strong data-i18n="page.eventSetup.s2Hide">期間中は教職員氏名を隠す</strong>
                               <span class="d-block fs-7 text-body-secondary" data-i18n="page.eventSetup.s2HideHint">外部の来場者が見るため、解除の合言葉を知っている人にも出しません。</span></label>
                           </div>
+                          <?php endif; ?>
                           <button type="submit" class="btn btn-primary" data-i18n="page.eventSetup.save">保存</button>
                         </fieldset>
                       </form>
@@ -548,7 +554,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       </p>
                       <p class="fs-7"><span data-i18n="page.eventSetup.s9Events">いま配り直すと入るイベント:</span> <strong><?= km_e($appWindow['overlay']['events'] === [] ? '—' : implode('・', array_map(static fn (array $e): string => (string) $e['name'], $appWindow['overlay']['events']))) ?></strong></p>
                       <div class="table-responsive mb-2">
-                        <table class="table table-sm align-middle mb-0">
+                        <table class="table table-sm align-middle mb-0 km-table-cards">
                           <thead><tr><th data-i18n="page.eventSetup.s9Release">配信</th><th data-i18n="page.eventSetup.s9Revision">版</th><th data-i18n="page.eventSetup.s9Expires">期限</th><th data-i18n="page.posters.colState">状態</th><th></th></tr></thead>
                           <tbody>
                             <?php foreach (['kosen-event' => 'イベント用(管理アプリの書き出し)', 'kosen-main' => 'Website の正本'] as $slug => $slugLabel): ?>
@@ -583,7 +589,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
 
                     <?php elseif ($step === 10): ?>
                       <h4 class="fs-6 fw-semibold" data-i18n="page.eventSetup.s10Backup">控え</h4>
-                      <p class="fs-7 mb-1" data-i18n-html="page.eventSetup.s10BackupHint">本番の全体の控え(DB・アップロードしたファイル・設定)は、<strong>毎晩 2:40 に自動で</strong>取っています。会期の直前に取りたいときは、PC の <code>server</code> フォルダで次を実行してください。</p>
+                      <p class="fs-7 mb-1" data-i18n-html="page.eventSetup.s10BackupHint">本番の全体の控え(DB・アップロードしたファイル・設定)は、<strong>毎晩 2:40 に自動で</strong>取っています。会期の直前に取りたいときは、PC の <code>Website</code> フォルダで次を実行してください。</p>
                       <pre class="km-api-example mb-3"><code class="user-select-all">pwsh -File .\scripts\deploy-to-host.ps1 -BackupOnly</code></pre>
                       <h4 class="fs-6 fw-semibold" data-i18n="page.eventSetup.s10Final">最終確認</h4>
                       <ul class="list-unstyled mb-0">

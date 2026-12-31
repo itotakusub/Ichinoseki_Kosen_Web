@@ -4,9 +4,11 @@
  *   パス   … "css/style.css" の形。先頭の / ・.. ・空の段・ドライブ名・制御文字は断る(lib/html-host.php の
  *            km_html_clean_path と同じ決まり。10-B でサーバーへ送るときに同じ物差しで通るように)
  *   型     … 拡張子で決める(KM_HTML_TYPES と同じ表)。テキストは Monaco で直せる、ほかは見るだけ
- *   上限   … 1 プロジェクト 20MB・500 ファイル(10-B のサーバーの上限と同じ)
+ *   上限   … 1 プロジェクト 100MB・1 ファイル 35MB・500 ファイル(サーバーの lib/editor-projects.php と同じ。12-31 に 20MB から上げた)
  */
-export const PROJECT_MAX_BYTES = 20 * 1024 * 1024;
+export const PROJECT_MAX_BYTES = 100 * 1024 * 1024;
+/** 1 ファイルの上限。中身は 1 回の本文(40MB)に収めて送るので、それより小さく */
+export const FILE_MAX_BYTES = 35 * 1024 * 1024;
 export const PROJECT_MAX_FILES = 500;
 export const PATH_MAX = 255;
 export const DEPTH_MAX = 16;

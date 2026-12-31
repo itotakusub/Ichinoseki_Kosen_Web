@@ -32,13 +32,13 @@ require_once __DIR__ . '/md-render.php';
 const KM_MD_SLUG_PATTERN = '/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/';
 const KM_MD_SOURCE_MAX_BYTES = 1024 * 1024;
 const KM_MD_TITLE_MAX = 120;
-const KM_MD_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const KM_MD_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 /** 段 22 の画像の数の上限(段 22-3 からはワークスペースのファイルの数 KM_MD_WS_FILES_MAX で見る) */
 const KM_MD_IMAGES_MAX = 300;
 const KM_MD_IMAGES_TOTAL_BYTES = 100 * 1024 * 1024;
 const KM_MD_IMAGE_NAME_MAX = 100;
-/** 1 回に送ってよい合計(1 つずつ上げる口。管理の nginx の client_max_body_size 12m より小さく) */
-const KM_MD_UPLOAD_PER_POST_BYTES = 11 * 1024 * 1024;
+/** 1 回に送ってよい合計(1 つずつ上げる口。管理の nginx の client_max_body_size 45m より小さく) */
+const KM_MD_UPLOAD_PER_POST_BYTES = 21 * 1024 * 1024;
 /** 上げてよい画像(SVG は入れない: 中で台本が動く) */
 const KM_MD_IMAGE_TYPES = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'];
 const KM_MD_VISIBILITIES = ['public', 'signed_in'];
@@ -296,7 +296,7 @@ function km_md_pick_entry(array $paths, string $chosen = ''): ?string
  * 上げたファイルの組(ZIP・フォルダ)を整える(段 22-3)。**純粋関数**(例外は InvalidArgumentException)
  *   - パスを確かめる(km_html_clean_path)・隠しファイルと macOS の付録を除く(km_html_ignored_path)
  *   - md と画像だけ使い、ほか(PDF・.obsidian など)は除いて数える
- *   - 大文字小文字だけ違う同じ名前は断る・md は 1MB・画像は 10MB・数と合計の上限
+ *   - 大文字小文字だけ違う同じ名前は断る・md は 1MB・画像は 20MB・数と合計の上限
  *   - 全部が 1 つのフォルダの中なら外す(フォルダごと ZIP にしたもの。何段でも。ただし en/ は外さない)
  *
  * @param list<array{name:string, bytes:string}> $entries

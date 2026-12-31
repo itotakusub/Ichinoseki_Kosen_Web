@@ -299,7 +299,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <dd class="col-8"><?= $llmConfig === null ? '<span class="text-danger-emphasis">入っていません(言葉で探した結果だけを返します)</span>' : '<span class="text-success-emphasis">入っています</span>' ?></dd>
                     </dl>
                     <p class="fs-7 text-body-secondary mb-2">
-                      URL と鍵は .env の KM_GUIDE_LLM_URL / KM_GUIDE_LLM_KEY で、ここには出しません。自宅 PC では server/guide-llm/start-guide-llm.ps1 を動かします。
+                      URL と鍵は .env の KM_GUIDE_LLM_URL / KM_GUIDE_LLM_KEY で、ここには出しません。自宅 PC では Website/guide-llm/start-guide-llm.ps1 を動かします。
                     </p>
                     <?php if ($probe !== null): ?>
                       <div class="alert <?= $probe['ok'] ? 'alert-success' : 'alert-danger' ?> py-2 fs-7" role="status"><?= km_e($probe['message']) ?></div>
@@ -313,7 +313,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 </div>
 
                 <div class="card mb-4">
-                  <div class="card-header"><h3 class="card-title mb-0">回数(この 7 日)</h3></div>
+                  <div class="card-header"><h3 class="card-title mb-0">回数(使われた日の新しい方から 7 日)</h3></div>
                   <div class="card-body p-0">
                     <?php if ($usage === []): ?>
                       <p class="text-body-secondary text-center my-3">まだ使われていません。</p>

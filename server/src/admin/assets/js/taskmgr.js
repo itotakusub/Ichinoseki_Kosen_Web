@@ -87,10 +87,12 @@
     }
     return steps.filter((step) => value >= step).length;
   };
-  const cell = (text, { end = false, heatLevel = 0, mono = false } = {}) => {
+  // 狭い画面では、CPU とメモリが見えるように PID・ユーザー・状態を出さない(見出しは taskmgr.php の $sortHead)
+  const WIDE_ONLY = 'd-none d-md-table-cell';
+  const cell = (text, { end = false, heatLevel = 0, mono = false, className = '' } = {}) => {
     const td = document.createElement('td');
     td.textContent = text;
-    const classes = [];
+    const classes = className === '' ? [] : [className];
     if (end) {
       classes.push('text-end');
     }
@@ -519,9 +521,9 @@
       const [statusKey, statusFallback] = STATUS_TEXT[p.status] ?? [null, p.status];
       tr2.append(
         cell(p.name),
-        cell(p.pid === null ? '' : String(p.pid), { end: true, mono: true }),
-        cell(p.user),
-        cell(statusKey ? tr(statusKey, statusFallback) : statusFallback),
+        cell(p.pid === null ? '' : String(p.pid), { end: true, mono: true, className: WIDE_ONLY }),
+        cell(p.user, { className: WIDE_ONLY }),
+        cell(statusKey ? tr(statusKey, statusFallback) : statusFallback, { className: WIDE_ONLY }),
         cell(pct(p.cpu), { end: true, heatLevel: heat(p.cpu, [1, 10, 30, 60]) }),
         cell(bytes(p.mem), { end: true, heatLevel: heat(p.memPercent, [2, 5, 10, 20]) }),
         cell(p.threads === null ? '' : String(p.threads), { end: true }),
@@ -640,17 +642,23 @@
 
   // ---- まとめて描く ----
 
-  const render = () => {
-    if (!lastData) {
+  // 読み込みの失敗。並べ替えや言葉の切り替えで描き直しても消えないように持つ(段 77-5)
+  let loadError = '';
+  const HOST_STALE_SEC = 5 * 60;
+  const markStatus = (key, bad) => {
+    $(key)?.classList.toggle('text-danger-emphasis', bad);
+    $(key)?.classList.toggle('text-body-secondary', !bad);
+  };
+  const showStatus = () => {
+    if (loadError !== '') {
+      setText('status', tr('page.taskmgr.failed', '読み込めませんでした({msg})。ログインが切れたか、許可していない場所から開いています。', { msg: loadError }));
+      markStatus('status', true);
       return;
     }
     const data = lastData;
-    renderProcesses(data);
-    renderPerformance(data);
-    renderContainers(data);
-    renderDetails(data);
-    markSort();
-
+    if (!data) {
+      return;
+    }
     const missing = [];
     if (!data.glances || data.glances.mem === null) {
       missing.push('Glances');
@@ -660,10 +668,27 @@
     }
     if (!data.host) {
       missing.push(tr('page.taskmgr.hostStats', 'ホストの集計'));
+    } else if (data.fetchedAt - data.host.generatedAt > HOST_STALE_SEC) {
+      // どちらもサーバーの時刻なので、端末の時計のずれは入らない
+      missing.push(tr('page.taskmgr.hostStale', 'ホストの集計({time} から古い)', { time: new Date(data.host.generatedAt * 1000).toLocaleString() }));
     }
     const time = new Date(data.fetchedAt * 1000).toLocaleTimeString();
     setText('status', tr('page.taskmgr.updated', '{time} に更新', { time })
       + (missing.length ? ` —— ${tr('page.taskmgr.missing', '取れなかったもの: {list}', { list: missing.join('・') })}` : ''));
+    markStatus('status', missing.length > 0);
+  };
+
+  const render = () => {
+    showStatus();
+    if (!lastData) {
+      return;
+    }
+    const data = lastData;
+    renderProcesses(data);
+    renderPerformance(data);
+    renderContainers(data);
+    renderDetails(data);
+    markSort();
   };
 
   const load = async () => {
@@ -673,10 +698,12 @@
         throw new Error(`HTTP ${response.status}`);
       }
       lastData = await response.json();
+      loadError = '';
       sample(lastData);
       render();
     } catch (error) {
-      setText('status', tr('page.taskmgr.failed', '読み込めませんでした({msg})。ログインが切れたか、許可していない場所から開いています。', { msg: error.message }));
+      loadError = error.message;
+      showStatus();
     }
   };
 
@@ -685,7 +712,14 @@
   const tabs = [...root.querySelectorAll('[data-km-tm-tab]')];
   const showServicesChecked = () => {
     const at = globalThis.KmServices?.lastCheckedAt;
-    setText('svcChecked', at ? tr('page.taskmgr.checkedAt', '{time} に確認', { time: at.toLocaleTimeString() }) : '');
+    const failed = globalThis.KmServices?.failed === true;
+    const time = at ? at.toLocaleTimeString() : '';
+    // 失敗したら、前の時刻を「いま確かめた時刻」のように出さない
+    const failedText = at
+      ? tr('page.taskmgr.checkFailedAt', '確かめられませんでした(前回 {time})', { time })
+      : tr('page.taskmgr.checkFailed', '確かめられませんでした');
+    setText('svcChecked', failed ? failedText : (at ? tr('page.taskmgr.checkedAt', '{time} に確認', { time }) : ''));
+    markStatus('svcChecked', failed);
   };
   const activate = (id, { focus = false } = {}) => {
     if (!tabs.some((tab) => tab.dataset.kmTmTab === id)) {

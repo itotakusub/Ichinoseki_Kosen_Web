@@ -10,9 +10,10 @@ require_once dirname(__DIR__) . '/lib/admin-log.php';
 // 見た目と文言は lib/admin-log.php に置いてある(admin/profile.php も同じものを使う)。
 
 $entries = [];
+$entryLimit = 100;
 $dbError = null;
 try {
-    $entries = km_admin_log_recent(km_db(), 100);
+    $entries = km_admin_log_recent(km_db(), $entryLimit);
     // 地点の長い番号を名前に(段 53)。引けなくても記録は出す
     try {
         $entries = km_admin_log_name_nodes(km_db(), $entries);
@@ -103,24 +104,21 @@ require __DIR__ . '/_inc/partials/page-header.php';
                           if ($day === $today) {
                               $labelKey = 'page.timeline.today';
                               $labelText = '本日';
-                              $labelAccent = 'text-bg-danger';
                           } elseif ($day === $yesterday) {
                               $labelKey = 'page.timeline.yesterday';
                               $labelText = '昨日';
-                              $labelAccent = 'text-bg-secondary';
                           } else {
                               $labelKey = null;
                               $labelText = $day;
-                              $labelAccent = 'text-bg-secondary';
                           }
                   ?>
                     <div class="time-label">
-                      <span class="<?= $labelAccent ?>"<?= $labelKey !== null ? ' data-i18n="' . $labelKey . '"' : '' ?>><?= km_e($labelText) ?></span>
+                      <span class="text-bg-secondary"<?= $labelKey !== null ? ' data-i18n="' . $labelKey . '"' : '' ?>><?= km_e($labelText) ?></span>
                     </div>
                   <?php endif; ?>
 
                   <div data-km-category="<?= km_e($category) ?>">
-                    <i class="timeline-icon bi <?= km_e($look['icon']) ?> <?= km_e($look['accent']) ?>"></i>
+                    <i class="timeline-icon bi <?= km_e($look['icon']) ?> <?= in_array((string) $entry['action'], KM_ADMIN_LOG_ALERT_ACTIONS, true) ? 'text-bg-danger' : 'text-bg-secondary' ?>"></i>
                     <div class="timeline-item">
                       <span class="time"><i class="bi bi-clock-fill"></i> <?= km_e(date('H:i', $epoch)) ?></span>
                       <h3 class="timeline-header<?= $entry['detail'] === null ? ' no-border' : '' ?>">
@@ -170,8 +168,15 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </div>
                 <?php endforeach; ?>
 
+                <div id="km-timeline-none" class="d-none">
+                  <i class="timeline-icon bi bi-search text-bg-secondary"></i>
+                  <div class="timeline-item"><div class="timeline-body text-body-secondary" data-i18n="page.timeline.noneOfKind">この中に、この種類の記録はありません。</div></div>
+                </div>
                 <div>
                   <i class="timeline-icon bi bi-three-dots text-bg-secondary"></i>
+                  <?php if (count($entries) >= $entryLimit): // ここで切れていると言う(古い操作が「無かった」と読まれないように) ?>
+                    <div class="timeline-item"><div class="timeline-body text-body-secondary" data-i18n="page.timeline.limited">新しい方から 100 件までを出しています。種類で絞るのも、この 100 件の中だけです。</div></div>
+                  <?php endif; ?>
                 </div>
               </div>
               <!-- END timeline -->
@@ -184,9 +189,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
         <!--begin::Timeline Filter Script-->
         <script<?= km_csp_nonce_attr() ?>>
           // フィルターは表示/非表示の切り替えだけ。サーバーへは何も送らない。
-          // 日付ラベル(time-label)は data-km-category を持たないので絞り込みの影響を受けず、
-          // その日の項目が全て隠れてもラベルだけ残る。件数が少ないうちは実害が無いので
-          // 単純さを優先し、絞り込み後の空ラベル整理まではしない。
+          // その日の項目が全部隠れたら日付も隠し、1 件も無い種類ならそう言う(段 77-5)。
           document.getElementById('km-timeline-filter')?.addEventListener('click', (event) => {
             const button = event.target.closest('[data-km-filter]');
             if (!button) return;
@@ -196,8 +199,18 @@ require __DIR__ . '/_inc/partials/page-header.php';
               b.classList.toggle('active', b === button);
             });
             document.querySelectorAll('#km-timeline [data-km-category]').forEach((item) => {
-              item.style.display = category === 'all' || item.dataset.kmCategory === category ? '' : 'none';
+              item.classList.toggle('d-none', category !== 'all' && item.dataset.kmCategory !== category);
             });
+            let shown = 0;
+            document.querySelectorAll('#km-timeline .time-label').forEach((label) => {
+              let inDay = 0;
+              for (let next = label.nextElementSibling; next && !next.classList.contains('time-label'); next = next.nextElementSibling) {
+                if (next.dataset.kmCategory && !next.classList.contains('d-none')) inDay += 1;
+              }
+              label.classList.toggle('d-none', inDay === 0);
+              shown += inDay;
+            });
+            document.getElementById('km-timeline-none')?.classList.toggle('d-none', shown > 0);
           });
         </script>
         <!--end::Timeline Filter Script-->

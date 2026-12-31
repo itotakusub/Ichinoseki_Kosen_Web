@@ -99,8 +99,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="alert alert-info d-flex align-items-start" role="alert">
               <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
               <div data-i18n="page.mailbox.notice">
-                公開ページのお問い合わせフォームから届いた一覧です。実際に送信された通知メールそのものは
-                Mailpit の画面で確認できます。
+                公開ページのお問い合わせフォームから届いた一覧です。
               </div>
             </div>
 

@@ -262,7 +262,7 @@ try {
             $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
             $tmp = (string) ($file['tmp_name'] ?? '');
             if ($error !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) {
-                respond(['success' => false, 'message' => $error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE ? '画像が大きすぎます(1 枚 10MB まで)。' : '画像を受け取れませんでした。'], 400);
+                respond(['success' => false, 'message' => $error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE ? '画像が大きすぎます(1 枚 ' . intdiv(KM_MD_IMAGE_MAX_BYTES, 1024 * 1024) . 'MB まで)。' : '画像を受け取れませんでした。'], 400);
             }
             if ((int) filesize($tmp) > KM_MD_IMAGE_MAX_BYTES) {
                 respond(['success' => false, 'message' => '画像は 1 枚 ' . intdiv(KM_MD_IMAGE_MAX_BYTES, 1024 * 1024) . 'MB までです。'], 400);

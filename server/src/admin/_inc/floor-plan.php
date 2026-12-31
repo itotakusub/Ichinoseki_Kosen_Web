@@ -9,7 +9,7 @@ if (!defined('KM_ADMIN')) {
 /**
  * 見取り図に、線と点を重ねて出す部品(2026-12-27、段 77-2)。
  *
- * 使う所: ダッシュボード(絵だけ)・地図データの点検の「届かない地点」。
+ * 使う所: ダッシュボード(絵だけ)・地図データの点検の「届かない地点」・チャートの「よく行かれた場所」。
  *
  * - 絵は公開の地図と同じ**色分けした床**(lib/map-data.php と同じ関数で URL を作る。色分けが無ければ線だけの床)
  * - 線と点は SVG の属性で書く(CSP で style 属性が使えないため)。JS は要らない
@@ -57,7 +57,8 @@ function km_admin_floor_plan(PDO $pdo, string $floorId): ?array
  * 絵の上に重ねる SVG。**純粋関数**。範囲の外の点は出さない。
  *
  * @param list<array{0:float, 1:float, 2:float, 3:float}> $segments 線(x1, y1, x2, y2)
- * @param list<array{x:float, y:float, title:string, href?:string}> $dots 点
+ * @param list<array{x:float, y:float, title:string, href?:string, rank?:int, weight?:float}> $dots 点。
+ *   rank があれば、赤い点の代わりに順位の番号つきの丸(1 位を最後に描いて上に出す)。weight = 1 位との比(0〜1)で、多いほど大きい
  */
 function km_admin_floor_plan_svg(float $width, float $height, array $segments, array $dots, string $label): string
 {
@@ -71,8 +72,17 @@ function km_admin_floor_plan_svg(float $width, float $height, array $segments, a
     if ($path !== '') {
         $html .= '<path class="km-plan-line" d="' . $path . '" />';
     }
+    // 順位の丸は、下の順位から描く
+    usort($dots, static fn (array $a, array $b): int => ($b['rank'] ?? 0) <=> ($a['rank'] ?? 0));
     foreach ($dots as $dot) {
         if ($dot['x'] < 0 || $dot['x'] > $width || $dot['y'] < 0 || $dot['y'] > $height) {
+            continue;
+        }
+        if (isset($dot['rank'])) {
+            // 大きさは「幅 1600 の図」で決めて、階の範囲に合わせて縮める(校舎と建物の中で同じ大きさに見える)
+            $html .= '<g class="km-plan-rank" transform="translate(' . $n($dot['x']) . ' ' . $n($height - $dot['y']) . ') scale(' . round($width / 1600, 4) . ')"><g>'
+                . '<circle r="' . $n(26 + 18 * sqrt(max(0.0, min(1.0, (float) ($dot['weight'] ?? 0))))) . '" /><text text-anchor="middle" dominant-baseline="central">' . (int) $dot['rank'] . '</text>'
+                . '<title>' . $e($dot['title']) . '</title></g></g>';
             continue;
         }
         // 点の大きさは階の範囲に合わせる(校舎は 1600、建物の中は 600)

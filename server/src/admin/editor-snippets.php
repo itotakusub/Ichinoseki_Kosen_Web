@@ -175,7 +175,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <button type="submit" class="btn btn-primary"<?= $KM_ADMIN_CAN_WRITE ? '' : ' disabled' ?>><i class="bi bi-upload" aria-hidden="true"></i> 取り込む</button>
                 </form>
                 <p class="text-secondary small mt-2 mb-0">
-                  <?= intdiv(KM_EDITOR_SNIPPET_MAX_BYTES, 1024) ?>KB まで・HTML と JavaScript はそれぞれ <?= KM_EDITOR_SNIPPET_MAX_ITEMS ?> 個・CSS は <?= KM_EDITOR_SNIPPET_MAX_CSS_ITEMS ?> 個まで。取り込むと、いまの雛形と入れ替わります(前のものは記録として残ります)。
+                  <?= intdiv(KM_EDITOR_SNIPPET_MAX_BYTES, 1024) ?>KB まで・HTML と JavaScript はそれぞれ <?= KM_EDITOR_SNIPPET_MAX_ITEMS ?> 個・CSS は <?= KM_EDITOR_SNIPPET_MAX_CSS_ITEMS ?> 個まで。取り込むと、いまの雛形と入れ替わります<?= $current['custom'] ? '(前のものはこの画面からは戻せません。残すなら先に「いまの雛形を書き出す」)' : '' ?>。
                 </p>
               </div>
             </div>

@@ -178,7 +178,7 @@ $KM_PAGE = [
     'h1Key' => 'page.testMode.h1',
     'h1' => 'テスト用アカウント',
     'crumbs' => [
-        ['key' => 'page.users.h1', 'text' => 'ユーザー管理'],
+        ['key' => 'side.groupPublic', 'text' => '公開ページ'],
         ['key' => 'page.testMode.h1', 'text' => 'テスト用アカウント'],
     ],
 ];

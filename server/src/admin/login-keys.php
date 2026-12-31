@@ -232,13 +232,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                 <?php elseif ($row['bound']): ?>
                                   <?= km_e($row['device'] ?? '(名前なし)') ?>
                                   <?php if ($row['pending']): ?>
-                                    <span class="badge text-bg-warning">承認待ち・指紋・顔なし</span>
+                                    <span class="badge text-bg-warning">承認待ち(指紋・顔なし)</span>
                                   <?php elseif ($row['biometric'] === false): ?>
                                     <span class="badge text-bg-secondary">指紋・顔なし(承認済み)</span>
                                   <?php endif; ?>
                                   <br><span class="text-body-secondary"><?= km_e(date('Y-m-d H:i', (int) $row['boundAt'])) ?> に結び付け</span>
                                 <?php else: ?>
-                                  <span class="badge text-bg-warning">まだ結び付いていない</span>
+                                  <span class="badge text-bg-secondary">まだ結び付いていない</span>
                                 <?php endif; ?>
                               </td>
                               <td class="small text-nowrap"><?= $row['lastUsedAt'] !== null ? km_e(date('Y-m-d H:i', $row['lastUsedAt'])) : '—' ?></td>

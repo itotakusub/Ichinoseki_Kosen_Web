@@ -170,7 +170,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php endif; ?>
                   </span>
                   <button type="submit" name="enabled" value="<?= $autoPublish ? '0' : '1' ?>" class="btn btn-sm btn-outline-secondary ms-auto" data-km-confirm="<?= $autoPublish ? '自動で公開をやめますか?(届いた版は、この画面で「公開する」を押すまで配られません)' : '自動で公開しますか?(検めに通った版は、届いたらすぐ全員に配られます)' ?>" data-km-confirm-i18n="<?= $autoPublish ? 'page.apkInbox.confirmAutoOff' : 'page.apkInbox.confirmAutoOn' ?>" data-i18n="<?= $autoPublish ? 'page.apkInbox.autoTurnOff' : 'page.apkInbox.autoTurnOn' ?>">
-                    <?= $autoPublish ? '自動で公開しない(押して公開する)' : '自動で公開する' ?>
+                    <?= $autoPublish ? '自動の公開を止める' : '自動で公開する' ?>
                   </button>
                 </div>
               </form>

@@ -28,9 +28,13 @@ $isolation = null;
 $cleanupMode = 'manual';
 $expiredForCleanup = [];
 $eventCollect = true;
+// 氏名はサーバーに置かない(lib/occupant-policy.php)。0 件の間は氏名の欄を出さない(段 77-3)
+require_once dirname(__DIR__) . '/lib/occupant-policy.php';
+$namesExist = true;
 
 try {
     $pdo = km_db();
+    $namesExist = km_occupant_names_exist($pdo);
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !km_csrf_verify()) {
         // 副作用を起こす前に弾く
@@ -340,7 +344,7 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                       </p>
                     <?php else: ?>
                     <div class="table-responsive">
-                      <table class="table table-hover align-middle mb-0">
+                      <table class="table table-hover align-middle mb-0 km-table-cards">
                         <thead>
                           <tr>
                             <th data-i18n="page.mapEvents.colName">イベント</th>
@@ -353,9 +357,9 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                         <tbody>
                         <?php foreach ($events as $event): ?>
                           <tr<?= $event['isExpired'] ? ' class="table-warning"' : '' ?>>
-                            <td>
+                            <td class="km-card-wide">
                               <div class="fw-semibold"><?= km_e($event['name']) ?></div>
-                              <?php if ($event['hideOccupantNames']): ?>
+                              <?php if ($namesExist && $event['hideOccupantNames']): ?>
                                 <span class="badge text-bg-secondary fs-8" data-i18n="page.mapEvents.namesHidden">氏名を隠す</span>
                               <?php endif; ?>
                               <?php if ($event['onlyEventNodes'] ?? true): ?>
@@ -368,13 +372,14 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                                 <?php endif; ?>
                               <?php endif; ?>
                             </td>
-                            <td class="fs-7">
+                            <td class="fs-7 text-nowrap">
                               <?= km_e($fmt($event['startsAt'])) ?><br>
                               〜 <?= km_e($fmt($event['endsAt'])) ?>
                             </td>
-                            <td class="text-end fs-7">
+                            <td class="text-end fs-7 text-nowrap">
                               通行止め <?= $event['closureCount'] ?><br>
-                              一時地点 <?= $event['poiCount'] ?> / 名前 <?= $event['aliasCount'] ?>
+                              一時地点 <?= $event['poiCount'] ?><br>
+                              名前 <?= $event['aliasCount'] ?>
                               <?php if ($event['hiddenCount'] > 0): ?>
                                 <br>表示しない <?= $event['hiddenCount'] ?>
                               <?php endif; ?>
@@ -390,7 +395,8 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                                 <span class="badge text-bg-secondary" data-i18n="page.mapEvents.stateOff">無効</span>
                               <?php endif; ?>
                             </td>
-                            <td class="text-end text-nowrap">
+                            <?php // ボタンが多いので、入りきらなければ 2 段にする(期間と内容の字を 1 字ずつ折らない) ?>
+                            <td class="text-end km-card-wide">
                               <a class="btn btn-sm btn-outline-secondary"
                                  href="./map-events.php?edit=<?= $event['id'] ?>"
                                  data-i18n="page.mapEvents.edit">編集</a>
@@ -404,7 +410,7 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                                 <?= km_csrf_field() ?>
                                 <input type="hidden" name="form_action" value="toggle">
                                 <input type="hidden" name="id" value="<?= $event['id'] ?>">
-                                <button type="submit" class="btn btn-sm btn-outline-<?= $event['isEnabled'] ? 'warning' : 'success' ?>">
+                                <button type="submit" class="btn btn-sm btn-outline-<?= $event['isEnabled'] ? 'warning' : 'success' ?>" data-km-confirm="<?= $event['isEnabled'] ? 'イベントを無効にします。地図は元に戻ります。よろしいですか?' : '期間内なら、すぐ公開の地図に出ます。よろしいですか?' ?>" data-km-confirm-i18n="<?= $event['isEnabled'] ? 'page.eventSetup.s8ConfirmDisable' : 'page.mapEvents.confirmEnable' ?>">
                                   <?= $event['isEnabled'] ? '無効化' : '有効化' ?>
                                 </button>
                               </form>
@@ -477,6 +483,10 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                         </div>
                       </div>
 
+                      <?php if (!$namesExist): ?>
+                        <?php // 欄を出さない間も、今の設定を送る(送らないと、保存したときに「隠す」が外れる) ?>
+                        <?php if ($editing === null || $editing['hideOccupantNames']): ?><input type="hidden" name="hide_occupant_names" value="on"><?php endif; ?>
+                      <?php else: ?>
                       <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" id="km-event-hide" name="hide_occupant_names"
                                <?= ($editing === null || $editing['hideOccupantNames']) ? 'checked' : '' ?>>
@@ -487,6 +497,7 @@ $fmt = static fn (?string $value): string => $value === null || $value === ''
                           </div>
                         </label>
                       </div>
+                      <?php endif; ?>
 
                       <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" id="km-event-only-nodes" name="only_event_nodes"

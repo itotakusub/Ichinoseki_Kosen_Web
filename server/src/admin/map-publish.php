@@ -474,6 +474,7 @@ foreach (KM_APP_MAP_SLUGS as $planSlug) {
     ];
 }
 
+require_once __DIR__ . '/_inc/release-line.php';
 /** 配信の状態(版・期限・停止・コード数)と「最新の内容で配り直す」。 */
 $renderCurrent = static function (string $slug) use ($config, $report, $republishPlan, $eventSlug): void {
     $current = $report[$slug] ?? null;
@@ -491,18 +492,44 @@ $renderCurrent = static function (string $slug) use ($config, $report, $republis
           <dl class="row mb-0">
             <dt class="col-7" data-i18n="page.mapPublish.revision">版</dt>
             <dd class="col-5 text-end"><?= (int) ($meta['revision'] ?? 0) ?></dd>
-            <dt class="col-7" data-i18n="page.mapPublish.expiresAt">有効期限</dt>
-            <dd class="col-5 text-end fs-7"><?= km_e((string) ($meta['expiresAt'] ?? '—')) ?></dd>
-            <dt class="col-7" data-i18n="page.mapPublish.paused">配信の停止</dt>
+            <?php
+            /*
+             * 期限は人の読める形で、残りの日数と線も出す(段 77-3。前は「2027-02-05T18:00:00+09:00」のまま)。
+             * 線はダッシュボードと同じ部品(_inc/release-line.php)。読めない値は元の文字のまま出す
+             */
+            $term = $current['status'] ?? null;
+            $publishedAt = $current['file']['modifiedAt'] ?? null;
+            $elapsed = $term === null ? null : km_app_map_release_elapsed_percent($publishedAt, $term['expiresAt']);
+            ?>
+            <dt class="col-5" data-i18n="page.mapPublish.expiresAt">有効期限</dt>
+            <dd class="col-7 text-end">
+              <span class="fs-7"><?= km_e(km_app_map_parse_iso((string) ($meta['expiresAt'] ?? ''))?->format('Y-m-d H:i') ?? (string) ($meta['expiresAt'] ?? '—')) ?></span>
+              <?php if ($term !== null && $term['expired']): ?>
+                <span class="badge text-bg-danger" data-i18n="page.index.mapExpired">期限切れ</span>
+              <?php elseif ($term !== null && $term['daysLeft'] !== null): ?>
+                <span class="<?= $term['warn'] ? 'badge text-bg-warning' : 'fs-7' ?>"><span data-i18n="page.index.mapLeft">あと</span> <?= (int) $term['daysLeft'] ?> <span data-i18n="page.index.mapDays">日</span></span>
+              <?php endif; ?>
+            </dd>
+            <?php if ($elapsed !== null): ?>
+              <dd class="col-12">
+                <?= km_admin_release_line($elapsed, km_admin_release_tone($current['paused'], $term), $term['expired']) ?>
+                <span class="fs-7 text-body-secondary"><span data-i18n="page.index.mapPublished">配った日</span> <?= km_e((new DateTimeImmutable($publishedAt))->format('Y-m-d')) ?></span>
+              </dd>
+            <?php endif; ?>
+            <dt class="col-7" data-i18n="page.mapPublish.paused">配信の状態</dt>
             <dd class="col-5 text-end">
               <?php if ($current['paused']): ?>
                 <span class="badge bg-warning text-dark" data-i18n="page.mapPublish.pausedYes">停止中</span>
+              <?php elseif ($term === null || $term['unknown']): // 端末には配られない(api/app-map.php が断る)ので「配信中」と言わない ?>
+                <span class="badge text-bg-danger" data-i18n="page.index.mapUnknown">期限が読めません</span>
+              <?php elseif ($term['expired']): ?>
+                <span class="badge text-bg-danger" data-i18n="page.index.mapExpired">期限切れ</span>
               <?php else: ?>
                 <span class="badge bg-success" data-i18n="page.mapPublish.pausedNo">配信中</span>
               <?php endif; ?>
             </dd>
             <dt class="col-7" data-i18n="page.mapPublish.codeCount">アクセスコード</dt>
-            <dd class="col-5 text-end"><?= (int) $current['codeCount'] ?> 個</dd>
+            <dd class="col-5 text-end"><?php if ((int) $current['codeCount'] === 0): ?><span class="badge text-bg-danger" data-i18n="page.mapPublish.codeNone">0 個・誰も入れません</span><?php else: ?><?= (int) $current['codeCount'] ?> <span data-i18n="page.mapPublish.codeUnit">個</span><?php endif; ?></dd>
             <?php if (is_string($meta['sourceName'] ?? null) && $meta['sourceName'] !== ''): ?>
               <dt class="col-7" data-i18n="page.mapPublish.eventSource">元のファイル</dt>
               <dd class="col-5 text-end fs-7 text-break"><?= km_e($meta['sourceName']) ?></dd>
@@ -731,7 +758,7 @@ $renderCodes = static function (string $slug) use ($codesBySlug, $newCode, $newC
                     付け替えるか、止めてください。
                   </div>
                   <div class="table-responsive">
-                  <table class="table table-sm align-middle mb-0">
+                  <table class="table table-sm align-middle mb-0 km-table-cards">
                     <thead>
                       <tr>
                         <th scope="col" data-i18n="page.mapPublish.orphanSlug">いまの配信先</th>

@@ -275,6 +275,22 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php if ($rows === []): ?>
                       <p class="mb-0" data-i18n="page.schedule.empty">まだありません。右の欄から足してください。</p>
                     <?php else: ?>
+                      <?php
+                      /*
+                       * 直すべき行を先に出す(段 77-3)。番号の地点が地図に無い催しは、公開の地図に場所が出ない。
+                       * もう終わった日のものは数えない(会期のあとも黄色が残り続けないように)
+                       */
+                      $missingRows = array_values(array_filter($rows, static fn (array $row): bool => $row['projectNo'] !== null && $placeLabel($row['projectNo']) === ''
+                          && substr((string) ($row['endsAt'] ?? $row['startsAt'] ?? '9999'), 0, 10) >= date('Y-m-d')));
+                      ?>
+                      <?php if ($missingRows !== []): ?>
+                        <p class="d-flex flex-wrap align-items-center gap-1 mb-2" id="schedule-missing">
+                          <span class="me-1"><span data-i18n="page.schedule.missingHead">まだ終わっていない催しで、番号の地点が地図に無いもの</span> <?= count($missingRows) ?> <span data-i18n="page.schedule.items">件</span></span>
+                          <?php foreach ($missingRows as $row): ?>
+                            <a class="badge text-bg-warning text-decoration-none" href="#schedule-<?= (int) $row['id'] ?>" title="<?= km_e($row['title']) ?>"><?= km_e($row['projectNo']) ?></a>
+                          <?php endforeach; ?>
+                        </p>
+                      <?php endif; ?>
                       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <input type="search" class="form-control form-control-sm w-auto" data-km-filter="#schedule-table" placeholder="催し・番号・場所で絞る" aria-label="催し・番号・場所で絞る" data-i18n-attr="placeholder:page.schedule.filter;aria-label:page.schedule.filter">
                       </div>

@@ -1,7 +1,7 @@
 /*
  * VS Code 型のエディタのファイルの口の、純粋な部分(段 11。2026-11-08)。node で試す(src/scripts/js/editor.test.js)。
  */
-import { cleanPath, fileType, PROJECT_MAX_BYTES, PROJECT_MAX_FILES } from '../../editor-src/src/project/model.js';
+import { cleanPath, FILE_MAX_BYTES, fileType, PROJECT_MAX_BYTES, PROJECT_MAX_FILES } from '../../editor-src/src/project/model.js';
 
 /**
  * この名前で書いてよいか(/editor/ とサーバーの同期と同じ決まり。model.js の cleanPath と型の表)。
@@ -17,8 +17,11 @@ export function writeProblem(path, { folder = false } = {}) {
   }
 }
 
-/** 書いたあとの大きさと数が上限(20MB・500)に収まるか。sizes は いまのパス → 大きさ */
+/** 書いたあとの大きさと数が上限(100MB・1 ファイル 35MB・500)に収まるか。sizes は いまのパス → 大きさ */
 export function limitProblem(sizes, path, newSize) {
+  if (newSize > FILE_MAX_BYTES) {
+    return 'file';
+  }
   let total = newSize;
   for (const [p, s] of sizes) {
     if (p !== path) {

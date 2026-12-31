@@ -254,7 +254,7 @@ const load = (rel) => import(pathToFileURL(path.join(SRC, rel)).href);
     check('フォルダの名前を変える', 'img2/a/b.png', model.movePrefix('img/a/b.png', 'img', 'img2'));
     check('似た名前は動かさない', 'image/a.png', model.movePrefix('image/a.png', 'img', 'img2'));
     check('上限: ファイルの数', 'files', model.overLimit(501, 0));
-    check('上限: 大きさ', 'bytes', model.overLimit(1, 21 * 1024 * 1024));
+    check('上限: 大きさ', 'bytes', model.overLimit(1, 101 * 1024 * 1024));
     check('UTF-8 の長さ', 3, model.byteLength('あ'));
     {
         const r = model.newProjectRecord('  ', { 'index.html': '<p>', 'style.css': '' }, { id: 'abc', now: 5, fallbackName: 'X' });
@@ -611,8 +611,10 @@ const load = (rel) => import(pathToFileURL(path.join(SRC, rel)).href);
         check('フォルダ: ファイルの親と空のフォルダ', ['', 'a', 'a/b', 'e', 'e/f'], [...cp.allDirs(['a/b/c.html', 'x.css'], ['e/f'])].sort());
         check('フォルダの直下(名前の順・フォルダとファイル)', [['a', 'dir'], ['e', 'dir'], ['x.css', 'file']], cp.listDir('', ['a/b/c.html', 'x.css'], cp.allDirs(['a/b/c.html', 'x.css'], ['e'])));
         check('書ける名前: よい・型が無い・.vscode の設定(置ける)・.. ・フォルダは型を見ない', [null, 'type', null, 'parent', null], [cp.writeProblem('src/main.py'), cp.writeProblem('a.exe'), cp.writeProblem('.vscode/settings.json'), cp.writeProblem('a/../b.html'), cp.writeProblem('lib', { folder: true })].map((v) => (v === 'changed' ? 'parent' : v)));
-        check('上限: 20MB を超える・500 個を超える・上書きは数を増やさない', ['bytes', 'files', null], [
-            cp.limitProblem(new Map([['a', 20 * 1024 * 1024]]), 'b', 1),
+        check('上限: 100MB を超える・1 ファイル 35MB を超える・35MB ちょうどは置ける・500 個を超える・上書きは数を増やさない', ['bytes', 'file', null, 'files', null], [
+            cp.limitProblem(new Map([['a', 100 * 1024 * 1024]]), 'b', 1),
+            cp.limitProblem(new Map(), 'b', 35 * 1024 * 1024 + 1),
+            cp.limitProblem(new Map(), 'b', 35 * 1024 * 1024),
             cp.limitProblem(new Map(Array.from({ length: 500 }, (_, i) => [`f${i}`, 0])), 'new', 0),
             cp.limitProblem(new Map(Array.from({ length: 500 }, (_, i) => [`f${i}`, 0])), 'f1', 10),
         ]);

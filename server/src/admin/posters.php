@@ -298,7 +298,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <ul class="mb-2">
                       <li data-i18n-html="page.posters.publicDetail"><strong>地図の地点の詳細</strong>に、その地点のポスター(画像・見出し・説明・URL)が出ます。ポスターのある地点の名前には 🖼 が付きます。</li>
                       <li data-i18n-html="page.posters.publicList">地図の右上の <strong>🖼️</strong>(出しているポスターがあるときだけ出ます)から、ポスターを並べた<strong>一覧のページ</strong>を開けます。画像を押すと、地図のその地点へ移って詳細を開きます。</li>
-                      <li><span data-i18n-html="page.posters.publicAd"><strong>地点に置かないポスターは「広告」</strong>です。チュートリアル(操作の案内)が終わったときに<strong>必ず 1 件</strong>を出します。どれを出すかは<strong>同じ重み(<?= (int) KM_POSTER_AD_WEIGHT ?>%)</strong>で選ぶので、広告が 1 件なら 100%、2 件なら 50% です(利用規約の第 7 条)。</span><?php if ($adCount > 0): ?><span data-i18n="page.posters.adNowCount">いまは出している広告の数:</span> <?= (int) $adCount ?> <span data-i18n="page.posters.adNowShare">件・それぞれ</span> <?= (int) $adShare ?>%。<?php else: ?><span data-i18n="page.posters.adNone">いま出している広告はありません。</span><?php endif; ?><span data-i18n="page.posters.adAlsoList">一覧のページにも出ます。</span></li>
+                      <li><span data-i18n-html="page.posters.publicAd"><strong>地点に置かないポスターは「広告」</strong>です。チュートリアル(操作の案内)が終わったときに<strong>必ず 1 件</strong>を出します。どれを出すかは<strong>同じ重み(<?= (int) KM_POSTER_AD_WEIGHT ?>%)</strong>で選ぶので、広告が 1 件なら 100%、2 件なら 50% です(利用規約の第 7 条)。</span><?php if ($adCount > 0): ?><span data-i18n="page.posters.adNowCount">いまは出している広告の数:</span> <?= (int) $adCount ?> <span data-i18n="page.posters.adNowShare">件・それぞれ</span> <?= (int) $adShare ?>%。<?php else: ?><span data-i18n="page.posters.adNone">いま出している広告はありません。</span><?php endif; ?><span data-i18n="page.posters.adAlsoList">広告は一覧のページにも出ます。</span></li>
                       <li data-i18n="page.posters.publicCount">広告を出した回数と、リンクを押した人数(同じ端末は 1 人)を数えます(下の一覧の「数」。数だけで、誰のものかは残しません)。</li>
                       <li data-i18n-html="page.posters.publicEnd">広告を閉じたら(広告が無いときはすぐ)、「チュートリアルの終わりの知らせ」を出します(中身は<a href="./notices.php#tutorial-end">お知らせとチュートリアル</a>で決めます)。</li>
                     </ul>
@@ -322,8 +322,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <?php if ($posters === []): ?>
                       <p class="text-body-secondary fs-7 p-3 mb-0" data-i18n="page.posters.empty">まだありません。右(または下)のフォームから足してください。</p>
                     <?php else: ?>
+                      <?php // スマホでは表がカードになり、見出しの「全部に✓」が隠れるので、ここにも置く(poster-bulk.js はいくつでも受ける) ?>
+                      <div class="form-check d-md-none mx-3 my-2"><input class="form-check-input" type="checkbox" id="km-bulk-all-narrow" data-km-bulk-all><label class="form-check-label" for="km-bulk-all-narrow" data-i18n="page.posters.checkAll">全部に✓を付ける</label></div>
                       <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
+                        <table class="table table-sm align-middle mb-0 km-table-cards">
                           <thead>
                             <tr><th scope="col" class="km-poster-bulk-check"><input class="form-check-input" type="checkbox" data-km-bulk-all aria-label="全部に✓を付ける" data-i18n-attr="aria-label:page.posters.checkAll"></th><th scope="col" data-i18n="page.posters.colImage">画像</th><th scope="col" data-i18n="page.posters.colTitle">見出し・地点・URL</th><th scope="col"><span data-i18n="page.posters.colCount">数</span><span class="fw-normal fs-7" data-i18n="page.posters.colCountHint">(合計 / 7 日)</span></th><th scope="col" data-i18n="page.posters.colSort">並び</th><th scope="col" data-i18n="page.posters.colState">状態</th><th scope="col"></th></tr>
                           </thead>
@@ -336,7 +338,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                 <td class="km-poster-thumb-cell">
                                   <img class="km-poster-thumb" src="./api/poster-image.php?id=<?= (int) $poster['id'] ?>&amp;v=<?= (int) $poster['updatedEpoch'] ?>" alt="" loading="lazy" width="<?= (int) $poster['width'] ?>" height="<?= (int) $poster['height'] ?>">
                                 </td>
-                                <td>
+                                <td class="km-card-wide">
                                   <div class="fw-bold"><?= km_e($poster['title']) ?></div>
                                   <?php if ($poster['projectNo'] !== ''): ?>
                                     <div class="fs-7"><span class="badge text-bg-info"><span data-i18n="page.posters.projectBadge">企画</span> <?= km_e($poster['projectNo']) ?></span> <?= km_e(implode('、', array_merge(array_map($nodeLabel, $projectNodes[$poster['projectNo']] ?? []), array_map(static fn (array $poi): string => '一時地点(' . $poi['event'] . ')', $projectPois[$poster['projectNo']] ?? [])))) ?: '<span class="text-danger" data-i18n="page.posters.projectMissing">この番号の地点が地図にありません(管理アプリで番号を振るか、一時地点の名前を番号にして取り込んでください)</span>' ?></div>
@@ -377,15 +379,15 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                     <input type="hidden" name="id" value="<?= (int) $poster['id'] ?>">
                                     <input type="hidden" name="enabled" value="<?= $poster['isEnabled'] ? '0' : '1' ?>">
                                     <?php if ($poster['isEnabled']): ?>
-                                      <span class="badge text-bg-success d-block mb-1" data-i18n="page.posters.stateOn">出す</span>
+                                      <div class="mb-1"><span class="badge text-bg-success" data-i18n="page.posters.stateOn">出す設定</span></div>
                                       <button type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="page.posters.stop">止める</button>
                                     <?php else: ?>
-                                      <span class="badge text-bg-secondary d-block mb-1" data-i18n="page.posters.stateOff">止めている</span>
+                                      <div class="mb-1"><span class="badge text-bg-secondary" data-i18n="page.posters.stateOff">止めている</span></div>
                                       <button type="submit" class="btn btn-sm btn-outline-success" data-i18n="page.posters.show">出す</button>
                                     <?php endif; ?>
                                   </form>
                                 </td>
-                                <td class="text-nowrap">
+                                <td class="text-nowrap km-card-wide">
                                   <a class="btn btn-sm btn-outline-primary" href="./posters.php?edit=<?= (int) $poster['id'] ?>#poster-form" data-i18n="page.posters.edit">編集</a>
                                   <form method="post" class="d-inline" data-km-confirm="「<?= km_e($poster['title']) ?>」を消します。画像も消え、戻せません。よろしいですか?" data-km-confirm-i18n="page.posters.confirmDelete" data-km-confirm-name="<?= km_e($poster['title']) ?>">
                                     <?= km_csrf_field() ?>

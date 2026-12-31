@@ -40,6 +40,7 @@ try {
  * プロジェクト状況・かんばんと同じものだったので外し、会期の前に見落とすと困る「配信の期限」を出す。
  * 期限が切れると来場者アプリは地図を消す(lib/app-map.php の km_app_map_release_status の注記)。
  */
+require_once __DIR__ . '/_inc/release-line.php';
 $mapReleases = null;
 $mapConfig = null;
 try {
@@ -53,7 +54,7 @@ try {
         $mapReleases[$i]['paused'] = $paused;
         $mapReleases[$i]['publishedAt'] = $publishedAt;
         $mapReleases[$i]['elapsed'] = km_app_map_release_elapsed_percent($publishedAt, $row['expiresAt']);
-        $mapReleases[$i]['tone'] = $paused ? 'off' : ($row['unknown'] || $row['expired'] ? 'danger' : ($row['warn'] ? 'warn' : 'ok'));
+        $mapReleases[$i]['tone'] = km_admin_release_tone($paused, $row);
     }
 } catch (Throwable $exception) {
     $mapReleases = null;
@@ -327,18 +328,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <?php endif; ?>
                           </div>
                           <?php if ($row['elapsed'] !== null): ?>
-                          <svg class="km-map-line km-map-line-<?= km_e($row['tone']) ?>" height="36" aria-hidden="true" focusable="false">
-                            <line class="km-map-line-track" x1="0" x2="100%" y1="26" y2="26" />
-                            <circle class="km-map-line-start" cx="0" cy="26" r="4" />
-                            <?php if (!$row['expired']): ?>
-                            <line class="km-map-line-rest" x1="<?= $row['elapsed'] ?>%" x2="100%" y1="26" y2="26" />
-                            <?php endif; ?>
-                            <circle class="km-map-line-end" cx="100%" cy="26" r="6" />
-                            <?php if (!$row['expired']): ?>
-                            <circle class="km-map-line-now" cx="<?= $row['elapsed'] ?>%" cy="26" r="8" />
-                            <text class="km-map-line-text" x="<?= $row['elapsed'] ?>%" y="12" text-anchor="<?= $row['elapsed'] < 8 ? 'start' : ($row['elapsed'] > 92 ? 'end' : 'middle') ?>" data-i18n="page.index.mapToday">今日</text>
-                            <?php endif; ?>
-                          </svg>
+                          <?= km_admin_release_line($row['elapsed'], $row['tone'], $row['expired']) ?>
                           <?php endif; ?>
                           <div class="d-flex justify-content-between gap-3 flex-wrap text-body-secondary fs-7">
                             <?php if ($row['publishedAt'] !== null): ?>

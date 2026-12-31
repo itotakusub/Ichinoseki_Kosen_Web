@@ -1236,6 +1236,7 @@ async function runImport(read, name) {
     record.active = first;
     await store.writeFiles(record.id, stored, [], record);
     await openProject(record.id);
+    sync.schedule(); // 取り込んだだけでも送る(前は、次に編集するか画面を離れるまで送らなかった)
   } else {
     await mergeIntoCurrent(prep.files);
   }

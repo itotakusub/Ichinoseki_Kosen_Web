@@ -860,7 +860,7 @@ function km_logto_user_display_name(string $userId): ?string
  * 人数が増えて重くなったらここを見直す。
  *
  * @return array<int, array{id:string, name:string, email:string, avatar:?string,
- *                          isSuspended:bool, lastSignInAtEpoch:?int, roles:array<int,string>}>
+ *                          isSuspended:bool, lastSignInAtEpoch:?int, roles:array<int,string>, rolesOk:bool}>(rolesOk = ロールを取れたか)
  */
 function km_logto_users(int $limit = 50, string $search = ''): array
 {
@@ -879,6 +879,7 @@ function km_logto_users(int $limit = 50, string $search = ''): array
         $id = (string) $row['id'];
 
         $roles = [];
+        $rolesOk = true;
         try {
             foreach (km_logto_management_get("users/{$id}/roles") as $role) {
                 if (is_array($role) && isset($role['name'])) {
@@ -886,7 +887,8 @@ function km_logto_users(int $limit = 50, string $search = ''): array
                 }
             }
         } catch (Throwable $exception) {
-            // ロールが取れなくても一覧は出す
+            // ロールが取れなくても一覧は出す(画面では「取得できません」。ロールなしとは分ける)
+            $rolesOk = false;
             error_log("km_logto_users: roles for {$id} failed: " . $exception->getMessage());
         }
 
@@ -901,6 +903,7 @@ function km_logto_users(int $limit = 50, string $search = ''): array
             'isSuspended' => (bool) ($row['isSuspended'] ?? false),
             'lastSignInAtEpoch' => is_numeric($lastSignIn) ? (int) ((int) $lastSignIn / 1000) : null,
             'roles' => $roles,
+            'rolesOk' => $rolesOk,
         ];
     }
 

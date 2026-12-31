@@ -75,13 +75,11 @@ if (!defined('KM_ADMIN')) {
                           </span>
                         <?php elseif ($status['warn']): ?>
                           <span class="badge text-bg-warning">
-                            <span data-i18n="page.downloads.mapReleaseSoon">まもなく期限</span>
-                            (<?= (int) $status['daysLeft'] ?>)
+                            <span data-i18n="page.downloads.mapReleaseSoon">まもなく期限</span>・<span data-i18n="page.appFlow.daysLeft">残り</span> <?= (int) $status['daysLeft'] ?> <span data-i18n="page.appFlow.daysUnit">日</span>
                           </span>
                         <?php else: ?>
                           <span class="badge text-bg-success">
-                            <span data-i18n="page.downloads.mapReleaseOk">配信中</span>
-                            (<?= (int) $status['daysLeft'] ?>)
+                            <span data-i18n="page.downloads.mapReleaseOk">配信中</span>・<span data-i18n="page.appFlow.daysLeft">残り</span> <?= (int) $status['daysLeft'] ?> <span data-i18n="page.appFlow.daysUnit">日</span>
                           </span>
                         <?php endif; ?>
                       </div>
@@ -206,13 +204,11 @@ if (!defined('KM_ADMIN')) {
                               <dd class="col-5 mb-1"><?= (int) $summary['nodeCount'] ?></dd>
                               <dt class="col-7 fw-normal text-body-secondary" data-i18n="page.downloads.mapReleaseLines">経路</dt>
                               <dd class="col-5 mb-1"><?= (int) $summary['lineCount'] ?></dd>
-                              <dt class="col-7 fw-normal text-body-secondary" data-i18n="page.downloads.mapReleaseOccupants">教職員氏名</dt>
-                              <dd class="col-5 mb-1">
-                                <?php // 0 は「氏名が失われた」合図。配信では取り除かれるが、原本には入っている ?>
-                                <span class="<?= $summary['occupantCount'] === 0 ? 'text-warning-emphasis' : '' ?>">
-                                  <?= (int) $summary['occupantCount'] ?>
-                                </span>
-                              </dd>
+                              <?php // 氏名はサーバーに置かない(lib/occupant-policy.php)。0 件がふつうなので行を出さず、入っていたら赤で知らせる(段 77-3) ?>
+                              <?php if ((int) $summary['occupantCount'] > 0): ?>
+                                <dt class="col-7 fw-normal text-body-secondary" data-i18n="page.downloads.mapReleaseOccupants">教職員氏名</dt>
+                                <dd class="col-5 mb-1"><span class="badge text-bg-danger"><?= (int) $summary['occupantCount'] ?></span></dd>
+                              <?php endif; ?>
                               <dt class="col-7 fw-normal text-body-secondary" data-i18n="page.downloads.mapReleaseFingerprints">Wi-Fi 指紋</dt>
                               <dd class="col-5 mb-1"><?= (int) $summary['fingerprintCount'] ?></dd>
                               <dt class="col-7 fw-normal text-body-secondary" data-i18n="page.downloads.mapReleaseMapVersion">地図の版</dt>
@@ -408,7 +404,7 @@ if (!defined('KM_ADMIN')) {
                       <p class="mb-1 mt-2" data-i18n="page.downloads.mapReleaseRenewHint">
                         「地図の配信」の画面で、期限を選び直して配信し直してください(アクセスコードは据え置き)。
                       </p>
-                      <a class="btn btn-sm btn-outline-dark" href="#republish-top" data-i18n="page.downloads.mapReleaseRenewLink">
+                      <a class="btn btn-sm btn-outline-secondary" href="#republish-top" data-i18n="page.downloads.mapReleaseRenewLink">
                         地図の配信
                       </a>
                     </div>

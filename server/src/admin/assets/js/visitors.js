@@ -80,6 +80,20 @@
       el.textContent = text;
     }
   };
+  /** 様子の知らせ。色も毎回決める(前の失敗の赤や、ふだんの灰が残らないように。段 77-5) */
+  const setStatus = (key, text, bad = false) => {
+    setText(key, text);
+    const el = $(key);
+    el?.classList.toggle('text-danger-emphasis', bad);
+    el?.classList.toggle('fw-bold', bad);
+    el?.classList.toggle('text-body-secondary', !bad);
+  };
+  /** 数の箱の色。0 件なら灰のまま */
+  const tone = (key, count, className) => {
+    const icon = $(key)?.closest('.info-box')?.querySelector('.info-box-icon');
+    icon?.classList.toggle(className, count > 0);
+    icon?.classList.toggle('text-bg-secondary', count === 0);
+  };
   const row = (cells, numericFrom = 1) => {
     const tr = document.createElement('tr');
     cells.forEach((text, i) => tr.appendChild(cell(text, [], numericFrom !== null && i >= numericFrom ? 'text-end' : '')));
@@ -489,9 +503,13 @@
     setText('foreign', String(foreignVisits.length));
     setText('foreignSub', `位置が分かった ${known} / ${visits.length} 件のうち`);
     setText('signed', String(signed));
-    setText('danger', String([...ips].filter((ip) => ipLevel(ip) === 'danger').length));
+    const dangerIps = [...ips].filter((ip) => ipLevel(ip) === 'danger').length;
+    setText('danger', String(dangerIps));
+    tone('danger', dangerIps, 'text-bg-danger');
     setText('dangerSub', `訪問 ${list.filter((v) => judgeOf(v).level === 'danger').length} 件`);
-    setText('suspect', String([...ips].filter((ip) => ipLevel(ip) === 'suspect').length));
+    const suspectIps = [...ips].filter((ip) => ipLevel(ip) === 'suspect').length;
+    setText('suspect', String(suspectIps));
+    tone('suspect', suspectIps, 'text-bg-warning');
     setText('suspectSub', `訪問 ${list.filter((v) => judgeOf(v).level === 'suspect').length} 件`);
 
     // 日別
@@ -658,7 +676,7 @@
       const action = document.createElement('td');
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `btn btn-sm ${d.trusted ? 'btn-outline-secondary' : 'btn-outline-info'} text-nowrap`;
+      button.className = `btn btn-sm ${d.trusted ? 'btn-outline-secondary' : 'btn-light border'} text-nowrap`;
       button.textContent = d.trusted ? '信頼を外す' : '信頼する';
       button.title = d.trusted ? 'このブラウザでの信頼を外す' : '自分の回線など。このブラウザでだけ、色を付けなくする';
       button.addEventListener('click', () => {
@@ -713,13 +731,13 @@
 
     // Cloudflare(2026-11-08。assets/js/visitors-cloudflare.js)。同じ IP の訪問と判定を並べる
     window.KmVisitorCloudflare?.render({
-      visits, list, judged, geo, place, ispLabel, countryName, isPrivate, cell, badge, row, fill, setText, csvDownload: download, stamp,
+      visits, list, judged, geo, place, ispLabel, countryName, isPrivate, cell, badge, row, fill, setText, setStatus, csvDownload: download, stamp,
       days: Number(daysSelect?.value || 7), LEVEL_LABEL, LEVEL_BADGE, LEVEL_CLASS,
     });
 
     // 攻撃文の入った要求(2026-12-05。assets/js/visitors-attacks.js)。読み込みのたびに 1 度だけ拾い直す
     window.KmVisitorAttacks?.render({
-      root, visits, place, ispLabel, countryName, cell, badge, fill, setText, csvDownload: download, stamp,
+      root, visits, place, ispLabel, countryName, cell, badge, fill, setText, setStatus, csvDownload: download, stamp,
       days: Number(daysSelect?.value || 7), loadSeq,
     });
   };
@@ -839,12 +857,12 @@
         scheduleRender();
       }
       done += 1;
-      setText('status', `位置を調べています… ${done} / ${Math.min(queue.length, GEO_MAX_PER_LOAD)}`);
+      setStatus('status', `位置を調べています… ${done} / ${Math.min(queue.length, GEO_MAX_PER_LOAD)}`);
       await new Promise((resolve) => setTimeout(resolve, GEO_GAP_MS));
     }
     if (token === geoQueueToken) {
       const rest = queue.length - Math.min(queue.length, GEO_MAX_PER_LOAD);
-      setText('status', rest > 0 ? `位置を ${GEO_MAX_PER_LOAD} 件調べました(残り ${rest} 件は「読み直す」で続き)` : '位置を調べ終えました');
+      setStatus('status', rest > 0 ? `位置を ${GEO_MAX_PER_LOAD} 件調べました(残り ${rest} 件は「読み直す」で続き)` : '位置を調べ終えました');
     }
   };
 
@@ -870,7 +888,7 @@
   const load = async () => {
     geoQueueToken += 1;
     const days = Number(daysSelect?.value || 7);
-    setText('status', '読み込み中…');
+    setStatus('status', '読み込み中…');
     const bansDone = loadBans();
     const geoDone = loadServerGeo();
     const cloudflareDone = window.KmVisitorCloudflare ? window.KmVisitorCloudflare.load(root, days) : Promise.resolve();
@@ -903,7 +921,8 @@
       await geoDone;
       await cloudflareDone;
       const notes = [];
-      if (res.headers.get('X-KM-Visit-Log') === 'missing') {
+      const missing = res.headers.get('X-KM-Visit-Log') === 'missing';
+      if (missing) {
         notes.push('記録の置き場がありません(reverse-proxy と web の作り直しが要ります)');
       }
       if (res.headers.get('X-KM-Truncated') === '1') {
@@ -912,11 +931,14 @@
       if (broken > 0) {
         notes.push(`読めない行 ${broken}`);
       }
-      setText('status', `${new Date().toLocaleTimeString()} に読み込み(${visits.length} 件)${notes.length ? ` —— ${notes.join('・')}` : ''}`);
+      setStatus('status', `${new Date().toLocaleTimeString()} に読み込み(${visits.length} 件)${notes.length ? ` —— ${notes.join('・')}` : ''}`, missing);
       render();
-      runGeoQueue();
+      // 置き場が無いときは、位置の知らせで上書きしない
+      if (!missing) {
+        runGeoQueue();
+      }
     } catch (error) {
-      setText('status', `読み込めませんでした(${error.message})。ログインが切れた可能性があります。`);
+      setStatus('status', `読み込めませんでした(${error.message})。ログインが切れた可能性があります。`, true);
     }
   };
 

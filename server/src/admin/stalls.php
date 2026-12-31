@@ -210,12 +210,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <p class="mb-0" data-i18n="page.stalls.empty">まだありません。右の欄から足してください。</p>
                     <?php else: ?>
                       <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
+                        <table class="table table-sm align-middle mb-0 km-table-cards">
                           <thead><tr><th data-i18n="page.stalls.colStall">屋台</th><th data-i18n="page.stalls.colPlace">場所</th><th data-i18n="page.stalls.colNow">今の値</th><th data-i18n="page.stalls.colKey">鍵</th><th></th></tr></thead>
                           <tbody>
                             <?php foreach ($rows as $row): ?>
                               <tr id="stall-<?= (int) $row['id'] ?>" class="<?= $row['revoked'] ? 'text-body-secondary' : '' ?><?= $editing !== null && $editing['id'] === $row['id'] ? ' table-active' : '' ?>">
-                                <td><strong><?= km_e($row['name']) ?></strong><?= $row['revoked'] ? ' <span class="badge text-bg-secondary" data-i18n="page.stalls.revokedBadge">止めた</span>' : '' ?></td>
+                                <td class="km-card-wide"><strong><?= km_e($row['name']) ?></strong><?= $row['revoked'] ? ' <span class="badge text-bg-secondary" data-i18n="page.stalls.revokedBadge">止めた</span>' : '' ?></td>
                                 <td class="fs-7">
                                   <?php if ($row['projectNo'] !== null): ?><span class="badge text-bg-info"><span data-i18n="page.stalls.projectBadge">企画</span> <?= km_e($row['projectNo']) ?></span><?php endif; ?>
                                   <?php if ($row['nodeId'] !== null): ?><div><?= km_e($nodeNames[$row['nodeId']] ?? 'この地点は地図にありません') ?></div><?php endif; ?>
@@ -225,8 +225,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                                   <?= $summary !== '' ? km_e($summary) : '<span class="text-body-secondary" data-i18n="page.stalls.noValue">まだ無い(古い値は出しません)</span>' ?>
                                   <?php if ($row['postedAt'] !== null): ?><div class="text-body-secondary"><span data-i18n="page.stalls.lastPosted">最後に受けたのは</span> <?= km_e(substr((string) $row['postedAt'], 5, 11)) ?></div><?php endif; ?>
                                 </td>
-                                <td class="fs-7 font-monospace">…<?= km_e($row['keyHint']) ?></td>
-                                <td class="text-nowrap">
+                                <td class="fs-7 font-monospace text-nowrap">…<?= km_e($row['keyHint']) ?></td>
+                                <td class="text-nowrap km-card-wide">
                                   <a class="btn btn-sm btn-outline-secondary" href="./stalls.php?edit=<?= (int) $row['id'] ?>#stall-form" data-i18n="page.stalls.edit">直す・値を入れる</a>
                                   <?php if ($KM_ADMIN_CAN_WRITE): ?>
                                     <form method="post" class="d-inline" data-km-confirm="<?= km_e($row['name']) ?> の鍵を出し直します。前の鍵は使えなくなります。" data-km-confirm-i18n="page.stalls.confirmRekey" data-km-confirm-name="<?= km_e($row['name']) ?>">

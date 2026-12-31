@@ -38,6 +38,7 @@ $months = [];
 $values = [];
 $dbError = null;
 $rankingPlaces = [];
+$rankingPlans = [];
 $likeTotals = [];
 $errors = [];
 
@@ -62,8 +63,10 @@ try {
 
     // 直近6か月ぶんの枠を先に作る(データが無い月も 0 として並べたいので)
     for ($i = 5; $i >= 0; $i--) {
-        $key = date('Y-m', strtotime("-{$i} month"));
-        $months[$key] = (int) date('n', strtotime("-{$i} month")) . '月';
+        // 月の初めから数える。今日から数えると、31 日には「11/31 → 12/1」となって 30 日までの月が抜ける(2026-12-31 に見つけた)
+        $month = strtotime("first day of -{$i} month");
+        $key = date('Y-m', $month);
+        $months[$key] = (int) date('n', $month) . '月';
         $values[$key] = 0;
     }
 
@@ -87,18 +90,61 @@ try {
     $year = (int) date('Y');
     try {
         $stmt = $pdo->prepare(
-            'SELECT COALESCE(NULLIF(n.title, \'\'), NULLIF(n.name, \'\'), p.node_uuid) AS label, SUM(p.visits) AS c
+            'SELECT p.node_uuid AS uuid, p.visits AS c, COALESCE(NULLIF(n.title, \'\'), NULLIF(n.name, \'\'), \'\') AS label,
+                    n.floor_id AS floor, n.x AS x, n.y AS y, f.label AS floor_label
                FROM km_map_ranking_places p
                LEFT JOIN km_map_nodes n ON n.uuid = p.node_uuid
+               LEFT JOIN km_map_floors f ON f.id = n.floor_id
               WHERE p.year = ?
-              GROUP BY p.node_uuid, label
-              ORDER BY c DESC, label
-              LIMIT 10'
+              ORDER BY p.visits DESC, label, p.node_uuid
+              LIMIT 30'
         );
         $stmt->execute([$year]);
-        $rankingPlaces = $stmt->fetchAll();
+        // 同じ uuid の地点が 2 つあっても、順位が重ならないように 1 つにする
+        foreach ($stmt->fetchAll() as $row) {
+            $rankingPlaces[(string) $row['uuid']] ??= $row;
+        }
+        $rankingPlaces = array_slice(array_values($rankingPlaces), 0, 10);
     } catch (PDOException $exception) {
         error_log('charts.php ranking skipped: ' . $exception->getMessage());
+    }
+
+    /*
+     * 見取り図の上に順位の丸で出す(段 77-5)。訪問の多い階から、図の作れた 3 つまで。
+     * 図が作れなくても、下の一覧と月別の棒は今までどおり出す(ここで止めない)
+     */
+    try {
+        require_once __DIR__ . '/_inc/floor-plan.php';
+        $placesByFloor = [];
+        foreach ($rankingPlaces as $i => $row) {
+            if ($row['floor'] !== null) {
+                $placesByFloor[(string) $row['floor']][$i + 1] = $row;
+            }
+        }
+        uasort($placesByFloor, static fn (array $a, array $b): int => array_sum(array_column($b, 'c')) <=> array_sum(array_column($a, 'c')));
+        foreach ($placesByFloor as $floor => $ranked) {
+            if (count($rankingPlans) >= 3) {
+                break;
+            }
+            $plan = km_admin_floor_plan($pdo, (string) $floor);
+            if ($plan === null || $plan['width'] <= 0 || $plan['height'] <= 0) {
+                continue;
+            }
+            // 図の外の地点は丸を出さないので、図の下の順位にも入れない
+            $ranked = array_filter($ranked, static fn (array $r): bool => (float) $r['x'] >= 0 && (float) $r['x'] <= $plan['width'] && (float) $r['y'] >= 0 && (float) $r['y'] <= $plan['height']);
+            if ($ranked === []) {
+                continue;
+            }
+            $dots = [];
+            foreach ($ranked as $rank => $row) {
+                $dots[] = ['x' => (float) $row['x'], 'y' => (float) $row['y'], 'title' => $rank . ' 位 ' . ((string) $row['label'] !== '' ? $row['label'] : $row['uuid']) . ' ' . (int) $row['c'] . ' 回',
+                    'rank' => $rank, 'weight' => (int) $row['c'] / max(1, (int) $rankingPlaces[0]['c'])];
+            }
+            $rankingPlans[] = $plan + ['ranks' => array_keys($ranked), 'svg' => km_admin_floor_plan_svg($plan['width'], $plan['height'], [], $dots, $plan['label'] . ' の見取り図。よく行かれた場所の順位')];
+        }
+    } catch (Throwable $exception) {
+        error_log('charts.php floor plan: ' . $exception->getMessage());
+        $rankingPlans = [];
     }
 
     km_node_likes_ensure_table($pdo);
@@ -161,14 +207,14 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <!--begin::Card-->
                 <div class="card mb-4">
                   <div class="card-header">
-                    <h3 class="card-title" data-i18n="page.charts.barTitle">月別の操作件数</h3>
+                    <h3 class="card-title" data-i18n="page.charts.barTitle">管理の記録の件数(月ごと)</h3>
                   </div>
                   <!-- /.card-header -->
                   <div class="card-body">
                     <svg
                       viewBox="0 0 <?= $chartWidth ?> <?= $chartTop + $chartHeight + 30 ?>"
                       role="img"
-                      aria-label="月別の操作件数の棒グラフ"
+                      aria-label="管理の記録の件数(月ごと)の棒グラフ"
                       data-i18n-attr="aria-label:page.charts.barTitle"
                       class="w-100 km-chart-bar"
                     >
@@ -256,46 +302,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
             </div>
             <!--end::Row-->
 
-            <?php
-            /*
-             * ランキングの語・よく行く場所(今年の上位 10 件)。横棒は割合を data 属性で渡し、下のスクリプトが幅に入れる。
-             * 語は利用者が打った文字列なので、必ず km_e で出す。
-             */
-            $rankingCard = static function (string $titleKey, string $title, string $emptyKey, array $rows): void {
-                $top = 0;
-                foreach ($rows as $row) {
-                    $top = max($top, (int) $row['c']);
-                }
-                ?>
-                <div class="col-12 col-xl-6">
-                  <div class="card mb-4">
-                    <div class="card-header">
-                      <h3 class="card-title" data-i18n="<?= km_e($titleKey) ?>"><?= km_e($title) ?></h3>
-                    </div>
-                    <div class="card-body">
-                      <?php if ($rows === []): ?>
-                        <p class="text-body-secondary fs-7 mb-0" data-i18n="<?= km_e($emptyKey) ?>">まだありません。</p>
-                      <?php else: ?>
-                        <ol class="list-unstyled mb-0">
-                          <?php foreach ($rows as $i => $row): ?>
-                            <li class="mb-2">
-                              <div class="d-flex justify-content-between fs-7">
-                                <span class="text-truncate me-2"><?= (int) $i + 1 ?>. <?= km_e((string) $row['label']) ?></span>
-                                <strong><?= (int) $row['c'] ?></strong>
-                              </div>
-                              <div class="progress km-progress-sm" role="progressbar" aria-valuenow="<?= (int) $row['c'] ?>" aria-valuemin="0" aria-valuemax="<?= $top ?>">
-                                <div class="progress-bar" data-km-progress="<?= $top > 0 ? (int) round((int) $row['c'] / $top * 100) : 0 ?>"></div>
-                              </div>
-                            </li>
-                          <?php endforeach; ?>
-                        </ol>
-                      <?php endif; ?>
-                    </div>
-                  </div>
-                </div>
-                <?php
-            };
-            ?>
             <!--begin::Row(ランキング)-->
             <div class="row">
               <div class="col-12 col-xl-6">
@@ -307,7 +313,47 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   </div>
                 </div>
               </div>
-              <?php $rankingCard('page.charts.rankingPlacesTitle', '今年よく行かれた場所', 'page.charts.rankingEmpty', $rankingPlaces); ?>
+              <div class="col-12">
+                <div class="card mb-4">
+                  <div class="card-header"><h3 class="card-title" data-i18n="page.charts.rankingPlacesTitle">今年よく行かれた場所</h3></div>
+                  <div class="card-body">
+                    <?php if ($rankingPlaces === []): ?>
+                      <p class="text-body-secondary fs-7 mb-0" data-i18n="page.charts.rankingEmpty">今年はまだありません。</p>
+                    <?php else: ?>
+                      <?php $onPlan = array_merge([], ...array_column($rankingPlans, 'ranks')); ?>
+                      <?php if ($rankingPlans !== []): ?>
+                        <div class="km-plan-list mb-3">
+                          <?php foreach ($rankingPlans as $plan): ?>
+                            <figure class="km-plan km-plan-ranks">
+                              <div class="km-plan-box">
+                                <img class="km-plan-img" src="<?= km_e($plan['url']) ?>" width="<?= (int) $plan['width'] ?>" height="<?= (int) $plan['height'] ?>" loading="lazy" alt="">
+                                <?= $plan['svg'] ?>
+                              </div>
+                              <figcaption class="fs-7 text-body-secondary mt-1"><strong><?= km_e($plan['label']) ?></strong> <span data-i18n="page.charts.rankHead">順位</span> <?= km_e(implode('・', $plan['ranks'])) ?></figcaption>
+                            </figure>
+                          <?php endforeach; ?>
+                        </div>
+                      <?php endif; ?>
+                      <ol class="km-rank-list mb-0">
+                        <?php foreach ($rankingPlaces as $i => $row): // 名前は地図の地点の自由文なので、必ず km_e で出す ?>
+                          <li>
+                            <span class="km-rank-no"><?= $i + 1 ?></span>
+                            <span class="km-rank-name">
+                              <?php if ($row['floor'] === null): ?>
+                                <span class="text-body-secondary" data-i18n="page.charts.unknownPlace">地図に無い地点</span>
+                              <?php else: ?>
+                                <?= km_e((string) $row['label'] !== '' ? (string) $row['label'] : (string) $row['uuid']) ?>
+                                <span class="text-body-secondary fs-7"><?= km_e((string) ($row['floor_label'] ?? $row['floor'])) ?><?php if ($rankingPlans !== [] && !in_array($i + 1, $onPlan, true)): ?>・<span data-i18n="page.charts.notOnPlan">上の図には無い</span><?php endif; ?></span>
+                              <?php endif; ?>
+                            </span>
+                            <strong><?= number_format((int) $row['c']) ?></strong>
+                          </li>
+                        <?php endforeach; ?>
+                      </ol>
+                    <?php endif; ?>
+                  </div>
+                </div>
+              </div>
             </div>
             <!--end::Row(ランキング)-->
           </div>
@@ -315,10 +361,4 @@ require __DIR__ . '/_inc/partials/page-header.php';
         </div>
         <!--end::App Content-->
 
-        <?php // 値の反映は JS 経由。要素の style を JS から触るのは CSP の対象外 ?>
-        <script<?= km_csp_nonce_attr() ?>>
-          document.querySelectorAll('[data-km-progress]').forEach((bar) => {
-            bar.style.width = bar.dataset.kmProgress + '%';
-          });
-        </script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

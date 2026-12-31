@@ -5,18 +5,18 @@
  *               フォルダ(<input webkitdirectory>)・ファイルの複数選び・ドラッグアンドドロップ(フォルダも)
  *   整え方   … 隠しファイル・__MACOSX は黙って除く → 全部が 1 つのフォルダの下ならそのフォルダを外す
  *               → パスの決まり(model.js の cleanPath)に合わないもの・使えない拡張子は「読まなかったもの」に数える
- *   上限     … 1 プロジェクト 20MB・500 ファイル(model.js)
+ *   上限     … 1 プロジェクト 100MB・1 ファイル 35MB・500 ファイル(model.js)
  *
  * prepareEntries は純粋関数(node で試す)。読む関数(File・ZIP・DataTransfer)はブラウザの物を使う。
  */
 import '../../../src/Main/html-zip.js';
-import { cleanPath, fileType, ignoredPath, overLimit, PROJECT_MAX_BYTES, stripCommonFolder } from './model.js';
+import { cleanPath, FILE_MAX_BYTES, fileType, ignoredPath, overLimit, PROJECT_MAX_BYTES, stripCommonFolder } from './model.js';
 
 const zip = () => globalThis.KmHtmlZip;
 
 /**
  * 読んだもの [{path, data: Uint8Array}] を、プロジェクトに入れられる形にする。
- * @returns {{files: {path: string, data: Uint8Array}[], rejected: {path: string, code: string}[], limit: null|'files'|'bytes'}}
+ * @returns {{files: {path: string, data: Uint8Array}[], rejected: {path: string, code: string}[], limit: null|'files'|'bytes'|'file'}}
  */
 export function prepareEntries(raw) {
   const kept = raw
@@ -42,7 +42,7 @@ export function prepareEntries(raw) {
     files.push({ path, data: e.data });
   });
   const bytes = files.reduce((n, f) => n + f.data.length, 0);
-  return { files, rejected, limit: overLimit(files.length, bytes) };
+  return { files, rejected, limit: files.some((f) => f.data.length > FILE_MAX_BYTES) ? 'file' : overLimit(files.length, bytes) };
 }
 
 const decoder = () => new TextDecoder('utf-8', { fatal: false });

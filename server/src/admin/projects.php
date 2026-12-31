@@ -309,9 +309,12 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <?php endif; ?>
                           </td>
                           <td>
-                            <div class="progress km-progress-sm" role="progressbar" aria-valuenow="<?= (int) $row['progress'] ?>" aria-valuemin="0" aria-valuemax="100">
-                              <?php // 幅は動く値なので data 属性で渡し、下のスクリプトが style へ入れる ?>
-                              <div class="progress-bar" data-km-progress="<?= (int) $row['progress'] ?>"></div>
+                            <div class="d-flex align-items-center gap-2">
+                              <span class="fs-7 text-body-secondary text-end km-task-percent"><?= (int) $row['progress'] ?>%</span>
+                              <div class="progress km-progress-sm flex-grow-1" role="progressbar" aria-valuenow="<?= (int) $row['progress'] ?>" aria-valuemin="0" aria-valuemax="100">
+                                <?php // 幅は動く値なので data 属性で渡し、下のスクリプトが style へ入れる ?>
+                                <div class="progress-bar" data-km-progress="<?= (int) $row['progress'] ?>"></div>
+                              </div>
                             </div>
                           </td>
                           <td class="text-end text-nowrap">
@@ -460,8 +463,10 @@ require __DIR__ . '/_inc/partials/page-header.php';
               });
             });
 
-            // 並びを選んだらすぐ読み直す(分類はこれまでどおり「絞り込む」でも)
-            document.getElementById('km-task-sort')?.addEventListener('change', (event) => event.target.form.submit());
+            // 並びも分類も、選んだらすぐ読み直す(「絞り込む」を押しても同じ)
+            ['km-task-sort', 'km-task-topic-filter'].forEach((id) => {
+              document.getElementById(id)?.addEventListener('change', (event) => event.target.form.submit());
+            });
 
             const editModal = document.getElementById('km-task-edit');
             editModal?.addEventListener('show.bs.modal', (event) => {

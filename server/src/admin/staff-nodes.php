@@ -86,9 +86,8 @@ $recent = [];
 $nodes = [];
 $currentFields = [];
 $dbError = null;
-// 教職員氏名の登録状況(2026-11-02 にチャートの画面から移した)
+// サーバーに入っている教職員氏名の件数(置かない決まりなので、ふだんは 0)
 $occupantWith = 0;
-$occupantWithout = 0;
 try {
     $pdo = km_db();
     // 割り当ての相手は「承認済みの教職員」だけ。同じ人の申請が複数あっても 1 人として並べる
@@ -98,9 +97,7 @@ try {
         }
     }
     $assignments = km_staff_node_assignments($pdo);
-    $totalNodes = (int) $pdo->query('SELECT COUNT(*) FROM km_map_nodes')->fetchColumn();
     $occupantWith = (int) $pdo->query('SELECT COUNT(*) FROM km_map_nodes WHERE occupant_name IS NOT NULL')->fetchColumn();
-    $occupantWithout = max(0, $totalNodes - $occupantWith);
     // 名前・備考を地図に出してよいかの許可(2026-10-22。地点 × 先生)
     $consents = km_staff_node_consents_by_node($pdo);
     $edits = km_staff_node_edits($pdo);
@@ -136,9 +133,6 @@ $fieldValue = static fn (string $field, string $value): string => $field === KM_
     ? ($value === '1' ? '表示する(許可)' : '表示しない')
     : $value;
 $statusLabel = ['approved' => '承認', 'rejected' => '却下', 'withdrawn' => '取り下げ'];
-$occupantTotal = $occupantWith + $occupantWithout;
-$occupantWithPercent = $occupantTotal > 0 ? round($occupantWith / $occupantTotal * 100, 1) : 0.0;
-$occupantWithoutPercent = $occupantTotal > 0 ? round(100 - $occupantWithPercent, 1) : 0.0;
 
 require __DIR__ . '/_inc/partials/head.php';
 require __DIR__ . '/_inc/partials/header.php';
@@ -168,44 +162,34 @@ require __DIR__ . '/_inc/partials/page-header.php';
             </div>
             <div class="alert alert-secondary d-flex align-items-start" role="alert">
               <i class="bi bi-shield-lock me-2 mt-1" aria-hidden="true"></i>
-              <div>
+              <details class="km-fold">
+                <summary>教員室・研究室とメモを、だれに出すか</summary>
+                <div class="mt-2">
                 Web の地図では、<strong>教員室・研究室</strong>(種類 2 か名前に「教員室」「研究室」を含む地点)を組織メンバーの教職員にだけ出します。
                 メモは、先生が「表示する」を申請し、ここで承認した地点だけ(同じ地点の先生が全員許可したときだけ)出します。
                 先生が取り下げたときは承認を待たずにすぐ消えます。割り当てを外す・教職員の権限を取り消すと、その先生の許可も消えます。
                 テスト用アカウント・お試しの閲覧リンク・地図のパスワードでは開きません(例外なし)。
-              </div>
+                </div>
+              </details>
             </div>
 
             <?php
             /*
-             * 教職員氏名の登録状況(地図の全地点のうち、教職員氏名が入っている数)。2026-11-02 にチャートの画面から移した。
-             * 割合だけが動くので data 属性で渡し、下のスクリプトが CSS 変数に入れる(style="…" は CSP で使えない)。
+             * 教職員氏名はサーバーに置かない決まり(段 72)。0 件の間は何も出さず、古い控えから戻したなどで入っていたら赤で知らせる。
+             * 前は円グラフで、「氏名なし 100%」が未登録に見えていた(段 77-4)
              */
             ?>
-            <div class="card mb-4">
-              <div class="card-header">
-                <h3 class="card-title" data-i18n="page.charts.donutTitle">教職員氏名の登録状況</h3>
+            <?php if ($occupantWith > 0): ?>
+              <div class="card mb-4">
+                <div class="card-header">
+                  <h3 class="card-title" data-i18n="page.staffNodes.occupantTitle">教職員氏名(置かない決まり)</h3>
+                </div>
+                <div class="card-body">
+                  <span class="badge text-bg-danger" data-km-occupant-count><?= $occupantWith ?></span>
+                  <span data-i18n="page.staffNodes.occupantFound">件の氏名が入っています。サーバーで scripts/occupant-erase.php --yes を流して消してください。</span>
+                </div>
               </div>
-              <div class="card-body d-flex align-items-center gap-4 flex-wrap">
-                <?php if ($occupantTotal === 0): ?>
-                  <p class="text-body-secondary fs-7 mb-0" data-i18n="page.charts.donutEmpty">地図データがまだ登録されていません。</p>
-                <?php else: ?>
-                  <div class="km-donut" data-km-donut="<?= (int) round($occupantWithPercent) ?>" role="img" aria-label="教職員氏名の登録状況" data-i18n-attr="aria-label:page.charts.donutTitle"></div>
-                  <ul class="list-unstyled mb-0 fs-7">
-                    <li class="mb-2">
-                      <span class="badge text-bg-danger">&nbsp;</span>
-                      <span data-i18n="page.charts.donutWith">氏名あり</span>
-                      <strong><?= $occupantWith ?> (<?= $occupantWithPercent ?>%)</strong>
-                    </li>
-                    <li>
-                      <span class="badge text-bg-primary">&nbsp;</span>
-                      <span data-i18n="page.charts.donutWithout">氏名なし</span>
-                      <strong><?= $occupantWithout ?> (<?= $occupantWithoutPercent ?>%)</strong>
-                    </li>
-                  </ul>
-                <?php endif; ?>
-              </div>
-            </div>
+            <?php endif; ?>
 
             <div class="card mb-4">
               <div class="card-header">
@@ -394,12 +378,4 @@ require __DIR__ . '/_inc/partials/page-header.php';
           </div>
         </div>
 
-        <script<?= km_csp_nonce_attr() ?>>
-          (() => {
-            // ドーナツの割合(要素の style を JS から触るのは CSP の対象外)
-            document.querySelectorAll('[data-km-donut]').forEach((el) => {
-              el.style.setProperty('--km-donut', el.dataset.kmDonut + '%');
-            });
-          })();
-        </script>
 <?php require __DIR__ . '/_inc/partials/footer.php'; ?>

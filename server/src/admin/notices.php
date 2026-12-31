@@ -165,7 +165,7 @@ $value = static function (string $key) use ($form, $editing, $today) {
 };
 
 /** 一覧の状態の札 */
-$statusOf = static function (array $row) use ($today): array {
+$statusOf = static function (array $row) use ($today, $switches): array {
     if (!$row['isPublished']) {
         return ['text-bg-secondary', '下書き', 'draft'];
     }
@@ -173,7 +173,8 @@ $statusOf = static function (array $row) use ($today): array {
         return ['text-bg-info', '公開待ち(' . km_notice_date_label($row['date']) . 'から)', ''];
     }
     if ($row['showOnWelcome'] && ($row['until'] === null || $today <= $row['until'])) {
-        return ['text-bg-success', '公開中・最初の画面に出している', 'welcome'];
+        // お知らせのスイッチが OFF の間は、最初の画面に出ない(公開ページには出る。段 77-3)
+        return $switches['notices'] ? ['text-bg-success', '公開中・最初の画面に出している', 'welcome'] : ['text-bg-warning', '公開中・最初の画面は止めている', 'welcomeOff'];
     }
     return ['text-bg-primary', '公開中', 'live'];
 };
@@ -250,7 +251,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       </div>
                     </div>
                     <div class="card-footer text-end">
-                      <button type="submit" class="btn btn-primary btn-sm" data-i18n="page.posters.save">保存</button>
+                      <?php // 1 枚のカードに保存が 2 つあるので、何を保存するかを書く(片方を押すと、もう片方の変更は捨てられる) ?>
+                      <button type="submit" class="btn btn-primary btn-sm" data-i18n="page.notices.saveSwitches">スイッチを保存</button>
                     </div>
                   </form>
                   <?php
@@ -286,7 +288,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       </div>
                     </div>
                     <div class="card-footer text-end">
-                      <button type="submit" class="btn btn-primary btn-sm" data-i18n="page.posters.save">保存</button>
+                      <button type="submit" class="btn btn-primary btn-sm" data-i18n="page.notices.saveEnd">終わりの知らせを保存</button>
                     </div>
                   </form>
                 </div>
@@ -330,6 +332,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 <div class="card mb-4" id="notice-form">
                   <div class="card-header">
                     <?php $noticeFormEdit = $editId !== null && ($editing !== null || $form !== null); ?>
+                    <h3 class="card-title mb-0" data-i18n="page.notices.<?= $noticeFormEdit ? 'formEdit' : 'formNew' ?>"><?= $noticeFormEdit ? 'お知らせを編集' : 'お知らせを書く' ?></h3>
                   </div>
                   <?php // プレビューのあとは、下のプレビューの所まで送る(保存は別の画面へ移るので関係しない) ?>
                   <form method="post" action="./notices.php<?= $editId !== null ? '?edit=' . (int) $editId : '' ?>#notice-preview">

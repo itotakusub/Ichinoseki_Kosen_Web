@@ -90,7 +90,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <!-- 値は services.js の HOST で上書きされる。ここは JS 前の初期値 -->
                       <input
                         type="text"
-                        class="form-control"
+                        class="form-control-plaintext"
                         id="km-host"
                         value="<?= km_e(km_site_host()) ?>"
                         data-km-services-host

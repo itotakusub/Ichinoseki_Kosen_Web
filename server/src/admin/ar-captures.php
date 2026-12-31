@@ -138,7 +138,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
             <div class="card">
               <div class="card-header d-flex flex-wrap align-items-center gap-2">
                 <h3 class="card-title mb-0" data-i18n="page.arCaptures.listTitle">撮影の一覧</h3>
-                <span class="ms-auto text-body-secondary fs-7">
+                <?php // 上限の 8 割を越えたら赤い字に(超えると、撮った物を送れなくなる) ?>
+                <span class="ms-auto fs-7 <?= $totalBytes >= KM_AR_TOTAL_MAX_BYTES * 0.8 ? 'text-danger-emphasis fw-bold' : 'text-body-secondary' ?>">
                   <span data-i18n="page.arCaptures.usage">使っている容量</span>:
                   <?= km_e($mb($totalBytes)) ?> / <?= km_e($mb(KM_AR_TOTAL_MAX_BYTES)) ?>
                 </span>

@@ -17,17 +17,19 @@ declare(strict_types=1);
  *   - 受けた中身は sha256 を計り直し、名前と合わないもの・目録に無いものは捨てる
  *   - 目録のハッシュが揃わなければ 409 と足りない一覧(missing)。版(revision)が違えば 409(conflict)
  *   - 中身が前と同じ(目録・名前・入口・フォルダ)なら版を上げない
- * 上限: 1 人 30 プロジェクト・合計 200MB。1 プロジェクト 20MB・500 ファイル(画面の model.js と同じ)。1 回の本文 20MB
+ * 上限: 1 人 30 プロジェクト・合計 500MB。1 プロジェクト 100MB・1 ファイル 35MB・500 ファイル(画面の model.js と同じ)。1 回の本文 40MB
+ *       (12-31 に 20MB から上げた。中身は 1 回ぶんだけメモリに載るので、memory_limit 128M に収まる)
  */
 
 require_once __DIR__ . '/html-host.php';   // KM_HTML_TYPES・km_html_clean_path・km_html_ensure_dir・km_html_remove_dir・km_html_clean_name
 require_once __DIR__ . '/zip-read.php';
 
 const KM_EDITOR_MAX_PROJECTS = 30;
-const KM_EDITOR_MAX_OWNER_BYTES = 200 * 1024 * 1024;
-const KM_EDITOR_MAX_PROJECT_BYTES = 20 * 1024 * 1024;
+const KM_EDITOR_MAX_OWNER_BYTES = 500 * 1024 * 1024;
+const KM_EDITOR_MAX_PROJECT_BYTES = 100 * 1024 * 1024;
+const KM_EDITOR_MAX_FILE_BYTES = 35 * 1024 * 1024;
 const KM_EDITOR_MAX_FILES = 500;
-const KM_EDITOR_MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const KM_EDITOR_MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
 const KM_EDITOR_MAX_FOLDERS = 200;
 const KM_EDITOR_NAME_MAX = 100;
 
@@ -107,6 +109,9 @@ function km_editor_clean_manifest(mixed $raw): array
         $size = is_array($item) ? ($item['s'] ?? null) : null;
         if (!km_editor_hash_valid($hash) || !is_int($size) || $size < 0) {
             throw new InvalidArgumentException('目録の形が違います(' . mb_substr($path, 0, 80) . ')。');
+        }
+        if ($size > KM_EDITOR_MAX_FILE_BYTES) {
+            throw new InvalidArgumentException('1 つのファイルは ' . intdiv(KM_EDITOR_MAX_FILE_BYTES, 1024 * 1024) . 'MB までです(' . mb_substr($path, 0, 80) . ')。');
         }
         $total += $size;
         if ($total > KM_EDITOR_MAX_PROJECT_BYTES) {
@@ -212,7 +217,7 @@ function km_editor_store_upload(string $dir, string $zipPath, array $wanted): in
     if ($size > KM_EDITOR_MAX_UPLOAD_BYTES) {
         throw new InvalidArgumentException('1 回に送れるのは ' . intdiv(KM_EDITOR_MAX_UPLOAD_BYTES, 1024 * 1024) . 'MB までです。');
     }
-    $entries = km_zip_read_all($zipPath, KM_EDITOR_MAX_FILES, KM_EDITOR_MAX_PROJECT_BYTES, KM_EDITOR_MAX_PROJECT_BYTES, true);
+    $entries = km_zip_read_all($zipPath, KM_EDITOR_MAX_FILES, KM_EDITOR_MAX_FILE_BYTES, KM_EDITOR_MAX_UPLOAD_BYTES, true);
     km_html_ensure_dir($dir . '/blobs');
     $stored = 0;
     foreach ($entries as $entry) {

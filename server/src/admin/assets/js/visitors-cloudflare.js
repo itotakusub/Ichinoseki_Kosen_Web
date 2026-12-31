@@ -49,12 +49,14 @@
   };
 
   const render = (ctx) => {
-    const { visits, judged, geo, countryName, cell, badge, row, fill, setText, LEVEL_LABEL, LEVEL_BADGE, LEVEL_CLASS } = ctx;
+    const { visits, judged, geo, countryName, cell, badge, row, fill, setText, setStatus, LEVEL_LABEL, LEVEL_BADGE, LEVEL_CLASS } = ctx;
 
     // 取り込みの様子
     const state = data?.state || {};
     const notes = [];
+    let bad = false;
     if (error) {
+      bad = true;
       notes.push(`読み込めませんでした(${error})`);
     } else if (!data?.configured) {
       notes.push('まだ取り込んでいません(ホストに cloudflare.local.conf を置き、cron を版 14 にする。docs/17 §6)');
@@ -63,13 +65,14 @@
         notes.push(`最後に取り込んだ: ${new Date(state.last_success._at * 1000).toLocaleString()}`);
       }
       if (state.last_error?._at && (!state.last_success?._at || state.last_error._at > state.last_success._at)) {
+        bad = true;
         notes.push(`★ 取り込みに失敗: ${state.last_error.message || ''}(${new Date(state.last_error._at * 1000).toLocaleString()})`);
       }
       if (state.settings?.note) {
         notes.push(state.settings.note);
       }
     }
-    setText('cfStatus', notes.join(' —— '));
+    setStatus('cfStatus', notes.join(' —— '), bad);
 
     const waf = Array.isArray(data?.waf) ? data.waf : [];
     const traffic = Array.isArray(data?.traffic) ? data.traffic : [];
@@ -216,7 +219,7 @@
       ]);
       latest.ctx.csvDownload(`cloudflare-waf-${latest.ctx.stamp()}.csv`, [header, ...rows]);
     } catch (e) {
-      latest.ctx.setText('cfStatus', `止めた記録を書き出せませんでした(${e.message})`);
+      latest.ctx.setStatus('cfStatus', `止めた記録を書き出せませんでした(${e.message})`, true);
     } finally {
       if (label) {
         label.textContent = original;

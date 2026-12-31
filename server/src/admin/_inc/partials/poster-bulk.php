@@ -28,7 +28,7 @@ $kmPosterOn = count(array_filter($posters, static fn (array $p): bool => (bool) 
     <?= km_csrf_field() ?>
     <input type="hidden" name="form_action" value="poster_bulk">
     <span class="fs-7 text-body-secondary me-1">
-      <span data-i18n="page.posters.bulkShowing">出している</span> <?= $kmPosterOn ?> / <?= $kmPosterCount ?> <span data-i18n="page.posters.items">件</span>・✓ <span data-km-bulk-count>0</span> <span data-i18n="page.posters.items">件</span>
+      <span data-i18n="page.posters.bulkShowing">出す設定</span> <?= $kmPosterOn ?> / <?= $kmPosterCount ?> <span data-i18n="page.posters.items">件</span>・✓ <span data-km-bulk-count>0</span> <span data-i18n="page.posters.items">件</span>
     </span>
     <?php if ($kmPosterBulkCanWrite): ?>
       <button type="submit" name="bulk" value="show_all" class="btn btn-sm btn-outline-success" <?= $kmPosterCount === 0 ? 'disabled' : '' ?>>
@@ -81,7 +81,7 @@ $kmPosterOn = count(array_filter($posters, static fn (array $p): bool => (bool) 
                 </td>
                 <td>
                   <?php if ($poster['isEnabled']): ?>
-                    <span class="badge text-bg-success" data-i18n="page.posters.stateOn">出す</span>
+                    <span class="badge text-bg-success" data-i18n="page.posters.stateOn">出す設定</span>
                   <?php else: ?>
                     <span class="badge text-bg-secondary" data-i18n="page.posters.stateOff">止めている</span>
                   <?php endif; ?>

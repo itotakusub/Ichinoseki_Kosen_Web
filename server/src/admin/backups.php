@@ -216,6 +216,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
               <div class="alert alert-warning" role="alert"><?= km_e($dbError) ?></div>
             <?php endif; ?>
 
+            <p class="text-body-secondary fs-7">DB と設定の控えは、本番のホストが毎日別に取っています(scripts/host-backup.sh)。この画面には出ません。</p>
+
             <div class="card mb-4" id="map-backups">
               <div class="card-header">
                 <h3 class="card-title">地図のバックアップ(置いた人ごとに新しい方から <?= (int) KM_MAP_BACKUP_KEEP ?> 件)</h3>
@@ -244,7 +246,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <p class="mb-0">まだありません。</p>
                 <?php else: ?>
                   <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="20" data-km-more-mobile="5">
                       <thead><tr><th>#</th><th>日時</th><th>置いた人</th><th>地点</th><th>大きさ</th><th>メモ</th><th></th></tr></thead>
                       <tbody>
                         <?php foreach ($mapBackups as $backup): ?>
@@ -254,8 +256,8 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <td><?= km_e($backup['by']) ?></td>
                             <td><?= $backup['nodeCount'] === null ? '—' : (int) $backup['nodeCount'] ?></td>
                             <td><?= km_e($size($backup['bytes'])) ?></td>
-                            <td><?= km_e($backup['note']) ?><?php if ($backup['withLearning']): ?> <span class="badge text-bg-info">学習あり</span><?php endif; ?><?php if ($backup['locked']): ?> <span class="badge text-bg-secondary" title="パスワード付き">🔒</span><?php endif; ?></td>
-                            <td class="text-nowrap">
+                            <td class="km-card-wide"><?= km_e($backup['note']) ?><?php if ($backup['withLearning']): ?> <span class="badge text-bg-info">学習あり</span><?php endif; ?><?php if ($backup['locked']): ?> <span class="badge text-bg-secondary" title="パスワード付き">🔒</span><?php endif; ?></td>
+                            <td class="text-nowrap km-card-wide">
                               <a class="btn btn-outline-secondary btn-sm" href="./backups.php?map_view=<?= (int) $backup['id'] ?>#map-backups">中身</a>
                               <a class="btn btn-outline-primary btn-sm" href="./backups.php?map_download=<?= (int) $backup['id'] ?>">ダウンロード</a>
                               <?php if ($KM_ADMIN_CAN_WRITE): ?>
@@ -297,7 +299,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <p class="mb-0">まだありません(学習データを消すと、ここに控えが残ります)。</p>
                 <?php else: ?>
                   <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="20" data-km-more-mobile="5">
                       <thead><tr><th>#</th><th>消した日時</th><th>消した人</th><th>種類</th><th>範囲</th><th>件数</th><th>大きさ</th><th></th></tr></thead>
                       <tbody>
                         <?php foreach ($learningBackups as $backup): ?>
@@ -309,7 +311,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <td><?= km_e($scopeLabel($backup)) ?></td>
                             <td><?= (int) $backup['count'] ?></td>
                             <td><?= km_e($size($backup['bytes'])) ?></td>
-                            <td class="text-nowrap">
+                            <td class="text-nowrap km-card-wide">
                               <a class="btn btn-outline-secondary btn-sm" href="./backups.php?learning_view=<?= (int) $backup['id'] ?>#learning-backups">中身</a>
                               <a class="btn btn-outline-primary btn-sm" href="./backups.php?learning_download=<?= (int) $backup['id'] ?>">ダウンロード</a>
                               <?php if ($KM_ADMIN_CAN_WRITE): ?>
@@ -347,7 +349,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <p class="mb-0">まだありません。</p>
                 <?php else: ?>
                   <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="20" data-km-more-mobile="5">
                       <thead><tr><th>#</th><th>日時</th><th>会期</th><th>件数</th><th>画像</th><th>大きさ</th><th>作った人</th><th></th></tr></thead>
                       <tbody>
                         <?php foreach ($posterArchives as $archive): ?>
@@ -359,7 +361,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <td><?= (int) $archive['imageCount'] ?></td>
                             <td><?= km_e($size($archive['bytes'])) ?></td>
                             <td><?= km_e($archive['createdBy']) ?></td>
-                            <td class="text-nowrap">
+                            <td class="text-nowrap km-card-wide">
                               <a class="btn btn-outline-primary btn-sm" href="./backups.php?poster_archive_download=<?= (int) $archive['id'] ?>">ダウンロード</a>
                               <?php if ($KM_ADMIN_CAN_WRITE): ?>
                                 <form method="post" class="d-inline" data-km-confirm="このポスターの控え(#<?= (int) $archive['id'] ?>・<?= (int) $archive['posterCount'] ?> 件)を消しますか？元に戻せません。">
@@ -396,7 +398,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                   <p class="mb-0">まだありません。</p>
                 <?php else: ?>
                   <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0 km-table-cards" data-km-more="20" data-km-more-mobile="5">
                       <thead><tr><th>持ち主</th><th>サイト</th><th>版</th><th>大きさ</th><th>共有リンク</th><th>最後に保存</th><th></th></tr></thead>
                       <tbody>
                         <?php foreach ($htmlSummary['sites'] as $site): ?>
@@ -408,7 +410,7 @@ require __DIR__ . '/_inc/partials/page-header.php';
                             <td><?= km_e($size($site['bytes'])) ?></td>
                             <td><?= (int) ($site['shares'] ?? 0) ?> 本</td>
                             <td><?= km_e($site['updatedAt']) ?></td>
-                            <td class="text-nowrap">
+                            <td class="text-nowrap km-card-wide">
                               <?php if ($KM_ADMIN_CAN_WRITE): ?>
                                 <?php if (($site['shares'] ?? 0) > 0): ?>
                                   <form method="post" class="d-inline" data-km-confirm="「<?= km_e($site['name']) ?>」の共有リンクを全部止めますか？止めたリンクは二度と使えません。">

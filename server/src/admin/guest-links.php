@@ -120,17 +120,6 @@ if (isset($_GET['switched'])) {
     $notice = ['key' => 'namesNotice', 'text' => '教員名の表示を変えました。相手が地図を開き直すと反映されます。'];
 }
 
-/*
- * いまの地図の公開設定で、お試しの人に氏名が見えるか。**見えない設定なら先に言う** ——
- * リンクを渡したのに何も変わらない、にしない。
- */
-$config = km_map_access_config();
-$configNote = match (true) {
-    $config['mode'] === 'public' => 'public',
-    $config['mode'] === 'hidden' && !$config['teacherSeesHidden'] => 'hidden',
-    default => null,
-};
-
 $links = [];
 $accountsByLink = [];
 $dbError = null;
@@ -218,11 +207,11 @@ require __DIR__ . '/_inc/partials/page-header.php';
                     <span class="badge text-bg-secondary" data-i18n="page.guestLinks.stateUnlocked">書ける</span>
                   <?php endif; ?>
                   <?php $switchForm(KM_MAP_GUEST_SETTING_READONLY, $guestReadonly, 'page.guestLinks.lock', 'ロックする', 'page.guestLinks.unlock', 'ロックを外す',
-                      $guestReadonly ? '仮アカウントの表のロックを外します。よろしいですか?' : '仮アカウントの表を読み取り専用にします。発行・作成・取り消し・教員名の切り替えができなくなります(入ることはできます)。よろしいですか?'); ?>
+                      $guestReadonly ? '仮アカウントの表のロックを外します。よろしいですか?' : '仮アカウントの表を読み取り専用にします。発行・作成・取り消しができなくなります(入ることはできます)。よろしいですか?'); ?>
                 </div>
                 <p class="text-body-secondary fs-7 mt-2 mb-0" data-i18n="page.guestLinks.switchHint">
                   無効にしても、リンク・仮アカウント・ブラウザの印は消えません。有効に戻すと元どおり入れます。
-                  ロック中は、表への書き込み(発行・仮アカウントの作成・取り消し・教員名の切り替え・最後に見た時刻)をすべて断ります。
+                  ロック中は、表への書き込み(発行・仮アカウントの作成・取り消し・最後に見た時刻)をすべて断ります。
                 </p>
               </div>
             </div>
@@ -236,17 +225,6 @@ require __DIR__ . '/_inc/partials/page-header.php';
                 リンクを知っている人は誰でも作れるので、短い期限と少ない人数にしてください。
               </div>
             </div>
-
-            <?php if ($configNote === 'hidden'): ?>
-              <div class="alert alert-warning" role="alert" data-i18n="page.guestLinks.hiddenWarning">
-                いまの地図の公開設定では教職員氏名を「常に隠す」にしているため、リンクを使っても氏名は出ません。
-                出すには「地図の公開設定」で「常に隠すでも教職員には見せる」を ON にしてください(教職員にも出るようになります)。
-              </div>
-            <?php elseif ($configNote === 'public'): ?>
-              <div class="alert alert-secondary" role="alert" data-i18n="page.guestLinks.publicNote">
-                いまは教職員氏名を誰にでも見せる設定なので、リンクが無くても見えます。
-              </div>
-            <?php endif; ?>
 
             <?php if ($newLink !== null): ?>
               <div class="card border-success mb-3">
@@ -292,9 +270,13 @@ require __DIR__ . '/_inc/partials/page-header.php';
                       <label class="form-label" for="km-guest-uses" data-i18n="page.guestLinks.maxUses">作れる仮アカウントの数(人数)</label>
                       <input type="number" class="form-control" id="km-guest-uses" name="max_uses" min="1" max="<?= (int) KM_MAP_GUEST_MAX_USES ?>" value="1" required />
                     </div>
-                    <button type="submit" class="btn btn-primary">
+                    <?php $canIssue = $guestEnabled && !$guestReadonly; // 断られると分かっているときは、打たせる前に言う(段 77-4) ?>
+                    <button type="submit" class="btn btn-primary"<?= $canIssue ? '' : ' disabled' ?>>
                       <i class="bi bi-link-45deg me-1" aria-hidden="true"></i><span data-i18n="page.guestLinks.create">発行する</span>
                     </button>
+                    <?php if (!$canIssue): ?>
+                      <div class="form-text" data-i18n="page.guestLinks.createBlocked">いまは発行できません(停止中か、仮アカウントの表がロック中です)。上の「機能のスイッチ」で変えてください。</div>
+                    <?php endif; ?>
                   </form>
                 </div>
               </div>
