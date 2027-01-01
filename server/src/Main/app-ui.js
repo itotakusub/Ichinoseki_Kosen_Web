@@ -511,16 +511,32 @@
         if (!nav) return;
         const sheet = window.KmSheet && window.KmSheet.isOpen() && window.KmSheet.element ? window.KmSheet.element() : null;
         const narrow = !!sheet && window.innerWidth <= 768 && !sheet.classList.contains('is-expanded');
-        if (!narrow) {
-            nav.classList.remove('is-two-col');
-            nav.style.removeProperty('--km-rail-room');
-            return;
-        }
+        nav.classList.remove('is-fitted', 'is-three-col');
+        nav.style.top = '';
         const tops = [document.querySelector('.km-account-summary'), document.getElementById('km-route-floors'), card, document.querySelector('.km-building-bar')]
             .filter((n) => n && !n.hidden && n.getClientRects().length > 0)
             .map((n) => n.getBoundingClientRect())
             .filter((r) => r.height > 0 && r.right > window.innerWidth - 120 && r.top < window.innerHeight * 0.4)
             .map((r) => r.bottom);
+        if (!narrow) {
+            nav.classList.remove('is-two-col');
+            nav.style.removeProperty('--km-rail-room');
+            /*
+             * 背の低い画面(段 79)。真ん中に置くと上のアカウント・経路のカードや、右下のズームに重なるなら、その間に収める。
+             * 1 列で入らなければ 2 列、それでも入らなければ 3 列(横にしたスマホ)
+             */
+            if (sheet && window.innerWidth <= 768) return;
+            const zoom = document.querySelector('.leaflet-bottom.leaflet-right');
+            const from = Math.max(0, ...tops) + 8;
+            const to = (zoom ? zoom.getBoundingClientRect().top : window.innerHeight) - 8;
+            const now = nav.getBoundingClientRect();
+            if (now.top >= from && now.bottom <= to) return;
+            nav.classList.add('is-fitted');
+            nav.style.top = Math.round(from) + 'px';
+            if (from + nav.offsetHeight > to) nav.classList.add('is-two-col');
+            if (from + nav.offsetHeight > to) nav.classList.replace('is-two-col', 'is-three-col');
+            return;
+        }
         // 引き出しの上の端は、動いている途中の位置でなく高さから(高さは CSS で決まっている)
         const room = Math.max(44, window.innerHeight - sheet.offsetHeight - 8 - (tops.length > 0 ? Math.max(...tops) : 0) - 8);
         const count = nav.querySelectorAll('.floor-btn').length;
@@ -531,7 +547,30 @@
 
     function placeCard() {
         placeCardBox();
+        placeBuildingBar();
         placeFloors();
+    }
+
+    /*
+     * 建物の帯「萩友会館 1F の中」(app.js の renderBuildingBar)を、「使う階」と案内のカードの下へ(段 79)。
+     * どれも上の真ん中に置くので、帯がカードに重なって次の曲がり方が読めなかった。経路を出していなければ CSS の位置に戻す
+     */
+    function placeBuildingBar() {
+        const bar = document.querySelector('.km-building-bar');
+        if (!bar) return;
+        const above = [document.getElementById('km-route-floors'), card]
+            .filter((n) => n && !n.hidden && n.getClientRects().length > 0)
+            .map((n) => n.getBoundingClientRect())
+            .filter((r) => r.height > 0 && r.top < window.innerHeight / 2)
+            .map((r) => r.bottom);
+        const under = above.length > 0;
+        // 横にしたスマホでは、3 段積むと経路の線が隠れる。左上の隅(「使う階」の横)へ
+        const corner = under && window.innerHeight <= 480;
+        bar.classList.toggle('is-under-card', under);
+        bar.classList.toggle('is-corner', corner);
+        bar.style.top = under && !corner ? Math.round(Math.max(...above) + 8) + 'px' : '';
+        // 横はカードの真ん中にそろえる(左の引き出しが開いている広い画面)
+        bar.style.left = under && !corner && card && !card.hidden ? card.style.left : '';
     }
 
     function placeCardBox() {
@@ -560,6 +599,7 @@
         const info = on() && ui && typeof ui.cardInfo === 'function' ? ui.cardInfo() : null;
         if (!info) {
             if (card) card.hidden = true;
+            placeBuildingBar();
             placeFloors();
             return;
         }
@@ -626,6 +666,12 @@
         // 段 38-5 で正式にしたので、Beta の切り替え(km:beta-change の betaAppUi)で元に戻す受け手は外した
         // 経路の上の案内のカード(段 38-5)。案内の文を組み直すたびに app.js が km:route-card を出す
         window.addEventListener('km:route-card', renderCard);
+        // 階を移ると建物の帯が組み直される(段 79)
+        window.addEventListener('km:floor', placeCard);
+        // 全画面・横画面では、上のアカウントが隠れたり下りてきたりする(Main/top-bar.js の知らせ)。ズームのボタンがそろうのは読み込みの後
+        window.addEventListener('km:top-bar', placeFloors);
+        window.addEventListener('load', placeFloors);
+        placeCard();
         window.addEventListener('resize', () => { placeCard(); placeNotice(); });
         // 引き出しの開け閉めで置き直す(開く動きが終わってからもう一度)
         window.addEventListener('km:sheet', () => { placeCard(); placeNotice(); window.setTimeout(() => { placeCard(); placeNotice(); }, 320); });

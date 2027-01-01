@@ -89,6 +89,7 @@
 | 利用者の停止と再開(段 53) | `src/admin/users.php`・`src/lib/logto-management.php` の `km_logto_suspend_refusal`・`km_logto_user_set_suspended` |
 | 規約・ポリシーの目次(段 52) | `src/lib/legal.php` の `km_legal_toc`・外枠 `src/lib/legal-page.php`・見た目 `src/Main/document.css` |
 | 経路を出せないときの知らせと「近くまで案内」(段 49) | 理由と候補は `Main/app.js` の `runRoute`・`routeFailureMessage`・`nearbyReachable`、行けるかは `Main/dijkstra.js` の `reachableFrom`・`canReach`、画面は `Main/app-ui.js` の `showNotice`(詳細が開いていれば経路の節)。地図の余白は `app.js` の `mapFitPadding` と `drawPath` |
+| 地図の上の部品を重ねない置き方・経路の収め方(段 79) | `Main/app-ui.js` の `placeCard`(「使う階」→ `placeCardBox` → `placeBuildingBar` → `placeFloors` の順)・横画面の知らせは `Main/top-bar.js` の `km:top-bar`。経路を画面に収めるのは `Main/app.js` の `drawPath` の `fitRoute`(拡大の動きの途中に出すと Leaflet が捨てるので `afterMapZoom` を通す)・余白は `mapFitPadding` |
 | ログアウト(地図と管理画面の両方から出す)・出たあと「戻る」で見せない(段 48) | 印は `lib/device-mark.php`(Cookie `__Secure-KMDEV`・出た印のファイル `kmout_*` はセッションの置き場)・見るのは `lib/session.php` の `km_session_start`・置くのは `sign-out.php` と `account.php`。「戻る」は `Main/back-refresh.js` + `api/session-state.php`(試験 `scripts/js/back-refresh.test.js`)。私的な画面には `km_device_private_page_tags()` を入れる。無いページの画面は `src/404.html` + `docker/php/apache-km.conf` |
 | イベントモード(通行止め・一時地点) | `lib/map-events.php`・`admin/map-events.php` |
 | 現在地の QR | `lib/here-qr.php`・`admin/map-here-qr.php`・地図側は `app.js` の `hereFromUrl` |

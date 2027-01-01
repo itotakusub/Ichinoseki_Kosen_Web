@@ -1090,7 +1090,7 @@ $kmUserMapKey = ($loggedIn && $kmTestMode === null && isset($claims->sub) && (st
                 </li>
                 <li>
                     <b>現在地は使いません</b><br>
-                    Web 版は端末の位置情報を読みません。階を移ったら、右の階の切り替えか帯の上の「使う階」でその階を開くと、案内がその階の区間に進みます。
+                    Web 版は端末の位置情報を読みません。階を移ったら、右の階の切り替えか画面の上の「使う階」でその階を開くと、案内がその階の区間に進みます。
                 </li>
             </ul>
             <button id="km-welcome-ok" type="button" class="primary-btn km-welcome-ok">はじめる</button>

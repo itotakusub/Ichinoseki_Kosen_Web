@@ -26,6 +26,14 @@
      * それまでは #FDFDFD で、白い床の画像と境が無く、Leaflet の既定(#ddd)の灰色も混ざっていた
      */
     --bg-map: #F3EBDD;
+    /*
+     * 地図そのものの周りは、見取り図の空白と同じ色(段 79-3)。12-04 に空白を薄い灰色・外の図は緑で塗るようにしてから、
+     * 温かい色との境目が縦の線になって目立っていた。値は Main/area-segmentation.js の AreaPalette(UNKNOWN・OUTDOOR_BLANK)と同じ。
+     * 外の緑は、外の図に色分けが載っているときだけ(Main/app.js の applyFloorImage が #map に印を付ける)。
+     * --bg-map の方は、よくある質問などの文書のページの地の色として残す
+     */
+    --km-map-field: #E4E7EB;
+    --km-map-field-outdoor: #A2D394;
     --text: #0F172A;
     /*
      * 地図の上の面は**透けない**(2026-10-30、振り返りのフェーズ 1「見やすさ」)。それまでは 80〜95% の白に
@@ -36,6 +44,13 @@
     --border: rgba(255, 255, 255, 0.4);
     /* 地図の上の操作(検索の窓・チップ・左下の操作・階・アカウント)の濃い縁。温かい背景の上でも、白い床の上でも見える */
     --km-control-edge: #4B4036;
+    /*
+     * 最初の画面とメニューのタイルの縁(段 79-2)。どのタイルも太い濃い縁だと、検索の窓と「すぐ地図へ」が目立たなかったので細くした。
+     * #79747E は白との比 4.6(アプリのタイルと同じ色)。地図の上の操作(左下・階・ログイン)の太い縁は高齢の方のために残す。
+     * ハイコントラストのときはタイルも太い縁に戻す
+     */
+    --km-tile-line: 1px;
+    --km-tile-edge: #79747E;
     /* 枠として見せたいとき。--border は面のふちで、こちらは線そのもの */
     --border-strong: rgba(100, 116, 139, 0.4);
     --shadow-sm: 0 4px 6px -1px rgb(0 0 0 / 0.1);
@@ -147,11 +162,14 @@
         --accent: #22D3EE;
         --secondary: #94a3b8;
         --bg-map: #0F1116;
+        --km-map-field: #0F1116;
+        --km-map-field-outdoor: #0F1116;
         --text: #E2E8F0;
         --danger: #F87171;
         --glass: rgba(15, 23, 42, 0.97);
         --glass-heavy: #0F172A;
         --km-control-edge: #CBD5E1;
+        --km-tile-edge: #94A3B8;
         --border: rgba(148, 163, 184, 0.35);
         --border-strong: rgba(148, 163, 184, 0.45);
         --map-image-edge: 0 0 0 1px rgba(148, 163, 184, 0.55);
@@ -159,6 +177,9 @@
 }
 
 :root[data-km-theme="dark"] {
+    --km-tile-edge: #94A3B8;
+    --km-map-field: #0F1116;
+    --km-map-field-outdoor: #0F1116;
     --primary: #60A5FA;
     --primary-dark: #3B82F6;
     --on-primary: #0B1220;
@@ -206,6 +227,12 @@
     --km-control-edge: #000000;
     --danger: #B91C1C;
 }
+/* タイルの縁も、ほかの操作と同じ太さと色に(明るい・暗いのどちらでも) */
+:root[data-km-contrast="high"],
+:root[data-km-contrast="high"]:not([data-km-theme="light"]) {
+    --km-tile-line: 2px;
+    --km-tile-edge: var(--km-control-edge);
+}
 :root[data-km-contrast="high"][data-km-theme="dark"] {
     --primary: #93C5FD;
     --primary-dark: #BFDBFE;
@@ -238,6 +265,8 @@
     color: #000000;
     border: calc(var(--km-dp) * 2.5) solid #000000 !important;
 }
+/* 階の列は丸だけを並べる(面の縁は出さない。2 列になると楕円の枠に見えた。段 79) */
+:root[data-km-contrast="high"][data-km-app-ui] .floor-nav { border: 0; }
 /* 面と部品の縁を太く(--border-strong は線そのもの) */
 :root[data-km-contrast="high"] .glass-panel,
 :root[data-km-contrast="high"] .km-sheet {
@@ -250,6 +279,8 @@
     padding: 0;
     -webkit-tap-highlight-color: transparent;
 }
+/* ボタンと入力欄は、ブラウザの既定だと書体が別(Arial)になる。まわりの字とそろえる(段 79) */
+button, input, select, textarea { font-family: inherit; }
 
 /*
  * ページは送らない(地図と浮いた部品だけ)。html にも overflow: hidden を掛け、高さは見えている範囲(dvh)にする
@@ -282,7 +313,8 @@ body {
     z-index: 1;
 }
 /* Leaflet の既定の灰色(#ddd)を使わない。ダークモードでも周りが灰色に浮いていた */
-#map.leaflet-container { background: var(--bg-map); }
+#map.leaflet-container { background: var(--km-map-field); }
+#map.leaflet-container[data-km-outdoor] { background: var(--km-map-field-outdoor); }
 /* 地図の上のカーソル。白い縁取りの十字で、明るい床でも暗い床でも見える。押せる印・札は Leaflet の pointer のまま */
 #map.leaflet-container.leaflet-grab { cursor: url('cursor-map.svg') 16 16, grab; }
 #map.leaflet-container.leaflet-dragging .leaflet-grab,
@@ -301,7 +333,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--bg-map);
+    background: var(--km-map-field);
     /* 消えるときだけ滑らかに。出るときは即座でよい */
     transition: opacity 0.35s ease, visibility 0.35s ease;
 }
@@ -470,10 +502,14 @@ body {
     gap: 0.75rem;
 }
 
+/* 「アプリと案内」の中では、ほかの節(.info-section)と同じ間を空ける(段 79) */
+#km-unlock-section { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.5rem; }
+#km-unlock-section:empty { display: none; }
+
 .km-unlock-heading {
     margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
+    font-size: 0.95rem;
+    font-weight: 700;
     color: var(--text, inherit);
 }
 
@@ -993,7 +1029,7 @@ body {
     order: 3;           /* 入力欄・ボタンの下(.search-inner は横並び) */
     margin-top: 0.5rem;
     font-size: 0.85rem;
-    color: var(--text-muted, #64748b);
+    color: var(--secondary);
 }
 
 /* C・D の切り替え。行ごと押せるようにする(20px の四角だけが的だと、指では隣を押す) */
@@ -1244,7 +1280,7 @@ input[type="text"] {
  * (2026-11-23、段 8-4。再検証 U11)。英語の外の丸だけ字を小さく詰める
  */
 html[lang="en"] .floor-nav .floor-btn[data-floor="outside"] {
-    font-size: 0.66rem;
+    font-size: 0.58rem;
     letter-spacing: -0.02em;
 }
 
@@ -1545,7 +1581,7 @@ body.km-route-active { --km-route-lift: calc(var(--km-touch) + 20px); }
     padding: 1rem 1rem 0.75rem 1.5rem;
     border-bottom: 1px solid rgba(148, 163, 184, 0.25);
 }
-.km-drawer-title { margin: 0; font-size: 1.15rem; font-weight: 800; }
+.km-drawer-title { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .km-drawer-close {
     flex: 0 0 auto;
     width: var(--km-touch);
@@ -1553,7 +1589,7 @@ body.km-route-active { --km-route-lift: calc(var(--km-touch) + 20px); }
     border: none;
     border-radius: 50%;
     background: rgba(148, 163, 184, 0.18);
-    color: var(--secondary);
+    color: var(--text);
     font-size: 1.5rem;
     line-height: 1;
     cursor: pointer;
@@ -1592,7 +1628,7 @@ body.km-route-active { --km-route-lift: calc(var(--km-touch) + 20px); }
     gap: 0.5rem;
     margin-bottom: 1.5rem;
 }
-.info-section h4 { margin: 0; }
+.info-section h4 { margin: 0; font-size: 0.95rem; }
 .info-text { font-size: 0.85rem; color: var(--secondary); margin: 0; line-height: 1.6; }
 .info-text.is-last { margin: 0; }
 
@@ -1674,7 +1710,7 @@ body.km-route-active { --km-route-lift: calc(var(--km-touch) + 20px); }
     box-shadow: var(--shadow-lg);
     color: var(--text);
 }
-.km-welcome-title { font-size: 1.25rem; font-weight: 800; margin-bottom: 0.5rem; }
+.km-welcome-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; }
 .km-welcome-lead { font-size: 0.9rem; color: var(--secondary); margin-bottom: 1rem; line-height: 1.6; }
 .km-welcome-list {
     list-style: none;
@@ -1691,7 +1727,8 @@ body.km-route-active { --km-route-lift: calc(var(--km-touch) + 20px); }
     background: color-mix(in srgb, var(--primary) 7%, transparent);
 }
 .km-welcome-links { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; }
-.km-welcome-links a { color: var(--primary); font-weight: 700; }
+/* 青い地の上なので、字の側へ少し寄せる(明るい配色では濃く、暗い配色では明るくなる。段 79) */
+.km-welcome-links a { color: color-mix(in srgb, var(--primary) 80%, var(--text)); font-weight: 700; }
 .km-welcome-ok { width: 100%; min-height: var(--km-touch); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1852,9 +1889,10 @@ body.km-map-unavailable .floor-nav {
 .km-admin-tip-hidden { font-size: 0.85em; color: #b45309; font-weight: bold; }
 
 /* 地点の詳細。アプリのボトムシートに合わせ、担当者名を独立した行にする */
-.km-detail-meta { display: flex; gap: 0.4rem; align-items: center; margin: 0.35rem 0 0.5rem; }
+/* 字の大きさは 12・13・14px の 3 つに(段 79。それまで 10.9〜14.4px に細かく分かれていた) */
+.km-detail-meta { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; }
 .km-detail-chip {
-    font-size: 0.68rem; font-weight: 700; color: #fff;
+    font-size: 0.75rem; font-weight: 700; color: #fff;
     /* 地は白い字との比が 4.5 以上の濃さ(段 50。調査の F026。地図の印の色より濃い) */
     padding: 1px 8px; border-radius: 999px; background: #64748B;
 }
@@ -1864,10 +1902,10 @@ body.km-map-unavailable .floor-nav {
 .km-chip-entrance { background: #047857; }
 .km-chip-wall { background: #64748B; }
 .km-chip-wifi_router { background: #2563EB; }
-.km-detail-floor { font-size: 0.72rem; color: var(--secondary); font-weight: 700; }
+.km-detail-floor { font-size: 0.8125rem; color: var(--secondary); font-weight: 700; }
 .km-detail-row {
     display: flex; justify-content: space-between; gap: 0.75rem;
-    font-size: 0.78rem; padding: 2px 0; border-top: 1px solid rgba(148, 163, 184, 0.3);
+    font-size: 0.8125rem; padding: 8px 0 0; border-top: 1px solid rgba(148, 163, 184, 0.3);
 }
 .km-detail-row span { color: var(--secondary); }
 .km-detail-closed b { color: #dc2626; }
@@ -2034,7 +2072,8 @@ a.icon-btn { text-decoration: none; color: inherit; }
     cursor: pointer;
 }
 .km-history-clear { align-self: flex-start; }
-.km-bookmark-btn[aria-pressed="true"] { border-color: #B45309; color: #92400E; }
+/* ☆ を付けた後の茶色。暗い配色では字の色へ寄せて明るくする */
+.popup-btn.km-bookmark-btn[aria-pressed="true"] { border-color: #B45309; color: color-mix(in srgb, #F59E0B 45%, var(--text)); }
 /* 確かめる画面(経路の履歴)。ポスターの幕と同じ重ね順 */
 .km-history-scrim {
     position: fixed;
@@ -2283,7 +2322,7 @@ a.icon-btn { text-decoration: none; color: inherit; }
     border: none;
     border-radius: 999px;
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     font-weight: 700;
     cursor: pointer;
 }
@@ -2300,12 +2339,36 @@ a.icon-btn { text-decoration: none; color: inherit; }
     font-weight: 700;
     cursor: pointer;
 }
-.km-building-bar-floor.is-current { background: var(--primary); color: #fff; cursor: default; }
+.km-building-bar-floor.is-current { background: var(--primary); color: var(--on-primary); cursor: default; }
 .km-building-bar-floor:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 768px) {
-    /* 狭い幅では、名前の下の段にボタンを並べる */
-    .km-building-bar { flex-wrap: wrap; justify-content: center; row-gap: 2px; padding: 0.35rem 0.5rem; border-radius: 20px; }
-    .km-building-bar-text { flex: 1 1 100%; text-align: center; }
+    /*
+     * 右上のアカウントのすぐ下に。1 行に入らないときだけ、名前の下の段にボタンを並べる(段 79。それまでは幅を画面の半分に狭めていて、
+     * いつも 2 段だった。高さ 600px 以下では幅の計算が 0 を割り、白い棒になっていた)
+     */
+    .km-building-bar {
+        top: calc(var(--km-edge) + var(--km-searchbox-height) + 8px);
+        width: max-content;
+        max-width: calc(100vw - 2 * var(--km-edge));
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: 2px;
+        padding: 4px 4px 4px 12px;
+        border-radius: 28px;
+    }
+    /*
+     * 経路を出している間は、案内のカードの下に 1 行だけ(段 79。置き場所は Main/app-ui.js の placeBuildingBar)。
+     * 建物と階の名前は上の「使う階」に赤で出ているので、ここでは読み上げだけに残す
+     */
+    .km-building-bar.is-under-card { width: max-content; max-width: calc(100vw - 2 * var(--km-edge)); flex-wrap: nowrap; padding: 4px; border-radius: 999px; }
+    .km-building-bar.is-under-card .km-building-bar-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* 横にしたスマホ(高さ 480px まで)で経路を出している間は、左上の隅に階の丸だけ */
+.km-building-bar.is-corner { top: var(--km-edge); left: var(--km-edge); transform: none; width: max-content; flex-wrap: nowrap; padding: 4px; border-radius: 999px; }
+.km-building-bar.is-corner .km-building-bar-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* とても狭い幅(320px など)では左へ寄せ、引き出しの上に 2 列で並ぶ階の丸に当てない */
+@media (max-width: 360px) {
+    .km-building-bar.is-under-card { left: 8px; transform: none; }
 }
 .km-building-bar-back:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -2498,29 +2561,28 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     padding: 0.7rem;
     border-radius: 999px;
     border: none;
+    font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s;
-    background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-    color: white;
-    box-shadow: 0 4px 10px rgba(99, 102, 241, 0.2);
+    transition: background-color 0.2s;
+    background: var(--primary);
+    color: var(--on-primary);
 }
 
 /* 持ち上げない(他のボタンと同じ理由。並んだボタンが動くと隣を押す) */
 .popup-btn:hover {
-    box-shadow: 0 6px 15px rgba(37, 99, 235, 0.3);
+    background: var(--primary-dark);
 }
 
+/* 白の直書きをやめた(段 79)。暗い配色で「ブックマーク」だけが白い箱になり、字の濃さの比が 2.56 だった */
 .popup-btn.secondary {
-    background: white;
-    color: var(--secondary);
-    border: 1px solid #e2e8f0;
-    box-shadow: none;
+    background: var(--glass-heavy);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
 }
 
 .popup-btn.secondary:hover {
-    background: #f8fafc;
-    box-shadow: var(--shadow-sm);
+    background: color-mix(in srgb, var(--primary) 8%, var(--glass-heavy));
 }
 
 /* ======== Admin Tool Polish ======== */
@@ -2642,7 +2704,7 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
 .km-memo-label {
     display: block;
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 0.875rem;
     margin-bottom: 4px;
 }
 .km-memo-input {
@@ -2660,8 +2722,8 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
 }
 .km-memo-note {
     margin: 4px 0 0;
-    font-size: 0.8rem;
-    opacity: 0.8;
+    font-size: 0.8125rem;
+    color: var(--secondary);
 }
 .route-pin { position: relative; }
 .route-pin .km-dest-pulse { left: 50%; top: 100%; }
@@ -3415,7 +3477,7 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     flex: 0 0 100%;
     order: 3;
     font-size: 0.85rem;
-    color: var(--text-muted, #64748b);
+    color: var(--secondary);
 }
 /* display: flex にすると既定の ▶ が消えるブラウザがあるので、開き閉じの印は自分で出す */
 .km-route-options > summary {
@@ -3447,8 +3509,8 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     z-index: 1200;
     display: flex;
     flex-direction: column;
-    /* 窓(z 1300)が上に重なる。中身は窓の下から */
-    padding-top: calc(var(--km-edge) + var(--km-searchbox-height) + 8px);
+    /* 上の検索の窓は段 41 で消した。その分の空き(76px)も要らない(段 79) */
+    padding-top: 8px;
     background: var(--glass-heavy);
     border-right: 1px solid var(--border);
     border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
@@ -3476,8 +3538,8 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     flex: 1 1 auto;
     min-width: 0;
     margin: 0;
-    font-size: 1.2rem;
-    font-weight: 800;
+    font-size: 1.25rem;
+    font-weight: 700;
     overflow-wrap: anywhere;
 }
 .km-sheet-back,
@@ -3488,8 +3550,8 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     border: none;
     border-radius: 50%;
     background: rgba(148, 163, 184, 0.18);
-    color: var(--secondary);
-    font-size: 1.3rem;
+    color: var(--text);
+    font-size: 1.5rem;
     line-height: 1;
     cursor: pointer;
 }
@@ -3758,10 +3820,11 @@ body.km-chrome-hidden .km-building-bar { opacity: 0; visibility: hidden; pointer
     border: 1.5px solid #ef4444;
     background: transparent;
     color: var(--text);
-    font-weight: 800;
+    font-weight: 700;
     cursor: pointer;
 }
-.km-route-floor.is-current { background: #ef4444; color: #ffffff; }
+/* 塗りは線の赤(#EF4444)より濃く。白い字との比が 3.76 → 4.83(段 79) */
+.km-route-floor.is-current { border-color: #DC2626; background: #DC2626; color: #ffffff; }
 @media (prefers-reduced-motion: reduce) {
     .km-route-floors { animation: none; }
 }
@@ -4095,7 +4158,7 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     min-height: var(--km-touch);
     padding: 0 0.9rem;
     border-radius: 999px;
-    border: 2px solid var(--km-control-edge);
+    border: var(--km-tile-line) solid var(--km-tile-edge);
     background: transparent;
     color: var(--text);
     font: inherit;
@@ -4122,7 +4185,7 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     min-height: 72px;
     padding: 0.75rem 1rem;
     border-radius: 16px;
-    border: 2px solid var(--km-control-edge);
+    border: var(--km-tile-line) solid var(--km-tile-edge);
     background: var(--glass-heavy);
     color: var(--text);
     font: inherit;
@@ -4160,7 +4223,7 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     min-height: 44px;
     padding: 0 0.9rem;
     border-radius: 999px;
-    border: 2px solid var(--km-control-edge);
+    border: var(--km-tile-line) solid var(--km-tile-edge);
     background: var(--glass-heavy);
     color: var(--text);
     font: inherit;
@@ -4236,6 +4299,10 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     color: var(--text);
     font-size: 1.15rem;
 }
+/* 窓の中の例文。ブラウザの既定の灰色は、暗い配色だと読みにくい(段 79-2) */
+.km-entry-input::placeholder,
+.km-appui-input::placeholder,
+.km-memo-input::placeholder { color: var(--secondary); opacity: 1; }
 .km-entry-results {
     list-style: none;
     margin: 0.75rem 0 0;
@@ -4253,7 +4320,7 @@ body.km-topbar-auto:not(.km-topbar-peek) .km-account {
     min-height: 60px;
     padding: 0.5rem 0.75rem;
     border-radius: 14px;
-    border: 2px solid var(--border-strong);
+    border: var(--km-tile-line) solid var(--km-tile-edge);
     background: var(--glass-heavy);
     color: var(--text);
     font: inherit;
@@ -4718,7 +4785,7 @@ body.km-sheet-open .km-layers { display: none; }
     min-height: 84px;
     padding: 10px 8px;
     border-radius: 16px;
-    border: 2px solid var(--km-control-edge);
+    border: var(--km-tile-line) solid var(--km-tile-edge);
     background: var(--glass-heavy);
     color: var(--text);
     font: inherit;
@@ -4763,7 +4830,8 @@ body.km-sheet-open .km-layers { display: none; }
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
 }
-[data-km-app-ui] .floor-nav.is-collapsed .floor-scroll { display: flex; }
+/* 畳んでいても開いていても 1 列。低い画面の 3 列(上の @media)にもしない。何列にするかは Main/app-ui.js の placeFloors が決める(段 79) */
+[data-km-app-ui] .floor-nav .floor-scroll { display: flex; }
 [data-km-app-ui] .floor-scroll { gap: 10px; padding: 4px; }
 [data-km-app-ui] .floor-nav .floor-btn {
     width: 48px;
@@ -4777,6 +4845,16 @@ body.km-sheet-open .km-layers { display: none; }
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3);
 }
 /* スマホで引き出しが開いている間は、残った高さに収める(段 50。app-ui.js の placeFloors が 1 列か 2 列かを決める) */
+/* 背の低いスマホ(601〜720px)では間を詰めて少し上へ。5F の丸が右下の全画面のボタンに重なっていた(段 79) */
+@media (max-width: 768px) and (min-height: 601px) and (max-height: 720px) {
+    [data-km-app-ui] body:not(.km-sheet-open) .floor-nav { top: calc(50% - 40px); }
+    [data-km-app-ui] .floor-scroll { gap: 4px; }
+}
+/* 背の低い画面で、上の物とズームの間に収めるとき(Main/app-ui.js の placeFloors) */
+[data-km-app-ui] .floor-nav.is-fitted { transform: none; max-height: none; }
+[data-km-app-ui] .floor-nav.is-fitted .floor-scroll { gap: 4px; }
+[data-km-app-ui] .floor-nav.is-fitted.is-two-col .floor-scroll { display: grid; grid-template-columns: repeat(2, auto); }
+[data-km-app-ui] .floor-nav.is-fitted.is-three-col .floor-scroll { display: grid; grid-template-columns: repeat(3, auto); }
 @media (max-width: 768px) and (min-height: 601px) {
     body.km-sheet-open .floor-nav .floor-scroll { gap: 6px; }
     body.km-sheet-open .floor-nav .floor-btn { width: 44px; height: 44px; max-width: 44px; }
@@ -4796,6 +4874,8 @@ body.km-sheet-open .km-layers { display: none; }
     top: calc(12px + env(safe-area-inset-top, 0px));
     left: 50%;
     transform: translateX(-50%);
+    /* 中身の幅まで広げる。無いと left: 50% から右の端まで(画面の半分)しか使えず、スマホで行き先の階が切れていた(段 79) */
+    width: max-content;
     max-width: calc(100vw - 2 * var(--km-account-reserve, 160px) - 24px);
     z-index: 950;
     padding: 6px 10px;
@@ -4805,9 +4885,11 @@ body.km-sheet-open .km-layers { display: none; }
     animation: none;
 }
 @media (max-width: 720px) {
-    /* 狭い幅は右上のアカウントの欄の下へ */
-    [data-km-app-ui] #km-route-floors { top: calc(var(--km-edge) + var(--km-searchbox-height, 48px) + 10px); max-width: calc(100vw - 32px - 88px); }
+    /* 狭い幅は右上のアカウントの欄の下へ。段が違うので、横は画面の端から 8px まで使える(案内のカードと同じ) */
+    [data-km-app-ui] #km-route-floors { top: calc(var(--km-edge) + var(--km-searchbox-height, 48px) + 10px); max-width: calc(100vw - 16px); }
 }
+/* 全画面・横画面ではアカウントが隠れているので、左右の隅(建物の階・階の列)の手前まで使う(段 79) */
+[data-km-app-ui] body.km-topbar-auto #km-route-floors { top: 12px; max-width: calc(100vw - 280px); }
 /* スマホで引き出しが開いている間は案内の入れ物ごと隠す決まり(body.km-sheet-open .km-route-dock)があるが、上の「使う階」はアプリと同じくいつも出す */
 [data-km-app-ui] #km-route-floors { visibility: visible; }
 [data-km-app-ui] .km-route-floors-head { font-size: 12px; color: #475569; }
@@ -4821,7 +4903,7 @@ body.km-sheet-open .km-layers { display: none; }
     font-size: 14px;
     font-weight: 700;
 }
-[data-km-app-ui] .km-route-floor.is-current { background: #EF4444; color: #FFFFFF; }
+[data-km-app-ui] .km-route-floor.is-current { border-color: #DC2626; background: #DC2626; color: #FFFFFF; }
 
 /*
  * 経路の上の案内のカード(2026-12-13、段 38-5。Main/app-ui.js の renderCard。アプリの RouteStepCardBar.kt と同じ見た目)。
@@ -5007,7 +5089,7 @@ body.km-sheet-open .km-layers { display: none; }
 }
 .km-appui-step:hover { background: rgba(29, 78, 216, 0.08); }
 .km-appui-step-text { font-size: 14px; }
-.km-appui-step-floor { font-size: 11px; color: var(--secondary); }
+.km-appui-step-floor { font-size: 12px; color: var(--secondary); }
 /* Beta「経路を 1 手ずつ」の前へ・次へ(段 38-3。app-ui.js の stepsNav)。今の手の文は大きく、残りの距離と時間は下に小さく */
 .km-appui-steps-nav {
     display: grid;
@@ -5022,7 +5104,7 @@ body.km-sheet-open .km-layers { display: none; }
 .km-appui-step-btn { padding: 0 12px; white-space: nowrap; }
 .km-appui-step-btn:disabled { color: #94A3B8; border-color: #CBD5E1; cursor: default; }
 .km-appui-step-now { display: flex; flex-direction: column; min-width: 0; text-align: center; }
-.km-appui-step-count { font-size: 11px; font-weight: 700; color: var(--secondary); }
+.km-appui-step-count { font-size: 12px; font-weight: 700; color: var(--secondary); }
 .km-appui-step-main { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
 .km-appui-step-sub { font-size: 12px; color: var(--secondary); }
 

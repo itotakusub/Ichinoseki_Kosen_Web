@@ -182,7 +182,57 @@ function km_check_guards(): void
  */
 function km_check_walk(): void
 {
-    km_check_heading('段 76: 学校の中を歩く 3D の返し方と、証明書に名前を足す手順');
+    km_check_heading('段 79: 地図の画面の磨き(重なり・薄い字・収め方。2027-01-01)');
+(static function (): void {
+    $css = km_check_repo_file('src/Main/styles.css');
+    $app = km_check_repo_file('src/Main/app.js');
+    $ui = km_check_repo_file('src/Main/app-ui.js');
+    check_bool('建物の帯は「使う階」と案内のカードの下に積む(カードに重なって次の曲がり方が読めなかった)・階を移っても置き直す',
+        str_contains($ui, "const above = [document.getElementById('km-route-floors'), card]") && str_contains($ui, "window.addEventListener('km:floor', placeCard);")
+        && preg_match('/function placeCard\(\) \{\s*placeCardBox\(\);\s*placeBuildingBar\(\);\s*placeFloors\(\);/', $ui) === 1);
+    check_bool('「使う階」は中身の幅まで広げる(left: 50% のままだと画面の半分しか使えず、スマホで行き先の階が切れた)',
+        preg_match('/\[data-km-app-ui\] #km-route-floors \{[^}]*width: max-content;/', $css) === 1 && str_contains($css, 'max-width: calc(100vw - 16px); }'));
+    check_bool('経路を収める指示を、拡大の動きの途中に出さない(Leaflet が黙って捨てる)',
+        str_contains($app, "if (mapZooming) window.map.once('zoomend', fn);") && str_contains($app, 'afterMapZoom(fitRoute);'));
+    check_bool('目的地と出発地を続けて決めたら、1 つ目の地点へ寄せない・階の全体を収めてから経路を収めない',
+        str_contains($app, 'if (currentRoutePath || !pendingEndpoint || pendingEndpoint.nodeId !== nodeId || pendingEndpoint.type !== type) return;')
+        && str_contains($app, '} else if (currentRoutePath && firstRouteLatLngOn(window.currentFloor)) {'));
+    check_bool('スマホで引き出しを閉じたら経路を収め直す(自分で地図を動かしていなければ)',
+        str_contains($app, "if (still && currentRoutePath && !document.body.classList.contains('km-sheet-open')) fit.again();"));
+    check_bool('背の低い画面では、階の列を上の物とズームの間に収める(1 列 → 2 列 → 3 列)',
+        str_contains($ui, "nav.classList.replace('is-two-col', 'is-three-col');") && str_contains($css, '[data-km-app-ui] .floor-nav.is-fitted.is-three-col .floor-scroll { display: grid;')
+        && str_contains(km_check_repo_file('src/Main/top-bar.js'), "window.dispatchEvent(new CustomEvent('km:top-bar'));"));
+    check_bool('ボタンと入力欄の書体は、まわりと同じ', str_contains($css, 'button, input, select, textarea { font-family: inherit; }'));
+    check_bool('詳細のボタンに、白の直書き・青のぼかし塗り・藍色の影が無い(暗い配色で白い箱になっていた)',
+        preg_match('/\.popup-btn\.secondary \{[^}]*background: var\(--glass-heavy\);[^}]*color: var\(--text\);/', $css) === 1
+        && preg_match('/^\.popup-btn \{[^}]*gradient/m', $css) !== 1 && !str_contains($css, 'rgba(99, 102, 241'));
+    check_bool('どこにも定義の無い色(--text-muted)を使わない', !str_contains($css, '--text-muted'));
+    check_bool('左の引き出しの上に、消した検索の窓の分の空きが無い', preg_match('/^\.km-sheet \{[^}]*padding-top: 8px;/m', $css) === 1);
+    // 79-3: 地図の周りの色は、見取り図の空白の色(塗る側の値)と同じ
+    $palette = km_check_repo_file('src/Main/area-segmentation.js');
+    $blank = static fn (string $name): string => preg_match('/\b' . $name . ': 0x([0-9A-F]{6}),/', $palette, $m) === 1 ? '#' . $m[1] : '(無い)';
+    $field = static fn (string $name): string => preg_match('/^    ' . $name . ': (#[0-9A-F]{6});/m', $css, $m) === 1 ? $m[1] : '(無い)';
+    check('地図の周りの色は、屋内の階の空白の色と同じ', $blank('UNKNOWN'), $field('--km-map-field'));
+    check('外の図の周りの色は、外の図の空白の色と同じ', $blank('OUTDOOR_BLANK'), $field('--km-map-field-outdoor'));
+    check_bool('外の緑は、外の図に色分けが載っているときだけ・暗い配色では周りを暗いまま・読み込みの幕も同じ色',
+        str_contains($app, "toggleAttribute('data-km-outdoor', shownFloor === 'outside' && areaColorsOn && Boolean(floorAreaImages[shownFloor]));")
+        && substr_count($css, '--km-map-field: #0F1116;') === 2 && substr_count($css, '--km-map-field-outdoor: #0F1116;') === 2
+        && preg_match('/^\.km-loading \{[^}]*background: var\(--km-map-field\);/m', $css) === 1);
+    // 79-2: 最初の画面とメニューのタイルの縁
+    $tiles = ['\.km-entry-back,\s*\.km-entry-close', '\.km-entry-choice,\s*\.km-entry-action', '\.km-entry-chip', '\.km-entry-result,\s*\.km-entry-chosen', '\.km-menu-tile'];
+    $thick = array_values(array_filter($tiles, static fn (string $tile): bool => preg_match('/^' . $tile . ' \{[^}]*border: var\(--km-tile-line\) solid var\(--km-tile-edge\);/m', $css) !== 1));
+    check('タイルの縁は 1 つの決まり(--km-tile-line・--km-tile-edge)を使う', [], $thick);
+    check_bool('タイルの縁は 1px の #79747E(暗い配色は #94A3B8)・ハイコントラストでは 2px の濃い縁に戻す',
+        str_contains($css, "--km-tile-line: 1px;\n    --km-tile-edge: #79747E;") && substr_count($css, '--km-tile-edge: #94A3B8;') === 2
+        && preg_match('/:root\[data-km-contrast="high"\]:not\(\[data-km-theme="light"\]\) \{\s*--km-tile-line: 2px;\s*--km-tile-edge: var\(--km-control-edge\);/', $css) === 1);
+    check_bool('検索の窓は太い濃い縁のまま(いちばん目立つ物)', preg_match('/^\.km-entry-input \{[^}]*border: 2px solid var\(--km-control-edge\);/m', $css) === 1);
+    $help = '右の階の切り替えか画面の上の「使う階」でその階を開くと、案内がその階の区間に進みます。';
+    check_bool('「はじめに」は「使う階」の今の場所を言う(日英の辞書も)・版は上げない(上げると全員にまた出る)',
+        str_contains(km_check_repo_file('src/index.php'), $help) && str_contains(km_check_repo_file('src/Main/i18n.js'), $help)
+        && str_contains(km_check_repo_file('src/index.php'), '$kmWelcomeVersion = \'2026-09-25\';'));
+})();
+
+km_check_heading('段 76: 学校の中を歩く 3D の返し方と、証明書に名前を足す手順');
     $top = static fn (string $path): string => str_replace("\r", '', (string) km_check_repo_file($path));
     $nginx = $top('nginx/default.conf.template');
     $from = (int) strrpos($nginx, 'server_name ${KM_WALK_DOMAIN};'); // 前に 80 番の server(https へ移すだけ)がある
@@ -755,7 +805,7 @@ function km_check_map_review_8(): void
     check_bool('#8・U7・U8: 薄く出した建物名は「出発」「到着」の印・案内の札・操作に掛かるなら隠す', str_contains($app, "el.classList.toggle('km-label-hidden', blocked.some(function (b) { return layoutApi.overlaps(r, b, 2); }));"));
     check_bool('#10・U15: 地図の左右の端からはみ出す案内の札は内側へ寄せる', str_contains($app, "target.style.setProperty('--km-pin-shift', Math.round(shift) + 'px');")
         && str_contains($css, '.km-pin-chip { translate: var(--km-pin-shift, 0px) 0; }'));
-    check_bool('U6: 収めの余白に帯の上の「使う階」の列も入れる', str_contains($app, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach("));
+    check_bool('U6: 収めの余白に帯の上の「使う階」の列も入れる', str_contains($app, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard'), document.querySelector('.km-building-bar')].forEach("));
     check_bool('#43: 建物を選んだときは囲みを広め(0.3)にし、上は建物名の札の分も空ける', str_contains($app, 'window.map.fitBounds(L.latLngBounds(points).pad(0.3), padding);')
         && str_contains($app, 'padding.paddingTopLeft = padding.paddingTopLeft.add([0, 40]);'));
     check_bool('#43(本番で確かめて直した): 建物の囲みには地点の設定で結んだ出入口も入れる(「1号棟」は名前で結べる地点が無かった)',
@@ -12314,7 +12364,7 @@ function km_check_layout(): void
     check_bool('「使う階」の列は帯と同じ入れ物に積む', preg_match('/class="km-route-dock">\s*(<\?php[^?]*\?>\s*)?<div id="km-route-floors"/', $index) === 1);
     check_bool('表示調整は帯の上へ逃げる', str_contains($css, '.km-tuning { margin-bottom: var(--km-route-lift); }'));
     // 収めの余白は段 41 から帯ではなく「使う階」の列を数える(帯は外した)
-    check_bool('収まりの計算が「使う階」の列を数える', str_contains($appJs, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach(") && !str_contains($appJs, "getElementById('km-route-bar')"));
+    check_bool('収まりの計算が「使う階」の列を数える', str_contains($appJs, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard'), document.querySelector('.km-building-bar')].forEach(") && !str_contains($appJs, "getElementById('km-route-bar')"));
     /*
      * 段 49(2026-12-19): 経路と案内(調査の F001・F003・F007・F008・F019 と「近い場所の候補」)
      */
@@ -12327,7 +12377,7 @@ function km_check_layout(): void
         str_contains($appJs, 'stops.length === 0 ? nearbyReachable(startNode, endNode) : null);') && str_contains($appJs, 'String(node.floor) === String(goal.floor) && finders.some((f) => f.d.canReach(f.seen, id));')
         && str_contains($ui49, "window.setAsLocation(target.id, 'end')"));
     check_bool('段 49: 「使う階」の列と案内のカードは、在る側の余白に数える(上に在るのに下の辺として数えていた)',
-        str_contains($appJs, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach(") && str_contains($appJs, 'if (rect.top + rect.height / 2 < height / 2) top = Math.max(top, rect.bottom + PANEL_GAP);'));
+        str_contains($appJs, "[document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard'), document.querySelector('.km-building-bar')].forEach(") && str_contains($appJs, 'if (rect.top + rect.height / 2 < height / 2) top = Math.max(top, rect.bottom + PANEL_GAP);'));
     check_bool('段 49: 経路を収めるとき、スマホの引き出しの高さそのもので空ける(地図が 96px 残るなら)',
         str_contains($appJs, 'const covered = routeSheet.offsetHeight + PANEL_GAP;') && str_contains($appJs, 'if (window.innerHeight - padding.paddingTopLeft.y - covered >= 96)'));
     check_bool('段 49: 収集の許可の箱は、左下のボタンの上に置く', preg_match('/\.km-collect-bar \{[^}]*bottom: calc\(var\(--km-bottom\) \+ var\(--km-action-bar-height, var\(--km-touch\)\) \+ 8px\);/', $css49) === 1);
@@ -13409,8 +13459,9 @@ function km_check_layout(): void
 
     // 2026-10-29(振り返りのフェーズ 1): 地図の周りは温かい色・カーソルは縁取り・暗い配色でも床は明るいまま(沈めるのは表示調整で選んだときだけ)
     $lookCss = (string) file_get_contents(__DIR__ . '/../Main/styles.css');
-    check_bool('見やすさ: 周りは温かい色・Leaflet の灰色を使わない・地図の上は縁取りのカーソル', str_contains($lookCss, '--bg-map: #F3EBDD;')
-        && str_contains($lookCss, '#map.leaflet-container { background: var(--bg-map); }')
+    // 段 79-3(2027-01-01)で、地図の周りだけ見取り図の空白の色に。温かい色(--bg-map)は文書のページの地の色に残る
+    check_bool('見やすさ: 文書のページは温かい色・地図の周りに Leaflet の灰色(#ddd)を使わない・地図の上は縁取りのカーソル', str_contains($lookCss, '--bg-map: #F3EBDD;')
+        && str_contains($lookCss, '#map.leaflet-container { background: var(--km-map-field); }')
         && str_contains($lookCss, "cursor: url('cursor-map.svg') 16 16, grab;") && is_file(__DIR__ . '/../Main/cursor-map.svg'));
     check_bool('見やすさ: 床の画像を沈めるのは「床の画像も暗く」を選んだ暗い配色だけ', substr_count($lookCss, '--map-image-filter: invert(') === 2
         && substr_count($lookCss, '[data-km-floor-dim="1"] {') === 2
@@ -14029,7 +14080,7 @@ function km_check_layout(): void
         && str_contains($apCss36, 'border: 2px solid #4B4036;')
         && str_contains($apCss36, 'box-shadow: inset 0 0 0 3px #1D4ED8, inset 0 0 0 5px #FFFFFF, 0 2px 8px rgba(15, 23, 42, 0.3);')
         && str_contains($apCss36, '[data-km-app-ui] .floor-nav .floor-btn.is-on-route { border: 4px solid #EF4444; }')
-        && str_contains($apCss36, '[data-km-app-ui] .km-route-floor.is-current { background: #EF4444; color: #FFFFFF; }')
+        && str_contains($apCss36, '[data-km-app-ui] .km-route-floor.is-current { border-color: #DC2626; background: #DC2626; color: #FFFFFF; }')
         && str_contains($i18nJs92, "'地点を探す': 'Find a place',"));
 
     // 場所ごとの色分け(2026-10-30、lib/area-paint.php)

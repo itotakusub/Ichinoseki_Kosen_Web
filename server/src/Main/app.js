@@ -2057,6 +2057,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         return rect.width > 0 && rect.height > 0;
     }
 
+    /*
+     * 拡大・縮小の途中なら、終わってから fn を呼ぶ(段 79)。**Leaflet は拡大の動き(0.25 秒)の間に来た fitBounds・setView を黙って捨てる。**
+     * 目的地と出発地を続けて決めると(最初の画面の「ここへの道順」)、1 つ目の地点へ寄る動きの途中で経路を収める指示が来て捨てられ、
+     * スマホでは経路の線が画面の外に残っていた
+     */
+    /** 経路を収めたときの { again: もう一度収める, center: 収めた所 }。引いた階・経路が変われば again は何もしない */
+    let routeFit = null;
+    let mapZooming = false;
+    window.map.on('zoomstart', () => { mapZooming = true; });
+    window.map.on('zoomend', () => { mapZooming = false; });
+    function afterMapZoom(fn) {
+        if (mapZooming) window.map.once('zoomend', fn);
+        else fn();
+    }
+
     function mapFitPadding() {
         const width = window.innerWidth;
         const height = window.innerHeight;
@@ -2093,9 +2108,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         /*
          * 「使う階」の列と、その下の案内のカード(2026-11-23、段 8-5。再検証 U6: 「出発」の印と経路の始まりがこの列の裏に入っていた)。
          * 列は段 38-5 で**上の真ん中**へ移ったのに下の辺として数え続け、カードは数えていなかった(2026-12-19、段 49。F003)。
-         * どちらの辺かは決め打ちにせず、画面の上半分に在るかで決める
+         * どちらの辺かは決め打ちにせず、画面の上半分に在るかで決める。
+         * カードの下に積む建物の帯も数える(段 79。線の始まりが帯の裏に入っていた)
          */
-        [document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard')].forEach((box) => {
+        [document.getElementById('km-route-floors'), document.querySelector('.km-appui-stepcard'), document.querySelector('.km-building-bar')].forEach((box) => {
             if (!box || box.hidden || !isPanelVisible(box)) return;
             const rect = box.getBoundingClientRect();
             if (rect.top + rect.height / 2 < height / 2) top = Math.max(top, rect.bottom + PANEL_GAP);
@@ -2310,6 +2326,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.map.removeLayer(imageOverlay);
         }
         imageOverlay = L.imageOverlay(src, bounds).addTo(window.map);
+        // 地図の周りを、いま載せた図の空白の色に(段 79-3。styles.css の --km-map-field)。外の図の空白が緑なのは色分けが載っているときだけ
+        const shownFloor = String(window.currentFloor);
+        window.map.getContainer().toggleAttribute('data-km-outdoor', shownFloor === 'outside' && areaColorsOn && Boolean(floorAreaImages[shownFloor]));
 
         /*
          * 階を切り替えたら、その階の全体像をもう一度見せる。ここは「利用者が
@@ -2329,6 +2348,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!firstRouteLatLngOn(window.currentFloor)) {
                 window.map.setView(L.latLngBounds(bounds).getCenter(), window.map.getZoom());
             }
+        } else if (currentRoutePath && firstRouteLatLngOn(window.currentFloor)) {
+            // このあと drawPath が経路に収める。階の全体を収める動きを先に出すとぶつかる(段 79)ので、ズームの下限だけ決める
+            userMovedMap = false;
+            fitMinZoom(floorContentBounds(bounds));
         } else {
             userMovedMap = false;
             applyFit(bounds);
@@ -5944,27 +5967,41 @@ document.addEventListener('DOMContentLoaded', async () => {
          */
         if (routeFitPending && pathBoundsGroup.getLayers().length > 0) {
             routeFitPending = false;
-            /*
-             * **パネルと帯を避けて収める**(mapFitPadding は案内の帯も数える)。
-             * 以前は四方 50px 固定で、出発・到着のピンが下の操作やシートの裏に潜った。
-             */
-            const padding = mapFitPadding();
-            // 出発・到着の吹き出しは点の**上へ 56px** 伸びる。そのぶん上を空けないと検索の窓の裏に潜る
-            // (背の低い画面では、上下の余白だけで地図が無くならないぶんに止める。段 49)
-            /*
-             * スマホの下から出る引き出しは画面の半分ほどあり、mapFitPadding の 40% の頭打ちでは足りない。経路を引くと引き出しが開くので、
-             * 出発か到着の印がいつも裏に入っていた(写しで 4 組中 4 組)。地図が 96px 以上残るなら、引き出しの高さそのもので空ける
-             */
-            const routeSheet = document.getElementById('km-sheet');
-            if (window.innerWidth <= 768 && routeSheet && routeSheet.classList.contains('is-open')) {
-                const covered = routeSheet.offsetHeight + PANEL_GAP;
-                if (window.innerHeight - padding.paddingTopLeft.y - covered >= 96) padding.paddingBottomRight = L.point(padding.paddingBottomRight.x, Math.max(padding.paddingBottomRight.y, covered));
-            }
-            const pinRoom = window.innerHeight * 0.88 - padding.paddingTopLeft.y - padding.paddingBottomRight.y;
-            padding.paddingTopLeft = padding.paddingTopLeft.add([0, Math.round(Math.max(0, Math.min(64, pinRoom)))]);
-            // 近すぎる経路で寄りすぎない(2026-11-22、検証 #32。隣の部屋への経路で、周りが何も見えないほど寄っていた)
-            if (floorFitZoom !== null) padding.maxZoom = floorFitZoom + KM_ROUTE_FIT_MAX_STEPS;
-            window.map.fitBounds(pathBoundsGroup.getBounds(), padding);
+            const fitFloor = String(window.currentFloor);
+            const fitCurrent = pathNodeIds === currentRoutePath;
+            const fitRoute = () => {
+                // 待つ間に階を移った・経路を消した・引き直したなら、古い経路に寄せない
+                if (String(window.currentFloor) !== fitFloor || (fitCurrent && pathNodeIds !== currentRoutePath)) return;
+                /*
+                 * **パネルと帯を避けて収める**(mapFitPadding は案内の帯も数える)。
+                 * 以前は四方 50px 固定で、出発・到着のピンが下の操作やシートの裏に潜った。
+                 */
+                const padding = mapFitPadding();
+                // 出発・到着の吹き出しは点の**上へ 56px** 伸びる。そのぶん上を空けないと検索の窓の裏に潜る
+                // (背の低い画面では、上下の余白だけで地図が無くならないぶんに止める。段 49)
+                /*
+                 * スマホの下から出る引き出しは画面の半分ほどあり、mapFitPadding の 40% の頭打ちでは足りない。経路を引くと引き出しが開くので、
+                 * 出発か到着の印がいつも裏に入っていた(写しで 4 組中 4 組)。地図が 96px 以上残るなら、引き出しの高さそのもので空ける
+                 */
+                const routeSheet = document.getElementById('km-sheet');
+                if (window.innerWidth <= 768 && routeSheet && routeSheet.classList.contains('is-open')) {
+                    const covered = routeSheet.offsetHeight + PANEL_GAP;
+                    if (window.innerHeight - padding.paddingTopLeft.y - covered >= 96) padding.paddingBottomRight = L.point(padding.paddingBottomRight.x, Math.max(padding.paddingBottomRight.y, covered));
+                }
+                const pinRoom = window.innerHeight * 0.88 - padding.paddingTopLeft.y - padding.paddingBottomRight.y;
+                // 吹き出しは点の左右へも 48px ずつ。左の端と右の階の列で切れないように空ける(狭い画面では、経路の幅が 120px 残るまで。段 79)
+                const sideRoom = (window.innerWidth - padding.paddingTopLeft.x - padding.paddingBottomRight.x - 120) / 2;
+                const pinSide = Math.round(Math.max(0, Math.min(36, sideRoom)));
+                padding.paddingTopLeft = padding.paddingTopLeft.add([pinSide, Math.round(Math.max(0, Math.min(64, pinRoom)))]);
+                padding.paddingBottomRight = padding.paddingBottomRight.add([pinSide, 0]);
+                // 近すぎる経路で寄りすぎない(2026-11-22、検証 #32。隣の部屋への経路で、周りが何も見えないほど寄っていた)
+                if (floorFitZoom !== null) padding.maxZoom = floorFitZoom + KM_ROUTE_FIT_MAX_STEPS;
+                // 引き出しを閉じたときに収め直すため、収めた所を覚える(下の km:sheet)。動かさなければ moveend は来ないので、先に今の所で作る
+                routeFit = { again: fitRoute, center: null };
+                window.map.once('moveend', () => { if (routeFit) routeFit.center = window.map.getCenter(); });
+                window.map.fitBounds(pathBoundsGroup.getBounds(), padding);
+            };
+            afterMapZoom(fitRoute);
         } else if (firstOnFloor) {
             window.map.setView(firstOnFloor, window.map.getZoom());
         }
@@ -6172,13 +6209,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.map.setView(window.map.unproject(center, zoom), zoom);
             placePendingPin();
         };
-        if (floor !== String(window.currentFloor) && floorImages[floor]) {
-            window.map.once('moveend', go);
-            window.setTimeout(go, 700);
-            changeFloor(floor);
-        } else {
-            go();
-        }
+        /*
+         * もう片方もすぐ決まるとき(最初の画面の「ここへの道順」・共有のリンク)は経路が引けるので、ここでは寄せない(段 79)。
+         * 寄せる動きの途中に来た「経路を収める」指示は、Leaflet が捨ててしまう
+         */
+        window.setTimeout(() => {
+            if (currentRoutePath || !pendingEndpoint || pendingEndpoint.nodeId !== nodeId || pendingEndpoint.type !== type) return;
+            if (floor !== String(window.currentFloor) && floorImages[floor]) {
+                window.map.once('moveend', go);
+                window.setTimeout(go, 700);
+                changeFloor(floor);
+            } else {
+                go();
+            }
+        }, 0);
     }
 
     /**
@@ -7630,6 +7674,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.body.classList.toggle('km-place-open', Boolean(event.detail && event.detail.open));
             if (!event.detail || !event.detail.open) {
                 clearSelected();
+                // スマホで引き出しを閉じると、画面の下半分が空く。自分で動かしていなければ、広くなった所に経路を収め直す(段 79)
+                // (下のボタンと階の列が元の形に戻るのは動きの終わり。その大きさを余白に数えるので、少し待つ)
+                const fit = routeFit;
+                if (fit && window.innerWidth <= 768) window.setTimeout(() => {
+                    const now = window.map.getCenter();
+                    const still = fit === routeFit && fit.center && Math.abs(now.lat - fit.center.lat) < 1 && Math.abs(now.lng - fit.center.lng) < 1;
+                    if (still && currentRoutePath && !document.body.classList.contains('km-sheet-open')) fit.again();
+                }, 360);
                 return;
             }
             /*

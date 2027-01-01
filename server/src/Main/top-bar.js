@@ -55,12 +55,19 @@
                 return;
             }
             body.classList.remove('km-topbar-peek');
+            tell();
         }, AUTO_HIDE_MS);
+    }
+
+    /** 帯が出入りしたことを知らせる(Main/app-ui.js が右の階の列を置き直す。段 79) */
+    function tell() {
+        window.dispatchEvent(new CustomEvent('km:top-bar'));
     }
 
     function showBar() {
         if (!autoMode()) return;
         body.classList.add('km-topbar-peek');
+        tell();
         // 拡大で地図以外を隠していても(app.js の km-chrome-hidden)、引いたら出す
         body.classList.remove('km-chrome-hidden');
         scheduleHide();
@@ -74,6 +81,7 @@
             body.classList.remove('km-topbar-peek');
         }
         syncFullscreenButton();
+        tell();
     }
 
     handle.addEventListener('click', showBar);

@@ -566,8 +566,8 @@
         'ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。 このサイトからのメールを受信できるように設定しておくと確実です。': 'Login codes and replies to inquiries may be marked as spam. Allow mail from this site to be sure.',
         'ログインの確認コードやお問い合わせの返信は、迷惑メールとして振り分けられることがあります。': 'Login codes and replies to inquiries may be marked as spam.',
         // 段 9-1(2026-11-23)で「位置の更新」を外し、文を書き換えた(index.php のヘルプ)
-        'Web 版は端末の位置情報を読みません。階を移ったら、右の階の切り替えか帯の上の「使う階」でその階を開くと、案内がその階の区間に進みます。':
-            'The web version does not read your location. When you change floors, open that floor with the floor switcher or the "floors used" row above the bar, and the directions move to that part of the route.',
+        'Web 版は端末の位置情報を読みません。階を移ったら、右の階の切り替えか画面の上の「使う階」でその階を開くと、案内がその階の区間に進みます。':
+            'The web version does not read your location. When you change floors, open that floor with the floor switcher or the "floors used" row at the top of the screen, and the directions move to that part of the route.',
         '行きたい場所を検索して、経路を調べてみてください。': 'Search for where you want to go and get directions.',
         'スマホでもマップを見ることができます。QR を読むか、': 'You can also use the map on your phone. Scan the QR code or',
         'を開いてください。': 'open the link.',
